@@ -6623,3 +6623,13 @@ button {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Echtes iPad/iPhone Dynamic-Viewport-Height & Vollbild-Button */
+html, body, #app {
+  height: 100dvh;
+  min-height: 100dvh;
+}
+.icon-btn.is-fullscreen {
+  background: linear-gradient(180deg, #fff6db, #f9e2a4);
+  border-color: #d99b38;
+}

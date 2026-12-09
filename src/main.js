@@ -3869,5 +3869,66 @@ function animate(now) {
 
 requestAnimationFrame(animate);
 
+// Vollbild-Toggle für iPad, Desktop & Android (inkl. freundlichem Safari-Home-Screen-Tipp falls nicht unterstützt)
+const fullscreenBtn = document.getElementById('btn-fullscreen');
+if (fullscreenBtn) {
+  const isStandalonePwa =
+    Boolean(window.navigator?.standalone) ||
+    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches);
+
+  const getFullscreenEl = () =>
+    document.fullscreenElement || document.webkitFullscreenElement || null;
+
+  const syncFullscreenBtn = () => {
+    const active = Boolean(getFullscreenEl()) || isStandalonePwa;
+    fullscreenBtn.classList.toggle('is-fullscreen', active);
+    fullscreenBtn.textContent = active ? '🗗' : '⛶';
+    fullscreenBtn.title = active ? 'Vollbild beenden' : 'Vollbild starten';
+  };
+
+  if (isStandalonePwa) {
+    fullscreenBtn.hidden = true;
+  } else {
+    syncFullscreenBtn();
+    document.addEventListener('fullscreenchange', () => {
+      syncFullscreenBtn();
+      setTimeout(() => {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        cameraRig.resize(window.innerWidth, window.innerHeight);
+      }, 60);
+    });
+    document.addEventListener('webkitfullscreenchange', () => {
+      syncFullscreenBtn();
+      setTimeout(() => {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        cameraRig.resize(window.innerWidth, window.innerHeight);
+      }, 60);
+    });
+
+    fullscreenBtn.addEventListener('click', async () => {
+      sound.unlock();
+      sound.playPop();
+      try {
+        if (getFullscreenEl()) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          const root = document.documentElement;
+          if (root.requestFullscreen) {
+            await root.requestFullscreen({ navigationUI: 'hide' }).catch(() => root.requestFullscreen());
+          } else if (root.webkitRequestFullscreen) {
+            root.webkitRequestFullscreen();
+          } else {
+            hud.toast('📱 Tipp fürs Vollbild: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen!');
+          }
+        }
+      } catch {
+        hud.toast('📱 Tipp fürs Vollbild: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen!');
+      }
+      syncFullscreenBtn();
+    });
+  }
+}
+
 // Globale Debug-Referenz für schnelle Browser-Checks
 window.__SCHNURR = { sim, house, neighborhood, effects, cameraRig, hud, sound };

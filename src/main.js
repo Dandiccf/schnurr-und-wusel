@@ -2933,6 +2933,8 @@ let pointerStart = { x: 0, y: 0 };
 let pointerPrev = { x: 0, y: 0 };
 let pointerMoved = 0;
 let pinchDist = null;
+let pinchMid = null;
+let activeTouchPointerId = null;
 let lastClickTime = 0;
 let lastClickPetId = null;
 let lastFloorClickTime = 0;
@@ -3014,6 +3016,10 @@ function handlePetHoverStroke(clientX, clientY, isPressed) {
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
   if (pinchDist !== null) return;
+  if (e.pointerType === 'touch') {
+    if (activeTouchPointerId !== null && activeTouchPointerId !== e.pointerId) return;
+    activeTouchPointerId = e.pointerId;
+  }
 
   // Hover-Tooltip sofort ausblenden beim Klicken/Ziehen
   lastHoverData = null;
@@ -3127,13 +3133,16 @@ canvas.addEventListener('pointerdown', (e) => {
     }
   }
 
-  dragMode = 'orbit';
+  // Auf Touchscreens (iPad/iPhone): 1-Finger-Wischen im freien Raum = intuitives Scrollen/Strafen (Pan)!
+  // Auf Desktop-Maus bleibt Links-Drag = 3D-Orbit (und Rechtsklick/Shift = Pan).
+  dragMode = e.pointerType === 'touch' ? 'pan' : 'orbit';
   isDraggingCanvas = true;
   updateCanvasCursor();
 });
 
 canvas.addEventListener('pointermove', (e) => {
   if (pinchDist !== null) return;
+  if (e.pointerType === 'touch' && activeTouchPointerId !== null && e.pointerId !== activeTouchPointerId) return;
   const dx = e.clientX - pointerPrev.x;
   const dy = e.clientY - pointerPrev.y;
   pointerPrev = { x: e.clientX, y: e.clientY };
@@ -3234,6 +3243,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch' && activeTouchPointerId !== null && e.pointerId !== activeTouchPointerId) return;
+  activeTouchPointerId = null;
   const tapLimit = activeTool === 'camera' ? 7 : 10;
   const wasTap = pointerMoved < tapLimit;
   isPointerDown = false;
@@ -3418,7 +3429,10 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-canvas.addEventListener('pointercancel', () => {
+canvas.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch' && activeTouchPointerId === e.pointerId) {
+    activeTouchPointerId = null;
+  }
   isPointerDown = false;
   dragMode = null;
   isDraggingCanvas = false;
@@ -3448,17 +3462,24 @@ canvas.addEventListener('wheel', (e) => {
   cameraRig.zoom(e.deltaY);
 }, { passive: false });
 
-// Echter Two-Finger-Pinch-Zoom auf Touchscreens
+// Echter Two-Finger-Pan (Strafen/Scrollen) + Pinch-Zoom gleichzeitig auf iPad/iPhone Touchscreens
 canvas.addEventListener('touchstart', (e) => {
   if (e.touches.length === 2) {
     e.preventDefault();
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    pinchDist = Math.hypot(dx, dy);
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    pinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    pinchMid = {
+      x: (t0.clientX + t1.clientX) * 0.5,
+      y: (t0.clientY + t1.clientY) * 0.5
+    };
+    activeTouchPointerId = null;
     isPointerDown = false;
     dragMode = null;
     isDraggingCanvas = false;
     isStrokingCanvas = false;
+    ribbonActive = false;
+    laserActive = false;
     hideTouchRing();
     hud.hideHoverTooltip(true);
     updateCanvasCursor();
@@ -3468,9 +3489,20 @@ canvas.addEventListener('touchstart', (e) => {
 canvas.addEventListener('touchmove', (e) => {
   if (e.touches.length === 2) {
     e.preventDefault();
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    const nextDist = Math.hypot(dx, dy);
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const nextDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    const nextMid = {
+      x: (t0.clientX + t1.clientX) * 0.5,
+      y: (t0.clientY + t1.clientY) * 0.5
+    };
+    if (pinchMid !== null) {
+      const midDx = nextMid.x - pinchMid.x;
+      const midDy = nextMid.y - pinchMid.y;
+      if (Math.abs(midDx) > 0.25 || Math.abs(midDy) > 0.25) {
+        cameraRig.panScreen?.(midDx, midDy);
+      }
+    }
     if (pinchDist !== null) {
       const delta = (pinchDist - nextDist) * 0.024;
       if (Math.abs(delta) > 0.002) {
@@ -3478,17 +3510,24 @@ canvas.addEventListener('touchmove', (e) => {
       }
     }
     pinchDist = nextDist;
+    pinchMid = nextMid;
   }
 }, { passive: false });
 
 canvas.addEventListener('touchend', (e) => {
   if (e.touches.length < 2) {
     pinchDist = null;
+    pinchMid = null;
+  }
+  if (e.touches.length === 0) {
+    activeTouchPointerId = null;
   }
 });
 
 canvas.addEventListener('touchcancel', () => {
   pinchDist = null;
+  pinchMid = null;
+  activeTouchPointerId = null;
 });
 
 window.addEventListener('resize', () => {

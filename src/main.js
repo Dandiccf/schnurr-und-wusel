@@ -574,7 +574,33 @@ const hud = new HudController(sim, {
     isHoverInspecting = false;
     isStrokingCanvas = false;
     hud.hideHoverTooltip(true);
-    hud.showContextBanner(`${item.icon} Tippe in einen Raum oder Garten, um „${item.name}“ zu platzieren (Treppen & Durchgänge bleiben frei!)`);
+
+    // Kamera direkt in einen passenden, freigeschalteten Raum schwenken & 3D-Vorschau sofort sichtbar platzieren!
+    const currentRoom = cameraRig.getActiveRoom?.();
+    let targetRoom =
+      currentRoom && sim.unlockedRooms.has(currentRoom) && isItemAllowedInRoom(item, currentRoom)
+        ? currentRoom
+        : null;
+    if (!targetRoom) {
+      const allowedCandidates = [...sim.unlockedRooms].filter((r) => isItemAllowedInRoom(item, r));
+      targetRoom = allowedCandidates[0] || 'living';
+    }
+    if (ROOMS[targetRoom]) {
+      cameraRig.focusRoom(targetRoom);
+      hud.setActiveViewPill(targetRoom);
+      hud.setActivePetIndicator(null);
+      const center = ROOMS[targetRoom].center;
+      const safePos =
+        typeof sim._nudgeFurnitureOutOfKeepClear === 'function'
+          ? sim._nudgeFurnitureOutOfKeepClear(targetRoom, center.x, center.z + 0.4)
+          : sim.clampToRoom(targetRoom, center.x, center.z + 0.4, 0.75);
+      const check = checkFurniturePlacement(item, targetRoom, safePos.x, safePos.z);
+      placingValid = check.valid;
+      placingPos = { room: targetRoom, x: check.clamped.x, z: check.clamped.z };
+      house.setPlacementPreview(itemId, targetRoom, check.clamped.x, check.clamped.z, check.valid);
+    }
+
+    hud.showContextBanner(`${item.icon} „${item.name}“ in ${ROOMS[targetRoom]?.name || 'deinem Haus'}: Tippe auf den gewünschten Platz!`);
     updateCanvasCursor();
   },
   onStartMoveFurniture(furnUid) {
@@ -1006,8 +1032,16 @@ const hud = new HudController(sim, {
       sound.playBell();
       syncMachinesIfNeeded(true);
       house.pulseMachine?.(machineId);
-      effects.spawnSparkles?.({ x: def.x ?? 0, y: floorY + 0.65, z: def.z ?? 0 }, 14, '#ffe07d');
-      hud.toast(`🤖 ${def.name} jetzt auf Stufe ${level}!`, 'reward');
+      // Modal schließen & Kamera direkt zur neuen/ausgebauten Smart-Helfer-Maschine schwenken!
+      if (def.room && ROOMS[def.room] && sim.unlockedRooms.has(def.room)) {
+        hud.closeSheet?.();
+        cameraRig.focusRoom(def.room);
+        hud.setActiveViewPill(def.room);
+        hud.setActivePetIndicator(null);
+      }
+      effects.spawnSparkles?.({ x: def.x ?? 0, y: floorY + 0.65, z: def.z ?? 0 }, 16, '#ffe07d');
+      effects.spawnConfetti?.([def.x ?? 0, floorY + 0.85, def.z ?? 0], 22);
+      hud.toast(`🤖 ${def.name} (Stufe ${level}) steht jetzt in ${ROOMS[def.room]?.name || 'deinem Haus'}!`, 'reward');
       hud.bumpCurrency('coins');
       if ((tier?.costBells || 0) > 0) {
         hud.bumpCurrency('bells');
@@ -1505,15 +1539,36 @@ sim.on('petAdopted', ({ pet }) => {
   syncPetMeshes();
   sound.playBell();
   sound.playPetSound(pet.species, 'happy');
-  effects.spawnHearts([pet.x, pet.y + 0.7, pet.z], 9);
-  effects.spawnSparkles([pet.x, pet.y + 0.7, pet.z], 12, '#ffd966');
-  hud.toast(`🐾 Willkommen zu Hause, ${pet.name}!`, 'reward');
+  // Modal schließen & Kamera sofort zum brandneuen Mitbewohner schwenken, damit man den Einzug live sieht!
+  hud.closeSheet?.();
+  if (pet && ROOMS[pet.room]) {
+    cameraRig.focusPet(pet.id, pet);
+    hud.setActiveViewPill(pet.room);
+    hud.setActivePetIndicator(pet);
+  }
+  effects.spawnHearts([pet.x, pet.y + 0.7, pet.z], 10);
+  effects.spawnSparkles([pet.x, pet.y + 0.7, pet.z], 14, '#ffd966');
+  effects.spawnConfetti?.([pet.x, pet.y + 0.9, pet.z], 26);
+  const roomName = ROOMS[pet.room]?.name || 'deinem Haus';
+  hud.toast(`🐾 Willkommen zu Hause, ${pet.name}! Schau mal in ${roomName}!`, 'reward');
   hud.refreshAll();
 });
 
-sim.on('furnitureChanged', () => {
+sim.on('furnitureChanged', (ev) => {
   house.syncFurniture(sim.furniture);
   syncPetMeshes();
+  const furn = ev?.furniture;
+  if ((ev?.action === 'add' || ev?.action === 'move') && furn?.room && ROOMS[furn.room]) {
+    const activeMode = cameraRig.getMode?.();
+    const activeRoom = cameraRig.getActiveRoom?.();
+    if (activeMode !== 'overview' && activeRoom !== furn.room) {
+      cameraRig.focusRoom(furn.room);
+      hud.setActiveViewPill(furn.room);
+      hud.setActivePetIndicator(null);
+    }
+    const fy = (ROOMS[furn.room]?.floorY ?? 0) + 0.55;
+    effects.spawnSparkles?.([furn.x, fy, furn.z], 14, '#ffe07d');
+  }
   hud.refreshAll();
 });
 

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f8eedc">
+  <title>Schnurr &amp; Wusel · Dein lebendiges Haustierhaus</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f3a148' stroke='%235c3a28' stroke-width='3'/%3E%3Cellipse cx='32' cy='41' rx='12.5' ry='10' fill='%23fff3de'/%3E%3Ccircle cx='18' cy='27' r='5.5' fill='%23fff3de'/%3E%3Ccircle cx='27' cy='19' r='5.5' fill='%23fff3de'/%3E%3Ccircle cx='37' cy='19' r='5.5' fill='%23fff3de'/%3E%3Ccircle cx='46' cy='27' r='5.5' fill='%23fff3de'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- 3D-Welt (Vollbild) -->
+    <canvas id="scene-canvas" aria-label="3D-Puppenhaus und Garten von Schnurr &amp; Wusel"></canvas>
+
+    <!-- Projizierte Gedankenblasen & Floating-Feedback über der 3D-Welt -->
+    <div id="world-overlay" class="world-overlay" aria-hidden="true"></div>
+    <div id="floating-layer" class="floating-layer" aria-hidden="true"></div>
+
+    <!-- Schwebender Live-Hover-Inspektor & dezenter Touch-Feedback-Ring -->
+    <div id="hover-tooltip" class="hover-tooltip" hidden aria-live="polite"></div>
+    <div id="touch-feedback-ring" class="touch-feedback-ring" hidden aria-hidden="true"></div>
+
+    <!-- Kamera-Blitz für Polaroid-Fotomodus -->
+    <div id="camera-flash" class="camera-flash" aria-hidden="true"></div>
+
+    <!-- Obere Leiste (warm & aufgeräumt wie im Mockup) -->
+    <header class="topbar ui-chrome">
+      <div class="topbar-left">
+        <button id="brand-btn" class="brand-pill" type="button" title="Gesamtes Haus &amp; Garten zeigen">
+          <span class="brand-paw">🐾</span>
+          <span class="brand-title">Schnurr &amp; Wusel</span>
+        </button>
+
+        <nav class="room-pills" id="room-pills" aria-label="Räume und 3D-Ansicht">
+          <button class="room-pill active" data-view="overview" type="button">🏠 Haus</button>
+          <button class="room-pill" data-view="living" type="button">🛋️ Wohnzimmer</button>
+          <button class="room-pill" data-view="kitchen" type="button" id="pill-kitchen">🍲 Küche</button>
+          <button class="room-pill" data-view="garden" type="button" id="pill-garden">🌿 Garten</button>
+          <button class="room-pill locked" data-view="loft" type="button" id="pill-loft">🔒 Dachboden</button>
+          <button class="room-pill locked" data-view="bedroom" type="button" id="pill-bedroom">🔒 Schlafzimmer</button>
+          <button class="room-pill locked" data-view="atelier" type="button" id="pill-atelier">🔒 Atelier</button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <button class="progress-pill" id="progress-pill" type="button" title="Haus-Fortschritt &amp; nächste Ziele öffnen">
+          <span class="progress-pill-top">
+            <span class="progress-pill-icon" id="progress-pill-icon">⭐</span>
+            <strong id="progress-pill-level">St. 1</strong>
+          </span>
+          <span class="progress-pill-bar" aria-hidden="true">
+            <span class="progress-pill-fill" id="progress-pill-fill" style="width:12%"></span>
+          </span>
+        </button>
+
+        <div class="currency-group">
+          <button class="currency-pill coins" id="coins-pill" type="button" title="Pfoten-Taler (erspielbar durch Pflege, Spielen &amp; Aufgaben)">
+            <span class="coin-dot" aria-hidden="true">✦</span><strong id="coins-value">120</strong>
+          </button>
+          <button class="currency-pill bells" id="bells-pill" type="button" title="Goldene Glöckchen (für besondere Themes &amp; Accessoires)">
+            <span>🔔</span><strong id="bells-value">5</strong>
+          </button>
+        </div>
+
+        <button class="pet-switcher-pill" id="pet-switcher-btn" type="button" title="Tier auswählen &amp; Steckbrief ansehen">
+          <span class="pet-dot" id="active-pet-dot">🐾</span>
+          <span id="active-pet-name">Alle Tiere</span>
+          <span class="caret">▾</span>
+        </button>
+
+        <div class="quick-actions">
+          <button class="icon-btn" id="btn-photo" type="button" title="Polaroid-Foto knipsen">📸</button>
+          <button class="icon-btn" id="btn-weather" type="button" title="Tageszeit &amp; Wetter wechseln">☀️</button>
+          <button type="button" class="icon-btn season-btn" id="btn-season" title="Jahreszeit wechseln (Frühling · Sommer · Herbst · Winter)" aria-label="Jahreszeit wechseln">🌸</button>
+          <button class="icon-btn music-btn" id="btn-music" type="button" title="Haus-Jukebox &amp; Musikstücke" aria-label="Haus-Jukebox öffnen">🎵<span class="music-unlock-dot" id="music-unlock-dot" hidden></span></button>
+          <button class="icon-btn" id="btn-audio" type="button" title="Ton &amp; Musik umschalten">🔊</button>
+          <button class="icon-btn" id="btn-cozy" type="button" title="Zuschau-Modus (UI ausblenden)">👀</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Live-Status-Leiste „Alles im Blick“ direkt unter der Topbar -->
+    <div class="status-alert-bar ui-chrome" id="status-alert-bar" aria-live="polite" aria-label="Haus-Status auf einen Blick"></div>
+
+    <!-- Geführter Einzugs- & Kapitel-Guide links oben (ersetzt während des Onboardings sauber #quest-stack) -->
+    <aside class="chapter-guide ui-chrome" id="chapter-guide" hidden aria-live="polite" aria-label="Einzugs- und Kapitel-Guide"></aside>
+
+    <!-- Kompaktes Quest- & Pflege-Widget links oben -->
+    <aside class="quest-stack ui-chrome" id="quest-stack" aria-label="Aktuelle Wusel-Wünsche">
+      <button class="chapter-pill-mini" id="chapter-pill-mini" type="button" hidden title="Deine Haus-Reise (Kapitel 1–6) öffnen"></button>
+      <button class="quest-toggle" id="quest-toggle" type="button">
+        <span>✨ Wusel-Wünsche</span>
+        <span class="quest-badge" id="quest-badge">3</span>
+      </button>
+      <div class="quest-list collapsed" id="quest-list"></div>
+    </aside>
+
+    <!-- Live-Haus-Event-Banner rechts oben unter der Topbar -->
+    <aside class="event-banner ui-chrome" id="event-banner" hidden aria-live="polite" aria-label="Aktives Überraschungs-Event"></aside>
+
+    <!-- Kontext-Banner für Einrichten-Modus oder aktives Werkzeug -->
+    <div class="context-banner ui-chrome" id="context-banner" hidden>
+      <span id="context-text"></span>
+      <button id="context-cancel" class="mini-btn" type="button">Fertig</button>
+    </div>
+
+    <!-- Live-Körpersprache-Banner im 3D-Tier-Fokus -->
+    <div class="pet-focus-banner ui-chrome" id="pet-focus-banner" hidden>
+      <span class="pfb-icon" id="pfb-icon">🐱</span>
+      <div class="pfb-body">
+        <div class="pfb-top">
+          <strong id="pfb-name">Momo</strong>
+          <span class="pfb-room" id="pfb-room">Wohnzimmer</span>
+          <span class="pfb-mood" id="pfb-mood">🥰 Zufrieden</span>
+        </div>
+        <div class="pfb-cue" id="pfb-cue">Trägt den Schwanz hoch wie ein Fragezeichen.</div>
+      </div>
+      <button class="mini-btn" id="pfb-profile-btn" type="button">Steckbrief</button>
+      <button class="mini-btn ghost" id="pfb-overview-btn" type="button" title="Zur Haus-Übersicht">🏠</button>
+    </div>
+
+    <!-- Interaktives 3-Takt Trick-Training-Minispiel (schwebt kompakt unten-mittig über dem 3D-Tier) -->
+    <div class="trick-trainer-overlay ui-chrome" id="trick-trainer-overlay" hidden role="dialog" aria-label="Interaktives Trick-Training"></div>
+
+    <!-- Dezente Kamera-Kontrolle unten rechts -->
+    <div class="cam-controls ui-chrome" aria-label="Kamerasteuerung">
+      <button class="cam-btn" id="cam-zoom-in" type="button" title="Näher heranzoomen (+)">+</button>
+      <button class="cam-btn" id="cam-reset" type="button" title="Kamera zurücksetzen (R)">⌂</button>
+      <button class="cam-btn" id="cam-zoom-out" type="button" title="Weiter herauszoomen (−)">−</button>
+    </div>
+
+    <!-- Dezenter Live-Geschichten-Ticker unten links -->
+    <button class="moment-ticker ui-chrome" id="moment-ticker" type="button" title="Haus-Tagebuch öffnen">
+      <span class="ticker-icon" id="ticker-icon">🐾</span>
+      <span class="ticker-text" id="ticker-text">Momo, Nori und Fiete erkunden ihr gemütliches Zuhause…</span>
+    </button>
+
+    <!-- Spiel-Werkzeugleiste (schwebt über der unteren Nav-Bar im Spielen-Tab) -->
+    <div class="tool-bar ui-chrome" id="tool-bar" role="toolbar" aria-label="Spielzeug und Pflege"></div>
+
+    <!-- Untere Hauptnavigation (genau im warmen Mockup-Stil!) -->
+    <nav class="bottom-dock ui-chrome" aria-label="Hauptmenü">
+      <button class="dock-btn active" data-tab="play" id="tab-play" type="button">
+        <span class="dock-icon">🧶</span><span>Spielen</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tab="pets" id="tab-pets" type="button">
+        <span class="dock-icon">🐱</span><span>Tiere</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tab="decorate" id="tab-decorate" type="button">
+        <span class="dock-icon">🛋️</span><span>Einrichten</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tab="adopt" id="tab-adopt" type="button">
+        <span class="dock-icon">🐾</span><span>Adoptieren</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tab="album" id="tab-album" type="button">
+        <span class="dock-icon">🖼️</span><span>Album</span>
+      </button>
+    </nav>
+
+    <!-- Cozy-Zuschau-Modus Rückkehr-Button -->
+    <button class="cozy-exit-btn" id="cozy-exit-btn" type="button" hidden>
+      ✨ Menü einblenden
+    </button>
+
+    <!-- Tier-Auswahl-Dropdown / Steckbrief-Drawer -->
+    <div class="drawer pet-drawer ui-chrome" id="pet-drawer" hidden>
+      <div class="drawer-header">
+        <h2>Deine Mitbewohner</h2>
+        <button class="close-btn" data-close="pet-drawer" type="button" aria-label="Schließen">✕</button>
+      </div>
+      <div class="pet-chip-row" id="pet-chip-row"></div>
+      <div class="pet-detail" id="pet-detail"></div>
+    </div>
+
+    <!-- Großes Modal/Sheet für Einrichten, Adoptieren, Album, Wetter/Einstellungen, Glöckchen-Shop -->
+    <div class="modal-backdrop" id="modal-backdrop" hidden>
+      <section class="modal-sheet" id="modal-sheet" role="dialog" aria-modal="true">
+        <header class="modal-header">
+          <h2 id="modal-title">Laden</h2>
+          <button class="close-btn" id="modal-close" type="button" aria-label="Schließen">✕</button>
+        </header>
+        <div class="modal-tabs" id="modal-tabs" hidden></div>
+        <div class="modal-body" id="modal-body"></div>
+      </section>
+    </div>
+
+    <!-- Belohnungs- & Benachrichtigungs-Toasts -->
+    <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+    <!-- „Während du weg warst“-Begrüßungskarte -->
+    <div class="welcome-backdrop" id="welcome-backdrop" hidden>
+      <div class="welcome-card">
+        <div class="welcome-badge">🐾 Willkommen zurück!</div>
+        <h2 id="welcome-title">Deine Tiere haben dich vermisst</h2>
+        <ul id="welcome-highlights" class="welcome-highlights"></ul>
+        <button id="welcome-claim" class="primary-btn" type="button">Bonus einsammeln!</button>
+      </div>
+    </div>
+
+    <!-- Zauberhafte Einzugs-Willkommenskarte (Oma Ernas Puppenhaus-Einladung) -->
+    <div class="intro-backdrop" id="intro-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="intro-title">
+      <div class="intro-card" id="intro-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

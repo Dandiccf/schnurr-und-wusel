@@ -1,0 +1,5 @@
+.DS_Store
+legacy-prototype/
+design/
+node_modules/
+*.log

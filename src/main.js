@@ -1,13 +1,66 @@
 import * as THREE from '../vendor/three.module.min.js';
+import * as Catalog from './data/catalog.js';
 import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js';
 import { WorldSim } from './sim/worldSim.js';
 import { HouseBuilder } from './render/houseBuilder.js';
 import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js';
+import * as PetMeshMod from './render/petMesh.js';
 import { PetMesh } from './render/petMesh.js';
 import { EffectsManager } from './render/effects.js';
 import { CameraRig } from './render/cameraRig.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { HudController } from './ui/hud.js';
+
+const FALLBACK_PET_ACCESSORIES = [
+  { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
+  { id: 'scarf', name: 'Kuschel-Halstuch', icon: '🧣', price: 75, currency: 'coins', minHouseLevel: 1, color: '#e07a5f', desc: 'Warmes Filz-Halstuch für kühle Tage.' },
+  { id: 'flowerCrown', name: 'Blütenkranz', icon: '🌸', price: 95, currency: 'coins', minHouseLevel: 1, color: '#f4a7c1', desc: 'Duftender Kranz aus Gänseblümchen.' },
+  { id: 'sunglasses', name: 'Sonnenbrille', icon: '🕶️', price: 130, currency: 'coins', minHouseLevel: 2, color: '#3b4252', desc: 'Extra cool im Sonnengarten!' },
+  { id: 'partyHat', name: 'Party-Hütchen', icon: '🎉', price: 150, currency: 'coins', minHouseLevel: 2, color: '#f2b749', desc: 'Mit kleinem Pompon für Festtage.' },
+  { id: 'crown', name: 'Goldkrone', icon: '👑', price: 4, currency: 'bells', minHouseLevel: 2, color: '#f0be3c', desc: 'Für den kleinen König oder die Königin im Haus.' },
+  { id: 'wizardHat', name: 'Zauberhut', icon: '🧙', price: 240, currency: 'coins', minHouseLevel: 3, color: '#5b4b8a', desc: 'Sternenhut mit magischem Glitzer.' },
+  { id: 'wings', name: 'Schmetterlings-Flügel', icon: '🦋', price: 6, currency: 'bells', minHouseLevel: 3, color: '#8ac6f2', desc: 'Schimmernde Flügelchen auf dem Rücken.' }
+];
+
+const FALLBACK_ROOM_STYLES = [
+  { id: 'classic', name: 'Gemütliches Zuhause', icon: '🏡', price: 0, currency: 'coins', wallHex: '#f4ead8', accentHex: '#d6b084', floorHex: '#c99b6d', desc: 'Warme Creme-Wände und helles Holz.' },
+  { id: 'pastel', name: 'Pastell-Blüten', icon: '🌸', price: 120, currency: 'coins', wallHex: '#fce8ef', accentHex: '#f2b5cc', floorHex: '#e8d0ba', desc: 'Zartes Rosé mit frühlingshafter Wärme.' },
+  { id: 'woodland', name: 'Waldkuschel', icon: '🌲', price: 165, currency: 'coins', wallHex: '#e6f0e4', accentHex: '#7da684', floorHex: '#a77b54', desc: 'Sanftes Salbeigrün und warmes Eichenholz.' },
+  { id: 'starry', name: 'Sternennacht', icon: '🌙', price: 4, currency: 'bells', wallHex: '#dce4f7', accentHex: '#7a8cc9', floorHex: '#9d8c7a', desc: 'Verträumtes Nachtblau mit goldenem Schimmer.' },
+  { id: 'ocean', name: 'Meeresbrise', icon: '🐚', price: 210, currency: 'coins', wallHex: '#e0f4f7', accentHex: '#6cb7c7', floorHex: '#d7be98', desc: 'Luftiges Türkis und heller Sandboden.' }
+];
+
+function getPetAccessoriesList() {
+  const base = Array.isArray(Catalog.PET_ACCESSORIES) && Catalog.PET_ACCESSORIES.length
+    ? Catalog.PET_ACCESSORIES
+    : FALLBACK_PET_ACCESSORIES;
+  const byId = new Map();
+  for (const item of base) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  for (const item of SHOP_ITEMS) {
+    if (item?.category === 'accessory' && item.id && !byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+  }
+  return [...byId.values()];
+}
+
+function getRoomStylesList() {
+  return Array.isArray(Catalog.ROOM_STYLES) && Catalog.ROOM_STYLES.length
+    ? Catalog.ROOM_STYLES
+    : FALLBACK_ROOM_STYLES;
+}
+
+function applyPetVisualAccessory(mesh, accessoryId) {
+  if (!mesh) return;
+  const nextId = accessoryId || null;
+  if (typeof PetMeshMod.setPetAccessory === 'function') {
+    PetMeshMod.setPetAccessory(mesh, nextId);
+  } else if (typeof mesh.setAccessory === 'function') {
+    mesh.setAccessory(nextId);
+  }
+}
 
 const canvas = document.getElementById('scene-canvas');
 
@@ -95,7 +148,21 @@ function syncUpperFloorState() {
   syncAllRoomStates();
 }
 
+function syncAllRoomStyles() {
+  const stylesMap = sim.roomStyles && typeof sim.roomStyles === 'object' ? sim.roomStyles : null;
+  if (!stylesMap) return;
+  const catalog = getRoomStylesList();
+  for (const [roomId, styleId] of Object.entries(stylesMap)) {
+    if (!roomId || !styleId) continue;
+    const styleDef = catalog.find((s) => s.id === styleId);
+    if (styleDef) {
+      house.applyRoomStyle?.(roomId, styleDef);
+    }
+  }
+}
+
 syncAllRoomStates();
+syncAllRoomStyles();
 house.setGardenUpgraded(sim.gardenUpgraded);
 house.syncFurniture(sim.furniture);
 house.setMusicBoxActive?.(Boolean(sim.loftMusicBoxActive));
@@ -165,7 +232,7 @@ function syncPetMeshes() {
       scene.add(mesh.group);
       petMeshes.set(pet.id, mesh);
     }
-    mesh.setAccessory(pet.accessory || null);
+    applyPetVisualAccessory(mesh, pet.accessory || null);
   }
   for (const [id, mesh] of petMeshes.entries()) {
     if (!activeIds.has(id)) {
@@ -193,6 +260,10 @@ let placingItemId = null;
 let movingFurnitureUid = null;
 let placingValid = false;
 let placingPos = null;
+let placingSpotReason = null;
+let touchTappedExistingPreview = false;
+let touchStartedNearPreview = false;
+let closedRadialOnDown = false;
 let ribbonActive = false;
 let ribbonPos = new THREE.Vector3(-5.5, 0.05, 0.5);
 let laserActive = false;
@@ -229,6 +300,79 @@ function getAllowedRoomNames(item) {
   return base.map((r) => ROOMS[r]?.name).filter(Boolean);
 }
 
+const PLACEMENT_ROOM_ORDER = [
+  { id: 'living', icon: '🛋️', label: 'Wohnzimmer' },
+  { id: 'kitchen', icon: '🍲', label: 'Küche' },
+  { id: 'loft', icon: '✨', label: '1. OG Dachboden' },
+  { id: 'bedroom', icon: '🛏️', label: '2. OG Schlafzimmer' },
+  { id: 'atelier', icon: '🫧', label: '2. OG Atelier' },
+  { id: 'garden', icon: '🌿', label: 'Garten' }
+];
+
+const RADIAL_ROOM_ORDER = [
+  { id: 'living', icon: '🛋️', label: 'Wohnz.' },
+  { id: 'kitchen', icon: '🍲', label: 'Küche' },
+  { id: 'garden', icon: '🌿', label: 'Garten' },
+  { id: 'loft', icon: '✨', label: 'Dachb.' },
+  { id: 'bedroom', icon: '🛏️', label: 'Schlafz.' },
+  { id: 'atelier', icon: '🫧', label: 'Atelier' }
+];
+
+function getScreenDistToPlacementPreview(clientX, clientY) {
+  if (!placingPos || !ROOMS[placingPos.room]) return Infinity;
+  const floorY = ROOMS[placingPos.room]?.floorY ?? 0;
+  const proj = projectToScreen(placingPos.x, floorY + 0.35, placingPos.z);
+  if (!proj.visible) return Infinity;
+  return Math.hypot(clientX - proj.x, clientY - proj.y);
+}
+
+function findFreeSpotInRoom(roomId, excludeUid = null) {
+  const roomMeta = ROOMS[roomId];
+  if (!roomMeta) return { x: 0, z: 0 };
+  const others = (sim.furniture || []).filter((f) => f.room === roomId && f.uid !== excludeUid);
+  const center = roomMeta.center || { x: 0, z: 0 };
+  const baseX = center.x;
+  const baseZ = center.z + 0.35;
+
+  let bestSpot = null;
+  let bestMinDist = -1;
+
+  const evalCandidate = (rawX, rawZ) => {
+    const clamped = sim.clampToRoom(roomId, rawX, rawZ, 0.75);
+    const check = typeof sim.isFurnitureSpotClear === 'function'
+      ? sim.isFurnitureSpotClear(roomId, clamped.x, clamped.z)
+      : { ok: true };
+    if (!check?.ok) return null;
+    let minDist = Infinity;
+    for (const o of others) {
+      const d = Math.hypot(clamped.x - o.x, clamped.z - o.z);
+      if (d < minDist) minDist = d;
+    }
+    if (minDist > bestMinDist) {
+      bestMinDist = minDist;
+      bestSpot = clamped;
+    }
+    return minDist >= 1.35 ? clamped : null;
+  };
+
+  const centerHit = evalCandidate(baseX, baseZ);
+  if (centerHit) return centerHit;
+
+  for (let r = 0.9; r <= 4.2; r += 0.7) {
+    const steps = 12;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const hit = evalCandidate(baseX + Math.cos(a) * r, baseZ + Math.sin(a) * r);
+      if (hit) return hit;
+    }
+  }
+
+  if (bestSpot) return bestSpot;
+  return typeof sim._nudgeFurnitureOutOfKeepClear === 'function'
+    ? sim._nudgeFurnitureOutOfKeepClear(roomId, baseX, baseZ)
+    : sim.clampToRoom(roomId, baseX, baseZ, 0.75);
+}
+
 function checkFurniturePlacement(item, roomId, x, z) {
   const clamped = sim.clampToRoom(roomId, x, z, 0.75);
   const roomAllowed = isItemAllowedInRoom(item, roomId);
@@ -237,6 +381,236 @@ function checkFurniturePlacement(item, roomId, x, z) {
     : { ok: true };
   const valid = Boolean(roomAllowed && spotCheck?.ok);
   return { clamped, roomAllowed, spotCheck: spotCheck || { ok: true }, valid };
+}
+
+function clearPlacementState() {
+  movingFurnitureUid = null;
+  placingItemId = null;
+  placingValid = false;
+  placingPos = null;
+  placingSpotReason = null;
+  touchTappedExistingPreview = false;
+  touchStartedNearPreview = false;
+  house.setPlacementPreview(null);
+}
+
+function getPlacementRoomsForItem(item, activeRoomId) {
+  if (!item) return [];
+  return PLACEMENT_ROOM_ORDER
+    .filter((r) => isItemAllowedInRoom(item, r.id))
+    .map((r) => ({
+      id: r.id,
+      icon: r.icon,
+      label: r.label,
+      active: Boolean(activeRoomId && r.id === activeRoomId)
+    }));
+}
+
+function updatePlacementBanner() {
+  if (!placingItemId) {
+    hud.showContextBanner(null);
+    return;
+  }
+  const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
+  if (!item) {
+    hud.showContextBanner(null);
+    return;
+  }
+  const activeRoomId = placingPos?.room || cameraRig.getActiveRoom?.() || null;
+  const rooms = getPlacementRoomsForItem(item, activeRoomId);
+  const actionVerb = movingFurnitureUid ? 'umstellen' : 'aufstellen';
+  const title = `📍 „${item.name}“ ${actionVerb}`;
+  const canConfirm = Boolean(placingPos && placingValid);
+
+  let hint = '';
+  let confirmLabel = '✓ Hier abstellen';
+  if (!canConfirm) {
+    if (placingSpotReason === 'room_not_allowed') {
+      hint = `Erlaubt in: ${getAllowedRoomNames(item).join(', ')}`;
+      confirmLabel = '🚫 Anderen Raum wählen';
+    } else if (placingSpotReason === 'stairs_blocked' || placingSpotReason === 'doorway_blocked') {
+      hint = '🚫 Treppen & Durchgänge müssen frei bleiben!';
+      confirmLabel = '🚫 Weg blockiert';
+    } else {
+      hint = 'Tippe auf den Boden oder wähle einen Raum unten.';
+      confirmLabel = '🚫 Platz blockiert';
+    }
+  } else {
+    const roomLabel = ROOMS[activeRoomId]?.name || 'diesem Raum';
+    hint = `Tippen = Platz in ${roomLabel} · Wischen = Kamera scrollen`;
+  }
+
+  hud.showContextBanner(title, {
+    hint,
+    rooms,
+    confirmLabel,
+    confirmDisabled: !canConfirm,
+    cancelLabel: '✕ Abbrechen',
+    onSelectRoom(roomId) {
+      sound.unlock();
+      sound.playPop();
+      focusPlacementRoom(roomId);
+    },
+    onConfirm() {
+      sound.unlock();
+      confirmCurrentPlacement();
+    }
+  });
+}
+
+function focusPlacementRoom(roomId) {
+  if (!placingItemId || !roomId || !ROOMS[roomId]) return false;
+  if (!sim.unlockedRooms.has(roomId)) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
+  if (!item) return false;
+
+  cameraRig.focusRoom(roomId);
+  sim.notifyPlayerRoomChange?.(roomId);
+  hud.setActiveViewPill(roomId);
+  hud.setActivePetIndicator(null);
+  sim.recordQuestEvent('enter3d', 1);
+
+  const center = ROOMS[roomId].center;
+  const safePos =
+    typeof sim._nudgeFurnitureOutOfKeepClear === 'function'
+      ? sim._nudgeFurnitureOutOfKeepClear(roomId, center.x, center.z + 0.4)
+      : sim.clampToRoom(roomId, center.x, center.z + 0.4, 0.75);
+  const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(item, roomId, safePos.x, safePos.z);
+  placingValid = valid;
+  placingPos = { room: roomId, x: clamped.x, z: clamped.z };
+  placingSpotReason = !roomAllowed
+    ? 'room_not_allowed'
+    : (!spotCheck.ok ? (spotCheck.reason || 'blocked') : null);
+  touchTappedExistingPreview = false;
+  house.setPlacementPreview(placingItemId, roomId, clamped.x, clamped.z, valid);
+  updatePlacementBanner();
+  updateCanvasCursor();
+  return true;
+}
+
+function updatePlacementPreviewAt(clientX, clientY, { keepLastOnMiss = true } = {}) {
+  if (!placingItemId) return null;
+  const floorHit = pickFloor(clientX, clientY);
+  if (floorHit) {
+    const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
+    const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(
+      item,
+      floorHit.room,
+      floorHit.point.x,
+      floorHit.point.z
+    );
+    const prevRoom = placingPos?.room || null;
+    const prevValid = placingValid;
+    const prevReason = placingSpotReason;
+    placingValid = valid;
+    placingPos = { room: floorHit.room, x: clamped.x, z: clamped.z };
+    placingSpotReason = !roomAllowed
+      ? 'room_not_allowed'
+      : (!spotCheck.ok ? (spotCheck.reason || 'blocked') : null);
+    house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, placingValid);
+    if (prevRoom !== floorHit.room || prevValid !== placingValid || prevReason !== placingSpotReason) {
+      updatePlacementBanner();
+      if (prevRoom !== floorHit.room && ROOMS[floorHit.room]) {
+        hud.setActiveViewPill(floorHit.room);
+      }
+    }
+    return { floorHit, clamped, roomAllowed, spotCheck, valid };
+  }
+  if (!keepLastOnMiss) {
+    const wasValid = placingValid;
+    placingValid = false;
+    placingSpotReason = null;
+    house.setPlacementPreview(null);
+    if (wasValid) updatePlacementBanner();
+  }
+  return null;
+}
+
+function confirmCurrentPlacement() {
+  if (!placingItemId || !placingPos) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
+  if (!item) return false;
+
+  const { room, x, z } = placingPos;
+  const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(item, room, x, z);
+  placingValid = valid;
+  placingPos = { room, x: clamped.x, z: clamped.z };
+  placingSpotReason = !roomAllowed
+    ? 'room_not_allowed'
+    : (!spotCheck.ok ? (spotCheck.reason || 'blocked') : null);
+
+  if (!valid) {
+    sound.playPop();
+    house.setPlacementPreview(placingItemId, room, clamped.x, clamped.z, false);
+    updatePlacementBanner();
+    if (!roomAllowed) {
+      hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+    } else {
+      hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+    }
+    return false;
+  }
+
+  if (movingFurnitureUid) {
+    const moved = sim.moveFurniture?.(movingFurnitureUid, room, clamped.x, clamped.z);
+    if (moved?.ok) {
+      house.syncFurniture(sim.furniture);
+      sound.playPop();
+      effects.spawnSparkles([clamped.x, (ROOMS[room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
+      const roomLabel = ROOMS[room]?.name || 'deinem Haus';
+      hud.toast(`📍 „${item.name}“ steht jetzt in ${roomLabel}!`, 'reward');
+      clearPlacementState();
+      hud.showContextBanner(null);
+      updateCanvasCursor();
+      hud.refreshAll();
+      return true;
+    }
+    sound.playPop();
+    placingValid = false;
+    placingSpotReason = moved?.reason || 'blocked';
+    house.setPlacementPreview(placingItemId, room, clamped.x, clamped.z, false);
+    updatePlacementBanner();
+    if (moved?.reason === 'stairs_blocked' || moved?.reason === 'doorway_blocked') {
+      hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+    } else if (moved?.reason === 'room_not_allowed') {
+      hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+    } else {
+      hud.toast('Hier konnte das Möbelstück leider nicht abgestellt werden.');
+    }
+    return false;
+  }
+
+  const placed = sim.buyAndPlaceFurniture(placingItemId, room, clamped.x, clamped.z);
+  if (placed?.ok) {
+    house.syncFurniture(sim.furniture);
+    sound.playPop();
+    effects.spawnSparkles([clamped.x, (ROOMS[room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
+    const roomLabel = ROOMS[room]?.name || 'deinem Haus';
+    hud.toast(`🛋️ „${item.name}“ in ${roomLabel} aufgestellt! Deine Tiere schauen gleich mal nach.`, 'reward');
+    clearPlacementState();
+    hud.showContextBanner(null);
+    updateCanvasCursor();
+    hud.refreshAll();
+    return true;
+  }
+
+  sound.playPop();
+  if (placed?.reason === 'stairs_blocked' || placed?.reason === 'doorway_blocked') {
+    placingValid = false;
+    placingSpotReason = placed.reason;
+    house.setPlacementPreview(placingItemId, room, clamped.x, clamped.z, false);
+    updatePlacementBanner();
+    hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+  } else if (placed?.reason === 'insufficient_coins' || placed?.reason === 'insufficient_bells') {
+    hud.toast(placed.reason === 'insufficient_bells' ? '🔔 Nicht genug goldene Glöckchen!' : '🪙 Nicht genug Pfoten-Taler!');
+  } else if (placed?.reason === 'room_not_allowed') {
+    placingValid = false;
+    placingSpotReason = 'room_not_allowed';
+    house.setPlacementPreview(placingItemId, room, clamped.x, clamped.z, false);
+    updatePlacementBanner();
+    hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+  }
+  return false;
 }
 
 function updateCanvasCursor() {
@@ -308,9 +682,7 @@ function startCarryPet(petId) {
     hud.toast(res.message || `🫳 ${pet.name} mag gerade nicht hochgehoben werden.`);
     return false;
   }
-  placingItemId = null;
-  movingFurnitureUid = null;
-  house.setPlacementPreview(null);
+  clearPlacementState();
   activeTool = 'pickup';
   hud.activeTool = 'pickup';
   hud.renderToolBar();
@@ -453,17 +825,151 @@ function spawnTouchRipple(clientX, clientY, kind = 'ball') {
   setTimeout(() => ripple.remove(), 360);
 }
 
+function startMoveFurniture(furnUid) {
+  sound.unlock();
+  sound.playPop();
+  hud.closeRadialMenu?.();
+  if (sim.carriedPetId) {
+    dropCarriedPetInPlace();
+  }
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  if (!item) return false;
+  hud.closeSheet();
+  if (furn.room && ROOMS[furn.room]) {
+    cameraRig.focusRoom(furn.room);
+    sim.notifyPlayerRoomChange?.(furn.room);
+    hud.setActiveViewPill(furn.room);
+    hud.setActivePetIndicator(null);
+  }
+  movingFurnitureUid = furn.uid;
+  placingItemId = furn.itemId;
+  touchTappedExistingPreview = false;
+  touchStartedNearPreview = false;
+  isHoverInspecting = false;
+  isStrokingCanvas = false;
+  hud.hideHoverTooltip(true);
+  const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(item, furn.room, furn.x, furn.z);
+  placingValid = valid;
+  placingPos = { room: furn.room, x: clamped.x, z: clamped.z };
+  placingSpotReason = !roomAllowed
+    ? 'room_not_allowed'
+    : (!spotCheck.ok ? (spotCheck.reason || 'blocked') : null);
+  house.setPlacementPreview(placingItemId, furn.room, clamped.x, clamped.z, valid);
+  updatePlacementBanner();
+  updateCanvasCursor();
+  return true;
+}
+
+function rotateFurnitureByUid(furnUid) {
+  sound.unlock();
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  const nextRot = ((furn.rot || 0) + Math.PI / 2) % (Math.PI * 2);
+  let moved = sim.moveFurniture?.(furn.uid, furn.room, furn.x, furn.z, nextRot);
+  if (!moved?.ok && typeof sim._nudgeFurnitureOutOfKeepClear === 'function') {
+    const safePos = sim._nudgeFurnitureOutOfKeepClear(furn.room, furn.x, furn.z);
+    moved = sim.moveFurniture?.(furn.uid, furn.room, safePos.x, safePos.z, nextRot);
+  }
+  if (!moved?.ok) {
+    sound.playPop();
+    hud.toast('🔄 Konnte das Möbelstück hier leider nicht drehen.');
+    return false;
+  }
+  house.syncFurniture(sim.furniture);
+  sound.playPop();
+  const fy = (ROOMS[furn.room]?.floorY ?? 0) + 0.45;
+  effects.spawnSparkles([furn.x, fy, furn.z], 10, '#ffe07d');
+  hud.toast(`🔄 „${item?.name || 'Möbelstück'}“ um 90° gedreht!`);
+  hud.refreshAll();
+  return true;
+}
+
+function teleportFurnitureToRoom(furnUid, targetRoomId) {
+  sound.unlock();
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn || !targetRoomId || !ROOMS[targetRoomId]) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  if (!item || !isItemAllowedInRoom(item, targetRoomId)) {
+    sound.playPop();
+    hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+    return false;
+  }
+  if (furn.room === targetRoomId) {
+    sound.playPop();
+    cameraRig.focusRoom(targetRoomId);
+    sim.notifyPlayerRoomChange?.(targetRoomId);
+    hud.setActiveViewPill(targetRoomId);
+    hud.setActivePetIndicator(null);
+    hud.toast(`🏠 „${item.name}“ steht bereits in ${ROOMS[targetRoomId].name}!`);
+    return true;
+  }
+  const spot = findFreeSpotInRoom(targetRoomId, furn.uid);
+  const moved = sim.moveFurniture?.(furn.uid, targetRoomId, spot.x, spot.z, furn.rot || 0);
+  if (!moved?.ok) {
+    sound.playPop();
+    hud.toast(`🚫 In ${ROOMS[targetRoomId].name} war gerade kein freier Platz frei.`);
+    return false;
+  }
+  house.syncFurniture(sim.furniture);
+  cameraRig.focusRoom(targetRoomId);
+  sim.notifyPlayerRoomChange?.(targetRoomId);
+  hud.setActiveViewPill(targetRoomId);
+  hud.setActivePetIndicator(null);
+  sound.playPop();
+  const fy = (ROOMS[targetRoomId]?.floorY ?? 0) + 0.55;
+  effects.spawnSparkles([spot.x, fy, spot.z], 14, '#ffd966');
+  hud.toast(`🏠 „${item.name}“ steht jetzt in ${ROOMS[targetRoomId].name}!`, 'reward');
+  hud.refreshAll();
+  return true;
+}
+
+function removeFurnitureByUid(furnUid) {
+  sound.unlock();
+  hud.closeRadialMenu?.();
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  if (movingFurnitureUid === furnUid) {
+    clearPlacementState();
+    hud.showContextBanner(null);
+    updateCanvasCursor();
+  }
+  const res = sim.removeFurniture?.(furnUid);
+  if (!res || !res.ok) return false;
+  house.syncFurniture(sim.furniture);
+  sound.playPop();
+  if (ROOMS[furn.room]) {
+    effects.spawnSparkles([furn.x, (ROOMS[furn.room].floorY ?? 0) + 0.45, furn.z], 10, '#ffd966');
+  }
+  const refundSuffix = res.refunded > 0
+    ? ` (+${res.refunded} ${res.currency === 'bells' ? '🔔' : '🪙'} zurück)`
+    : '';
+  if (res.refunded > 0) {
+    hud.bumpCurrency?.(res.currency === 'bells' ? 'bells' : 'coins');
+  }
+  hud.toast(`🗑️ „${item?.name || 'Möbelstück'}“ entfernt${refundSuffix}`, res.refunded > 0 ? 'reward' : 'normal');
+  hud.refreshAll();
+  return true;
+}
+
 // 5. HUD & Aktionen verbinden
 const hud = new HudController(sim, {
   onSelectView(viewId) {
     sound.unlock();
     sound.playPop();
+    hud.closeRadialMenu?.();
     // Hinweis: placingItemId bleibt beim Raumwechsel bewusst aktiv, damit Möbel
     // samt Context-Banner & 3D-Geistervorschau flexibel in jedem Raum platziert werden können!
     if (viewId === 'overview') {
       cameraRig.setOverview();
       hud.setActiveViewPill('overview');
       hud.setActivePetIndicator(null);
+      if (placingItemId) {
+        updatePlacementBanner();
+      }
     } else if (ROOMS[viewId]) {
       cameraRig.focusRoom(viewId);
       sim.notifyPlayerRoomChange?.(viewId);
@@ -488,10 +994,19 @@ const hud = new HudController(sim, {
       if (placingItemId) {
         const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
         const roomCenter = ROOMS[viewId].center;
-        const { clamped, valid } = checkFurniturePlacement(item, viewId, roomCenter.x, roomCenter.z);
+        const safePos =
+          typeof sim._nudgeFurnitureOutOfKeepClear === 'function'
+            ? sim._nudgeFurnitureOutOfKeepClear(viewId, roomCenter.x, roomCenter.z + 0.4)
+            : sim.clampToRoom(viewId, roomCenter.x, roomCenter.z + 0.4, 0.75);
+        const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(item, viewId, safePos.x, safePos.z);
         placingValid = valid;
         placingPos = { room: viewId, x: clamped.x, z: clamped.z };
+        placingSpotReason = !roomAllowed
+          ? 'room_not_allowed'
+          : (!spotCheck.ok ? (spotCheck.reason || 'blocked') : null);
+        touchTappedExistingPreview = false;
         house.setPlacementPreview(placingItemId, viewId, clamped.x, clamped.z, valid);
+        updatePlacementBanner();
       }
     }
     updateCanvasCursor();
@@ -541,13 +1056,12 @@ const hud = new HudController(sim, {
   onSelectTool(toolId) {
     sound.unlock();
     sound.playPop();
+    hud.closeRadialMenu?.();
     if (sim.carriedPetId && toolId !== 'pickup') {
       dropCarriedPetInPlace();
     }
     activeTool = toolId;
-    movingFurnitureUid = null;
-    placingItemId = null;
-    house.setPlacementPreview(null);
+    clearPlacementState();
     if (!sim.carriedPetId) {
       hud.showContextBanner(null);
     }
@@ -559,11 +1073,12 @@ const hud = new HudController(sim, {
     isStrokingCanvas = false;
     updateCanvasCursor();
     const t = TOOLS.find((x) => x.id === toolId);
-    if (t) hud.toast(`${t.icon} ${t.hint}`);
+    if (t && window.innerWidth > 900) hud.toast(`${t.icon} ${t.hint}`);
   },
   onStartPlace(itemId) {
     sound.unlock();
     sound.playPop();
+    hud.closeRadialMenu?.();
     if (sim.carriedPetId) {
       dropCarriedPetInPlace();
     }
@@ -571,6 +1086,8 @@ const hud = new HudController(sim, {
     if (!item) return;
     movingFurnitureUid = null;
     placingItemId = itemId;
+    placingSpotReason = null;
+    touchTappedExistingPreview = false;
     isHoverInspecting = false;
     isStrokingCanvas = false;
     hud.hideHoverTooltip(true);
@@ -582,83 +1099,23 @@ const hud = new HudController(sim, {
         ? currentRoom
         : null;
     if (!targetRoom) {
-      const allowedCandidates = [...sim.unlockedRooms].filter((r) => isItemAllowedInRoom(item, r));
+      const allowedCandidates = PLACEMENT_ROOM_ORDER
+        .map((r) => r.id)
+        .filter((r) => isItemAllowedInRoom(item, r));
       targetRoom = allowedCandidates[0] || 'living';
     }
     if (ROOMS[targetRoom]) {
-      cameraRig.focusRoom(targetRoom);
-      hud.setActiveViewPill(targetRoom);
-      hud.setActivePetIndicator(null);
-      const center = ROOMS[targetRoom].center;
-      const safePos =
-        typeof sim._nudgeFurnitureOutOfKeepClear === 'function'
-          ? sim._nudgeFurnitureOutOfKeepClear(targetRoom, center.x, center.z + 0.4)
-          : sim.clampToRoom(targetRoom, center.x, center.z + 0.4, 0.75);
-      const check = checkFurniturePlacement(item, targetRoom, safePos.x, safePos.z);
-      placingValid = check.valid;
-      placingPos = { room: targetRoom, x: check.clamped.x, z: check.clamped.z };
-      house.setPlacementPreview(itemId, targetRoom, check.clamped.x, check.clamped.z, check.valid);
-    }
-
-    hud.showContextBanner(`${item.icon} „${item.name}“ in ${ROOMS[targetRoom]?.name || 'deinem Haus'}: Tippe auf den gewünschten Platz!`);
-    updateCanvasCursor();
-  },
-  onStartMoveFurniture(furnUid) {
-    sound.unlock();
-    sound.playPop();
-    if (sim.carriedPetId) {
-      dropCarriedPetInPlace();
-    }
-    const furn = sim.getFurnitureByUid?.(furnUid);
-    if (!furn) return;
-    const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
-    if (!item) return;
-    hud.closeSheet();
-    if (furn.room && ROOMS[furn.room]) {
-      cameraRig.focusRoom(furn.room);
-      sim.notifyPlayerRoomChange?.(furn.room);
-      hud.setActiveViewPill(furn.room);
-      hud.setActivePetIndicator(null);
-    }
-    movingFurnitureUid = furn.uid;
-    placingItemId = furn.itemId;
-    isHoverInspecting = false;
-    isStrokingCanvas = false;
-    hud.hideHoverTooltip(true);
-    const { clamped, valid } = checkFurniturePlacement(item, furn.room, furn.x, furn.z);
-    placingValid = valid;
-    placingPos = { room: furn.room, x: clamped.x, z: clamped.z };
-    house.setPlacementPreview(placingItemId, furn.room, clamped.x, clamped.z, valid);
-    hud.showContextBanner(`📍 „${item.name}“ verschieben: Tippe auf einen freien Platz (Treppen & Durchgänge bleiben frei!)`);
-    updateCanvasCursor();
-  },
-  onRemoveFurniture(furnUid) {
-    sound.unlock();
-    const furn = sim.getFurnitureByUid?.(furnUid);
-    if (!furn) return;
-    const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
-    if (movingFurnitureUid === furnUid) {
-      movingFurnitureUid = null;
-      placingItemId = null;
-      house.setPlacementPreview(null);
-      hud.showContextBanner(null);
+      focusPlacementRoom(targetRoom);
+    } else {
+      updatePlacementBanner();
       updateCanvasCursor();
     }
-    const res = sim.removeFurniture?.(furnUid);
-    if (!res || !res.ok) return;
-    house.syncFurniture(sim.furniture);
-    sound.playPop();
-    if (ROOMS[furn.room]) {
-      effects.spawnSparkles([furn.x, (ROOMS[furn.room].floorY ?? 0) + 0.45, furn.z], 10, '#ffd966');
-    }
-    const refundSuffix = res.refunded > 0
-      ? ` (+${res.refunded} ${res.currency === 'bells' ? '🔔' : '🪙'} zurück)`
-      : '';
-    if (res.refunded > 0) {
-      hud.bumpCurrency?.(res.currency === 'bells' ? 'bells' : 'coins');
-    }
-    hud.toast(`🗑️ „${item?.name || 'Möbelstück'}“ entfernt${refundSuffix}`, res.refunded > 0 ? 'reward' : 'normal');
-    hud.refreshAll();
+  },
+  onStartMoveFurniture(furnUid) {
+    startMoveFurniture(furnUid);
+  },
+  onRemoveFurniture(furnUid) {
+    removeFurnitureByUid(furnUid);
   },
   onCancelPlace() {
     if (sim.carriedPetId) {
@@ -667,9 +1124,7 @@ const hud = new HudController(sim, {
     }
     lastPetDropSpot = null;
     house.setPetDropZone?.(null);
-    movingFurnitureUid = null;
-    placingItemId = null;
-    house.setPlacementPreview(null);
+    clearPlacementState();
     hud.showContextBanner(null);
     updateCanvasCursor();
   },
@@ -681,6 +1136,9 @@ const hud = new HudController(sim, {
     sound.unlock();
     sound.playPop();
     cameraRig.setCozyMode(enabled);
+  },
+  onToggleFullscreen() {
+    toggleFullscreenMode();
   },
   onToggleAudio() {
     sound.unlock();
@@ -832,6 +1290,126 @@ const hud = new HudController(sim, {
     sound.playPop();
     if (cameraRig.resetView) cameraRig.resetView();
     else cameraRig.setOverview();
+  },
+  onTapLockedFloor(roomId) {
+    sound.unlock();
+    sound.playPop();
+    hud.closeRadialMenu?.();
+    if (cameraRig.setOverview) {
+      cameraRig.setOverview();
+    }
+    hud.setActiveViewPill('overview');
+    hud.openSheet('unlockRoom', roomId);
+  },
+  onTapPetWish(petId, meta = {}) {
+    sound.unlock();
+    const pet = sim.getPetById(petId);
+    if (!pet) return;
+    if (meta?.isMischief) {
+      const res = sim.scoldPet?.(petId);
+      if (res?.ok) {
+        sound.playPop();
+        effects.spawnSparkles([pet.x, pet.y + 0.72, pet.z], 8, '#ffbfa3');
+        if (res.coins > 0) {
+          const sc = projectToScreen(pet.x, pet.y + 0.95, pet.z);
+          if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, `+${res.coins} 🪙`, 'coin');
+          hud.bumpCurrency('coins');
+        }
+        syncMischiefPropsIfNeeded(true);
+        hud.refreshAll();
+      }
+      return;
+    }
+
+    const spawnQuickFeedback = (action, coins = 0, { throwBallVisual = false } = {}) => {
+      const sc = projectToScreen(pet.x, pet.y + 0.98, pet.z);
+      if (action === 'feed' || action === 'water' || action === 'treat') {
+        sound.playCrunch?.();
+        effects.spawnSparkles([pet.x, pet.y + 0.65, pet.z], 10, '#ffd966');
+        if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, coins > 0 ? `+${coins} 🪙` : (action === 'water' ? '💧' : '🍽️'), coins > 0 ? 'coin' : 'info');
+      } else if (action === 'brush') {
+        sound.playPurr?.(0.42);
+        effects.spawnSparkles([pet.x, pet.y + 0.68, pet.z], 10, '#fff1a8');
+        if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, coins > 0 ? `+${coins} 🪙` : '✨', coins > 0 ? 'coin' : 'info');
+      } else if (action === 'play' || action === 'ball') {
+        if (throwBallVisual) {
+          const roomMeta = ROOMS[pet.room] || ROOMS.living;
+          const b = roomMeta.bounds;
+          const toX = Math.max(b.minX + 0.9, Math.min(b.maxX - 0.9, pet.x + (pet.x > (b.minX + b.maxX) / 2 ? -2.0 : 2.0)));
+          const target = new THREE.Vector3(toX, roomMeta.floorY ?? pet.y, Math.max(b.minZ + 0.7, Math.min(b.maxZ - 0.7, pet.z - 0.5)));
+          const from = new THREE.Vector3(pet.x, (roomMeta.floorY ?? pet.y) + 1.5, pet.z + 0.9);
+          effects.throwBall(from, target);
+        }
+        sound.playBounce?.();
+        effects.spawnSparkles([pet.x, pet.y + 0.68, pet.z], 8, '#b5e142');
+        if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, coins > 0 ? `+${coins} 🪙` : '🎾', coins > 0 ? 'coin' : 'info');
+      } else if (action === 'gift') {
+        sound.playBell?.();
+        effects.spawnConfetti?.([pet.x, pet.y + 0.85, pet.z], 16);
+        effects.spawnSparkles([pet.x, pet.y + 0.72, pet.z], 10, '#ffe07d');
+        if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, coins > 0 ? `+${coins} 🪙` : '🎁', 'coin');
+      } else {
+        if (pet.species === 'cat') sound.playPurr?.(0.45);
+        else sound.playPetSound?.(pet.species, 'happy');
+        effects.spawnHearts([pet.x, pet.y + 0.78, pet.z], 5);
+        if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, coins > 0 ? `+${coins} 🪙` : '♥', coins > 0 ? 'coin' : 'heart');
+      }
+      if (coins > 0) hud.bumpCurrency('coins');
+    };
+
+    if (typeof sim.fulfillQuickWish === 'function') {
+      const res = sim.fulfillQuickWish(pet.id);
+      if (res?.action === 'openVet') {
+        sound.playPop();
+        hud.openPetProfile(pet.id, 'health');
+        return;
+      }
+      if (res?.ok) {
+        spawnQuickFeedback(res.action || meta?.statusAction || 'pet', Number(res.coins) || 0, { throwBallVisual: false });
+        hud.refreshAll();
+        return;
+      }
+    }
+
+    // Fallback-Ausführung, falls fulfillQuickWish im Parallel-Modul noch nicht geladen ist
+    const act = meta?.statusAction || (meta?.isRequest ? (pet.playerRequest?.kind || 'pet') : 'pet');
+    if (act === 'vet') {
+      sound.playPop();
+      hud.openPetProfile(pet.id, 'health');
+      return;
+    }
+    if (act === 'feed' || act === 'water') {
+      const hasKitchen = sim.unlockedRooms instanceof Set && sim.unlockedRooms.has('kitchen');
+      if (hasKitchen) {
+        sim.refillBowls?.();
+      } else {
+        const roomMeta = ROOMS[pet.room] || ROOMS.living;
+        const tx = pet.x;
+        const tz = Math.min(roomMeta.bounds.maxZ - 0.35, pet.z + 0.45);
+        const target = new THREE.Vector3(tx, roomMeta.floorY ?? pet.y, tz);
+        effects.throwTreat(new THREE.Vector3(tx, (roomMeta.floorY ?? pet.y) + 1.5, tz + 1.0), target);
+        sim.spawnTreatAt?.(tx, target.y, tz, pet.room);
+      }
+      sim.fulfillPlayerRequest?.(pet.id);
+      spawnQuickFeedback(act);
+    } else if (act === 'brush') {
+      sim.brushPet?.(pet.id, 0.75);
+      sim.fulfillPlayerRequest?.(pet.id);
+      spawnQuickFeedback('brush');
+    } else if (act === 'play' || act === 'ball') {
+      sim.fulfillPlayerRequest?.(pet.id);
+      sim.recordQuestEvent?.('play', 1);
+      spawnQuickFeedback('play', 0, { throwBallVisual: true });
+    } else if (act === 'gift') {
+      sim.fulfillPlayerRequest?.(pet.id);
+      spawnQuickFeedback('gift');
+    } else {
+      if (typeof sim.petAnimal === 'function') sim.petAnimal(pet.id);
+      else sim.strokePet?.(pet.id, 1.0, 0.65);
+      sim.fulfillPlayerRequest?.(pet.id);
+      spawnQuickFeedback('pet');
+    }
+    hud.refreshAll();
   },
   onAcceptRequest(petId) {
     sound.unlock();
@@ -1114,6 +1692,7 @@ const hud = new HudController(sim, {
       syncMischiefPropsIfNeeded(true);
       syncCarryItemsIfNeeded(true);
       syncAllRoomStates();
+      syncAllRoomStyles();
       cameraRig.setIntroView?.(true);
       activeTool = 'pet';
       hud.activeTool = 'pet';
@@ -1263,14 +1842,17 @@ function handleStoryStarted(payload = {}) {
   syncMischiefPropsIfNeeded(true);
   syncCarryItemsIfNeeded(true);
   syncAllRoomStates();
+  syncAllRoomStyles();
   cameraRig.setIntroView?.(false);
 
   const isSandbox = Boolean(payload?.sandbox || payload?.mode === 'sandbox');
-  if (isSandbox) {
+  const isTouchViewport = window.innerWidth <= 1024;
+  if (isSandbox && !isTouchViewport) {
     cameraRig.setOverview();
     hud.setActiveViewPill('overview');
   } else {
-    cameraRig.focusRoom('living');
+    if (typeof cameraRig.setPreset === 'function') cameraRig.setPreset('living');
+    else cameraRig.focusRoom('living');
     hud.setActiveViewPill('living');
   }
 
@@ -1303,6 +1885,11 @@ sound.setAtmosphere?.(sim.hour, sim.weather);
 if (sim.storyStarted === false) {
   cameraRig.setIntroView?.(true);
   hud.showIntroModal?.();
+} else if (window.innerWidth <= 1024) {
+  // Auf iPad & iPhone beim Start direkt nah ins Wohnzimmer zu den Tieren statt weit weg!
+  if (typeof cameraRig.setPreset === 'function') cameraRig.setPreset('living');
+  else cameraRig.focusRoom('living');
+  hud.setActiveViewPill('living');
 }
 
 sound.onTrackChange?.((trackId, trackMeta) => {
@@ -1899,6 +2486,34 @@ sim.on('machineAction', ({ machineId, room, x, y, z, cleanedMess } = {}) => {
   }
 });
 
+sim.on('petAccessoryChanged', ({ petId, accessoryId } = {}) => {
+  const pet = sim.getPetById(petId);
+  const mesh = petMeshes.get(petId);
+  if (mesh) {
+    applyPetVisualAccessory(mesh, accessoryId ?? pet?.accessory ?? null);
+  }
+  if (pet) {
+    effects.spawnSparkles([pet.x, pet.y + 0.72, pet.z], 12, '#ffe07d');
+  }
+  if (typeof sound.playBell === 'function') sound.playBell();
+  else sound.playPop();
+  hud.refreshAll();
+});
+
+sim.on('roomStyleChanged', ({ roomId, styleId, style } = {}) => {
+  const styleDef = style || getRoomStylesList().find((s) => s.id === styleId) || null;
+  if (roomId && styleDef) {
+    house.applyRoomStyle?.(roomId, styleDef);
+  }
+  const roomMeta = ROOMS[roomId];
+  if (roomMeta?.center) {
+    effects.spawnSparkles([roomMeta.center.x, (roomMeta.floorY ?? 0) + 0.9, roomMeta.center.z], 16, styleDef?.accentHex || '#ffe07d');
+  }
+  if (typeof sound.playBell === 'function') sound.playBell();
+  else sound.playPop();
+  hud.refreshAll();
+});
+
 sim.on('journal', () => hud.refreshAll());
 sim.on('stateChanged', () => {
   syncUpperFloorState();
@@ -2179,6 +2794,277 @@ function pickInteractable(clientX, clientY) {
     }
   }
   return null;
+}
+
+function pickFurniture(clientX, clientY) {
+  setRayFromClient(clientX, clientY);
+  const targets = house.furnitureGroup
+    ? [house.furnitureGroup]
+    : (house.getInteractables ? house.getInteractables() : []);
+  if (!targets.length) return null;
+  const hits = raycaster.intersectObjects(targets, true);
+  for (const hit of hits) {
+    if (!isObjectVisibleInScene(hit.object)) continue;
+    let obj = hit.object;
+    while (obj) {
+      const ud = obj.userData;
+      if (ud && (ud.interact === 'furniture' || ud.furnitureUid || ud.petDrop?.furnitureUid)) {
+        const uid = ud.furnitureUid || ud.uid || ud.petDrop?.furnitureUid;
+        if (uid) {
+          const furn = sim.getFurnitureByUid?.(uid) || sim.furniture.find((f) => f.uid === uid);
+          if (furn && (!furn.room || sim.unlockedRooms.has(furn.room))) {
+            return {
+              furnitureUid: furn.uid,
+              uid: furn.uid,
+              itemId: furn.itemId,
+              furniture: furn,
+              point: hit.point
+            };
+          }
+        }
+      }
+      obj = obj.parent;
+    }
+  }
+  return null;
+}
+
+function openFurnitureRoomSubMenu(furnUid, screenX, screenY) {
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  if (!item) return false;
+
+  const allowedRooms = RADIAL_ROOM_ORDER.filter((r) => isItemAllowedInRoom(item, r.id));
+  if (!allowedRooms.length) {
+    sound.playPop();
+    hud.toast('🏠 Gerade ist kein weiterer freigeschalteter Raum verfügbar.');
+    return false;
+  }
+
+  sound.playPop();
+  return hud.openRadialMenu({
+    x: screenX,
+    y: screenY,
+    icon: '🏠',
+    title: 'Raum wählen',
+    onBack: ({ x, y }) => openFurnitureRadialMenu(furnUid, x, y),
+    items: allowedRooms.map((r) => ({
+      icon: r.icon,
+      label: r.label,
+      active: r.id === furn.room,
+      tone: r.id === furn.room ? 'sage' : 'accent',
+      title: `Nach ${ROOMS[r.id]?.name || r.label} verschieben`,
+      onClick: () => teleportFurnitureToRoom(furnUid, r.id)
+    }))
+  });
+}
+
+function openFurnitureRadialMenu(furnUid, screenX, screenY) {
+  const furn = sim.getFurnitureByUid?.(furnUid);
+  if (!furn) return false;
+  const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+  if (!item) return false;
+
+  const allowedRooms = RADIAL_ROOM_ORDER.filter((r) => isItemAllowedInRoom(item, r.id));
+  sound.playPop();
+  return hud.openRadialMenu({
+    x: screenX,
+    y: screenY,
+    icon: item.icon || '🛋️',
+    title: item.name || 'Möbelstück',
+    items: [
+      {
+        icon: '📍',
+        label: 'Schieben',
+        tone: 'sage',
+        title: `${item.name} frei verschieben`,
+        onClick: () => startMoveFurniture(furn.uid)
+      },
+      {
+        icon: '🔄',
+        label: 'Drehen',
+        tone: 'gold',
+        title: `${item.name} um 90° drehen`,
+        onClick: () => rotateFurnitureByUid(furn.uid)
+      },
+      {
+        icon: '🏠',
+        label: 'Raum',
+        tone: 'accent',
+        keepOpen: allowedRooms.length > 0,
+        title: 'In einen anderen Raum oder ein Stockwerk versetzen',
+        onClick: ({ x, y }) => openFurnitureRoomSubMenu(furn.uid, x, y)
+      },
+      {
+        icon: '🗑️',
+        label: 'Weg',
+        tone: 'danger',
+        title: 'Möbelstück entfernen (50 % Erstattung)',
+        onClick: () => removeFurnitureByUid(furn.uid)
+      }
+    ]
+  });
+}
+
+function openPetAccessorySubMenu(petId, screenX, screenY) {
+  const pet = sim.getPetById(petId);
+  if (!pet) return false;
+  const catalog = getPetAccessoriesList();
+  const ownedSet = sim.ownedAccessories instanceof Set ? sim.ownedAccessories : new Set();
+  const ownedItems = catalog.filter((item) => ownedSet.has(item.id));
+  const menuItems = ownedItems.slice(0, 5).map((acc) => ({
+    icon: acc.icon || '👑',
+    label: acc.name.split(/[\s-]/)[0].slice(0, 9),
+    active: pet.accessory === acc.id,
+    tone: pet.accessory === acc.id ? 'sage' : 'gold',
+    title: `${acc.name} an ${pet.name} aufsetzen`,
+    onClick: () => {
+      sim.equipAccessory?.(pet.id, acc.id);
+      const mesh = petMeshes.get(pet.id);
+      if (mesh) applyPetVisualAccessory(mesh, acc.id);
+      effects.spawnSparkles([pet.x, pet.y + 0.72, pet.z], 10, '#ffe07d');
+      sound.playPop();
+      hud.refreshAll();
+    }
+  }));
+
+  if (pet.accessory) {
+    menuItems.push({
+      icon: '🚫',
+      label: 'Ohne',
+      tone: 'accent',
+      title: 'Accessoire absetzen',
+      onClick: () => {
+        sim.equipAccessory?.(pet.id, null);
+        const mesh = petMeshes.get(pet.id);
+        if (mesh) applyPetVisualAccessory(mesh, null);
+        sound.playPop();
+        hud.refreshAll();
+      }
+    });
+  }
+
+  menuItems.push({
+    icon: '🛍️',
+    label: 'Shop',
+    tone: 'accent',
+    title: 'Mehr Accessoires im Shop entdecken',
+    onClick: () => {
+      hud.selectedPetId = pet.id;
+      hud.openSheet('decorate', 'accessories');
+    }
+  });
+
+  sound.playPop();
+  return hud.openRadialMenu({
+    x: screenX,
+    y: screenY,
+    icon: '👑',
+    title: `${pet.name} stylen`,
+    onBack: ({ x, y }) => openPetRadialMenu(pet.id, x, y),
+    items: menuItems
+  });
+}
+
+function openPetRadialMenu(petId, screenX, screenY) {
+  const pet = sim.getPetById(petId);
+  if (!pet) return false;
+  const sp = SPECIES[pet.species] || { icon: '🐾', label: 'Tier' };
+  const healthSum = pet.mind?.getHealthSummary?.() || null;
+  const needsVet = Boolean(
+    healthSum?.needsVet ||
+    ['pawSplinter', 'sniffles', 'tummyAche'].includes(healthSum?.condition ?? pet.mind?.condition)
+  );
+
+  hud.setActivePetIndicator(pet);
+  sim.notifyPlayerFocus?.(pet.id, cameraRig.camera.position);
+  sound.playPop();
+
+  return hud.openRadialMenu({
+    x: screenX,
+    y: screenY,
+    icon: sp.icon,
+    title: pet.name,
+    items: [
+      {
+        icon: '🖐️',
+        label: 'Kraulen',
+        tone: 'accent',
+        title: `${pet.name} direkt kraulen`,
+        onClick: () => {
+          if (typeof sim.petAnimal === 'function') sim.petAnimal(pet.id);
+          else sim.strokePet(pet.id, 1.0, 0.55);
+          hud.setActivePetIndicator(pet);
+          effects.spawnHearts([pet.x, pet.y + 0.78, pet.z], 5);
+          if (pet.species === 'cat') sound.playPurr(0.45);
+          else sound.playPetSound?.(pet.species, 'happy');
+          const sc = projectToScreen(pet.x, pet.y + 0.95, pet.z);
+          if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, '♥', 'heart');
+          hud.toast(`🖐️ ${pet.name} genießt deine Streicheleinheit!`, 'routine');
+        }
+      },
+      {
+        icon: '🪮',
+        label: 'Bürsten',
+        tone: 'gold',
+        title: `${pet.name} direkt bürsten`,
+        onClick: () => {
+          sim.brushPet(pet.id, 0.7);
+          hud.setActivePetIndicator(pet);
+          effects.spawnSparkles([pet.x, pet.y + 0.68, pet.z], 10, '#fff1a8');
+          sound.playPurr(0.45);
+          hud.toast(`🪮 ${pet.name}s Fell glänzt wieder samtweich!`, 'routine');
+        }
+      },
+      {
+        icon: '🎾',
+        label: 'Spielen',
+        tone: 'sage',
+        title: `Sofort Ball für ${pet.name} werfen`,
+        onClick: () => {
+          const roomMeta = ROOMS[pet.room] || ROOMS.living;
+          const b = roomMeta.bounds;
+          const midX = (b.minX + b.maxX) * 0.5;
+          const toX = Math.max(b.minX + 0.9, Math.min(b.maxX - 0.9, pet.x + (pet.x > midX ? -2.2 : 2.2)));
+          const toZ = Math.max(b.minZ + 0.7, Math.min(b.maxZ - 0.7, pet.z + (pet.z > 0 ? -0.9 : 0.9)));
+          const floorY = roomMeta.floorY ?? pet.y;
+          const target = new THREE.Vector3(toX, floorY, toZ);
+          const from = new THREE.Vector3(pet.x, floorY + 1.65, pet.z + 1.0);
+          effects.throwBall(from, target);
+          sound.playBounce();
+          sim.recordQuestEvent('play', 1);
+          sim.fulfillPlayerRequest?.(pet.id);
+          const sc = projectToScreen(pet.x, pet.y + 0.95, pet.z);
+          if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, '🎾', 'info');
+          hud.toast(`🎾 Hüpfball für ${pet.name} geworfen!`, 'routine');
+        }
+      },
+      {
+        icon: '👑',
+        label: 'Stylen',
+        tone: 'gold',
+        keepOpen: true,
+        title: `Accessoires für ${pet.name} aussuchen`,
+        onClick: ({ x, y }) => openPetAccessorySubMenu(pet.id, x, y)
+      },
+      {
+        icon: '🫳',
+        label: 'Tragen',
+        tone: 'sage',
+        title: `${pet.name} sanft hochnehmen`,
+        onClick: () => startCarryPet(pet.id)
+      },
+      {
+        icon: '🩺',
+        label: 'Arzt',
+        tone: needsVet ? 'danger' : 'accent',
+        badge: needsVet ? '!' : '',
+        title: `Gesundheitspass & Dr. Sonnenschein für ${pet.name}`,
+        onClick: () => hud.openPetProfile(pet.id, 'health')
+      }
+    ]
+  });
 }
 
 // Hilfsfunktionen für den Live-Hover-Inspektor
@@ -2735,6 +3621,7 @@ function updateDesktopHover(clientX, clientY, force = false) {
   const uiBlocking =
     !document.getElementById('modal-backdrop').hidden ||
     !document.getElementById('pet-drawer').hidden ||
+    Boolean(hud.isRadialMenuOpen?.()) ||
     Boolean(introEl && !introEl.hidden);
   if (isPointerDown || placingItemId || uiBlocking || hud.cozyMode) {
     clearDesktopHover(true);
@@ -2754,7 +3641,8 @@ function updateDesktopHover(clientX, clientY, force = false) {
   const includeHouse = activeTool === 'camera';
   const info = pickHoverInspect(clientX, clientY, includeHouse);
   const interHit = pickInteractable(clientX, clientY);
-  const nextClickable = Boolean(interHit && interHit.interact && interHit.interact !== 'furniture');
+  const furnClickable = activeTool === 'pet' ? Boolean(pickFurniture(clientX, clientY)) : false;
+  const nextClickable = Boolean((interHit && interHit.interact && interHit.interact !== 'furniture') || furnClickable);
   const prevClickable = isHoverClickable;
   isHoverClickable = nextClickable;
 
@@ -3049,18 +3937,17 @@ function executeSpecialInteractable(inter) {
   return false;
 }
 
-function selectToolQuick(toolId) {
+function selectToolQuick(toolId, { silent = false } = {}) {
   const t = TOOLS.find((x) => x.id === toolId);
   if (!t) return;
+  hud.closeRadialMenu?.();
   if (sim.carriedPetId && toolId !== 'pickup') {
     dropCarriedPetInPlace();
   }
   activeTool = toolId;
   hud.activeTool = toolId;
   hud.renderToolBar();
-  placingItemId = null;
-  movingFurnitureUid = null;
-  house.setPlacementPreview(null);
+  clearPlacementState();
   if (!sim.carriedPetId) {
     hud.showContextBanner(null);
   }
@@ -3073,11 +3960,14 @@ function selectToolQuick(toolId) {
   updateCanvasCursor();
   sound.unlock();
   sound.playPop();
-  hud.toast(`${t.icon} ${t.hint}`);
+  if (!silent) hud.toast(`${t.icon} ${t.hint}`);
 }
 
 let isPointerDown = false;
-let dragMode = null; // 'orbit' | 'pan' | 'stroke' | 'toy'
+let dragMode = null; // 'orbit' | 'pan' | 'stroke' | 'toy' | 'touch-pet'
+let touchStrokePetId = null;
+let touchDidRubPet = false;
+let lastTouchPurrMs = 0;
 let pointerStart = { x: 0, y: 0 };
 let pointerPrev = { x: 0, y: 0 };
 let pointerMoved = 0;
@@ -3170,13 +4060,48 @@ canvas.addEventListener('pointerdown', (e) => {
     activeTouchPointerId = e.pointerId;
   }
 
-  // Hover-Tooltip sofort ausblenden beim Klicken/Ziehen
+  // Hover-Tooltip & offenes Kreis-Menü beim Klicken/Ziehen auf dem Canvas sofort schließen
   lastHoverData = null;
   isHoverInspecting = false;
   hud.hideHoverTooltip(true);
+  closedRadialOnDown = Boolean(hud.isRadialMenuOpen?.());
+  if (closedRadialOnDown) {
+    hud.closeRadialMenu();
+  }
 
   if (e.pointerType === 'touch') {
     showTouchRing(e.clientX, e.clientY);
+  }
+
+  const isTouchFirst = e.pointerType === 'touch' || window.innerWidth <= 1024;
+
+  // Tap-First Modus auf Touch & iPad/iPhone (<= 1024px):
+  // - Auf Tier gedrückt ziehen -> direktes Kraulen mit Schnurren & Herzen!
+  // - Kurz auf Tier tippen -> Popup-Kreis-Menü direkt am Tier!
+  // - Auf Boden / Hintergrund ziehen -> butterweiches Kamera-Schwenken (Pan)!
+  if (isTouchFirst && !placingItemId && !sim.carriedPetId) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    isPointerDown = true;
+    pointerStart = { x: e.clientX, y: e.clientY };
+    pointerPrev = { x: e.clientX, y: e.clientY };
+    pointerMoved = 0;
+    strokeAccum = 0;
+    lastStrokeClient = { x: e.clientX, y: e.clientY };
+    lastStrokeTime = performance.now();
+    touchDidRubPet = false;
+    touchStrokePetId = null;
+
+    const petHit = pickPet(e.clientX, e.clientY);
+    if (petHit) {
+      dragMode = 'touch-pet';
+      touchStrokePetId = petHit.petId;
+      updateCanvasCursor();
+      return;
+    }
+    dragMode = 'pan';
+    isDraggingCanvas = true;
+    updateCanvasCursor();
+    return;
   }
 
   // Im Schauen-Modus (🧭): Links-Drag / 1-Finger-Drag = direktes Kamera-Schwenken (Pan),
@@ -3224,73 +4149,21 @@ canvas.addEventListener('pointerdown', (e) => {
   lastStrokeTime = performance.now();
 
   if (placingItemId) {
-    const floorHit = pickFloor(e.clientX, e.clientY);
-    if (floorHit) {
-      const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
-      const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(
-        item,
-        floorHit.room,
-        floorHit.point.x,
-        floorHit.point.z
-      );
-      placingValid = valid;
-      placingPos = { room: floorHit.room, x: clamped.x, z: clamped.z };
-      if (placingValid) {
-        if (movingFurnitureUid) {
-          const moved = sim.moveFurniture?.(movingFurnitureUid, floorHit.room, clamped.x, clamped.z);
-          if (moved?.ok) {
-            house.syncFurniture(sim.furniture);
-            sound.playPop();
-            effects.spawnSparkles([clamped.x, (ROOMS[floorHit.room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
-            hud.toast(`📍 „${item?.name || 'Möbelstück'}“ wurde umgestellt!`, 'reward');
-            movingFurnitureUid = null;
-            placingItemId = null;
-            house.setPlacementPreview(null);
-            hud.showContextBanner(null);
-            updateCanvasCursor();
-            hud.refreshAll();
-          } else if (moved?.reason === 'stairs_blocked' || moved?.reason === 'doorway_blocked') {
-            sound.playPop();
-            house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
-            hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
-          } else {
-            sound.playPop();
-            hud.toast('Hier konnte das Möbelstück leider nicht abgestellt werden.');
-          }
-        } else {
-          const placed = sim.buyAndPlaceFurniture(placingItemId, floorHit.room, clamped.x, clamped.z);
-          if (placed?.ok) {
-            house.syncFurniture(sim.furniture);
-            sound.playPop();
-            effects.spawnSparkles([clamped.x, (ROOMS[floorHit.room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
-            hud.toast(`🛋️ „${item?.name || 'Möbelstück'}“ aufgestellt! Deine Tiere schauen gleich mal nach.`, 'reward');
-            movingFurnitureUid = null;
-            placingItemId = null;
-            house.setPlacementPreview(null);
-            hud.showContextBanner(null);
-            updateCanvasCursor();
-            hud.refreshAll();
-          } else if (placed?.reason === 'stairs_blocked' || placed?.reason === 'doorway_blocked') {
-            sound.playPop();
-            house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
-            hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
-          } else if (placed?.reason === 'insufficient_coins' || placed?.reason === 'insufficient_bells') {
-            sound.playPop();
-            hud.toast(placed.reason === 'insufficient_bells' ? '🔔 Nicht genug goldene Glöckchen!' : '🪙 Nicht genug Pfoten-Taler!');
-          }
-        }
-      } else if (!roomAllowed) {
-        sound.playPop();
-        house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
-        hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
-      } else if (!spotCheck.ok) {
-        sound.playPop();
-        house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
-        hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
-      }
+    if (e.pointerType === 'touch') {
+      // Beginnt der Finger direkt auf/nahe der 3D-Vorschau (< 75px), verschiebt er sie feinfühlig;
+      // beginnt er abseits, scrollt/straft 1-Finger-Ziehen (> 12px) die Kamera frei durchs ganze Haus,
+      // während ein kurzer 1-Finger-Tipp (< 12px) die Vorschau sofort an die angetippte Stelle setzt!
+      const screenDist = getScreenDistToPlacementPreview(e.clientX, e.clientY);
+      touchStartedNearPreview = screenDist < 75;
+      touchTappedExistingPreview = Boolean(touchStartedNearPreview && placingValid);
+      dragMode = touchStartedNearPreview ? 'place-drag' : 'place-pending';
+      updateCanvasCursor();
+      return;
     }
-    hideTouchRing();
-    isPointerDown = false;
+
+    // Desktop-Maus: kurzer Klick (< 12px) platziert sofort, Ziehen (> 12px) schwenkt Kamera frei!
+    dragMode = 'place-mouse-pending';
+    updateCanvasCursor();
     return;
   }
 
@@ -3345,22 +4218,46 @@ canvas.addEventListener('pointermove', (e) => {
   }
 
   if (placingItemId) {
-    const floorHit = pickFloor(e.clientX, e.clientY);
-    if (floorHit) {
-      const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
-      const { clamped, valid } = checkFurniturePlacement(
-        item,
-        floorHit.room,
-        floorHit.point.x,
-        floorHit.point.z
-      );
-      placingValid = valid;
-      placingPos = { room: floorHit.room, x: clamped.x, z: clamped.z };
-      house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, placingValid);
-    } else {
-      placingValid = false;
-      house.setPlacementPreview(null);
+    if (e.pointerType === 'touch') {
+      if (!isPointerDown) return;
+      pointerMoved += Math.hypot(dx, dy);
+      if (dragMode === 'place-pending') {
+        if (pointerMoved > 12) {
+          dragMode = 'pan';
+          isDraggingCanvas = true;
+          updateCanvasCursor();
+          if (cameraRig.panScreen) cameraRig.panScreen(dx, dy);
+          else cameraRig.pan(dx, dy);
+        }
+        return;
+      }
+      if (dragMode === 'pan') {
+        if (cameraRig.panScreen) cameraRig.panScreen(dx, dy);
+        else cameraRig.pan(dx, dy);
+        return;
+      }
+      if (dragMode === 'place-drag') {
+        if (pointerMoved > 12) {
+          touchTappedExistingPreview = false;
+          updatePlacementPreviewAt(e.clientX, e.clientY, { keepLastOnMiss: true });
+        }
+      }
+      return;
     }
+    if (isPointerDown) {
+      pointerMoved += Math.hypot(dx, dy);
+      if (dragMode === 'place-mouse-pending' && pointerMoved > 12) {
+        dragMode = 'pan';
+        isDraggingCanvas = true;
+        updateCanvasCursor();
+      }
+      if (dragMode === 'pan') {
+        if (cameraRig.panScreen) cameraRig.panScreen(dx, dy);
+        else cameraRig.pan(dx, dy);
+        return;
+      }
+    }
+    updatePlacementPreviewAt(e.clientX, e.clientY, { keepLastOnMiss: true });
     return;
   }
 
@@ -3380,6 +4277,46 @@ canvas.addEventListener('pointermove', (e) => {
     }
     if (dragMode === 'orbit') {
       cameraRig.orbit(dx, dy);
+      return;
+    }
+    if (dragMode === 'touch-pet') {
+      const pet = touchStrokePetId ? sim.getPetById(touchStrokePetId) : null;
+      if (pet && pointerMoved > 10) {
+        const now = performance.now();
+        const overPet = pickPet(e.clientX, e.clientY);
+        const proj = projectToScreen(pet.x, pet.y + 0.45, pet.z);
+        const nearPetScreen = proj.visible && Math.hypot(e.clientX - proj.x, e.clientY - proj.y) < 110;
+        if (overPet || nearPetScreen) {
+          touchDidRubPet = true;
+          isStrokingCanvas = true;
+          strokeAccum += Math.hypot(dx, dy);
+          if (strokeAccum > 26) {
+            strokeAccum = 0;
+            if (typeof sim.petAnimal === 'function') sim.petAnimal(pet.id);
+            else sim.strokePet(pet.id, 1.0, 0.55);
+            effects.spawnHearts([pet.x, pet.y + 0.78, pet.z], 3);
+            if (now - lastTouchPurrMs > 520) {
+              lastTouchPurrMs = now;
+              if (pet.species === 'cat') sound.playPurr(0.35);
+              else sound.playPetSound?.(pet.species, 'happy');
+            }
+            const sc = projectToScreen(pet.x, pet.y + 0.95, pet.z);
+            if (sc.visible) {
+              hud.spawnFloatingText(sc.x + (Math.random() - 0.5) * 26, sc.y, '♥', 'heart');
+            }
+          }
+          return;
+        }
+        // Zieht der Finger weit weg vom Tier, weich ins Kamera-Panning übergehen
+        if (!touchDidRubPet && pointerMoved > 38) {
+          dragMode = 'pan';
+          isDraggingCanvas = true;
+          touchStrokePetId = null;
+          updateCanvasCursor();
+          if (cameraRig.panScreen) cameraRig.panScreen(dx, dy);
+          else cameraRig.pan(dx, dy);
+        }
+      }
       return;
     }
     if (dragMode === 'stroke') {
@@ -3446,6 +4383,7 @@ canvas.addEventListener('pointerup', (e) => {
   activeTouchPointerId = null;
   const tapLimit = activeTool === 'camera' ? 7 : 10;
   const wasTap = pointerMoved < tapLimit;
+  const prevDragMode = dragMode;
   isPointerDown = false;
   dragMode = null;
   isDraggingCanvas = false;
@@ -3458,7 +4396,50 @@ canvas.addEventListener('pointerup', (e) => {
     laserOnSurface = false;
   }
 
-  if (!wasTap || placingItemId) return;
+  if (placingItemId) {
+    const wasPlaceTap = pointerMoved < 12;
+    if (e.pointerType === 'touch') {
+      const shouldConfirmExisting = Boolean(
+        wasPlaceTap &&
+        touchStartedNearPreview &&
+        touchTappedExistingPreview &&
+        placingValid
+      );
+      touchStartedNearPreview = false;
+      touchTappedExistingPreview = false;
+      if (shouldConfirmExisting) {
+        confirmCurrentPlacement();
+      } else if (wasPlaceTap) {
+        const hitRes = updatePlacementPreviewAt(e.clientX, e.clientY, { keepLastOnMiss: true });
+        if (hitRes) {
+          if (placingValid) {
+            sound.playPop();
+            spawnTouchRipple(e.clientX, e.clientY, 'ball');
+          } else if (placingSpotReason === 'room_not_allowed') {
+            const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
+            sound.playPop();
+            hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+          } else if (placingSpotReason === 'stairs_blocked' || placingSpotReason === 'doorway_blocked') {
+            sound.playPop();
+            hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+          }
+        }
+      }
+      return;
+    }
+    if (prevDragMode === 'place-mouse-pending' && wasPlaceTap) {
+      const hitRes = updatePlacementPreviewAt(e.clientX, e.clientY, { keepLastOnMiss: true });
+      if (hitRes) {
+        confirmCurrentPlacement();
+      }
+    }
+    return;
+  }
+
+  const dismissedRadial = closedRadialOnDown;
+  closedRadialOnDown = false;
+  if (!wasTap) return;
+  if (dismissedRadial) return;
 
   // Wenn gerade ein Tier getragen wird: nächster Klick setzt es exakt auf der 3D-Dropzone ab!
   if (sim.carriedPetId) {
@@ -3468,6 +4449,41 @@ canvas.addEventListener('pointerup', (e) => {
     } else {
       dropCarriedPetInPlace();
     }
+    return;
+  }
+
+  // Tap-First Modus auf Touch & iPad/iPhone (<= 1024px): keine Werkzeug-Modi nötig!
+  const isTouchFirstUp = e.pointerType === 'touch' || window.innerWidth <= 1024;
+  if (isTouchFirstUp) {
+    const rubbed = touchDidRubPet;
+    const tappedPetId = touchStrokePetId;
+    touchDidRubPet = false;
+    touchStrokePetId = null;
+    if (prevDragMode === 'touch-pet') {
+      if (rubbed) return;
+      if (tappedPetId && pointerMoved < 14) {
+        openPetRadialMenu(tappedPetId, e.clientX, e.clientY);
+      }
+      return;
+    }
+    // 1. Direkte Raum-Interaktionen (Napf, Kistl, Lampe, 3D-Tür, Geheimschrank, Seifenblasen, Briefkasten)
+    const inter = pickInteractable(e.clientX, e.clientY);
+    if (inter && executeSpecialInteractable(inter)) {
+      return;
+    }
+    // 2. Kurz auf ein Tier getippt -> Popup-Kreis-Menü direkt am Tier!
+    const petHit = pickPet(e.clientX, e.clientY);
+    if (petHit) {
+      openPetRadialMenu(petHit.petId, e.clientX, e.clientY);
+      return;
+    }
+    // 3. Auf ein 3D-Möbel getippt -> Möbel-Kreis-Menü!
+    const furnHit = pickFurniture(e.clientX, e.clientY);
+    if (furnHit) {
+      openFurnitureRadialMenu(furnHit.furnitureUid, e.clientX, e.clientY);
+      return;
+    }
+    hud.hideHoverTooltip(true);
     return;
   }
 
@@ -3494,44 +4510,24 @@ canvas.addEventListener('pointerup', (e) => {
       return;
     }
 
-    // 2. Tier angetippt / angeklickt
+    // 2. Tier angetippt / angeklickt -> zauberhaftes Tier-Kreis-Menü direkt rund ums Tier!
     const petHit = pickPet(e.clientX, e.clientY);
     if (petHit) {
       const pet = sim.getPetById(petHit.petId);
       if (pet) {
-        const now = performance.now();
-        const isDouble = lastClickPetId === pet.id && now - lastClickTime < 450;
-        lastClickPetId = pet.id;
-        lastClickTime = now;
-        hud.setActivePetIndicator(pet);
-
-        if (e.pointerType === 'touch') {
-          const petData = buildPetHoverData(pet);
-          hud.updateHoverTooltip(petData, e.clientX, e.clientY, {
-            pinned: true,
-            durationMs: 3500,
-            abovePointer: true
-          });
-          sim.notifyPlayerFocus?.(pet.id, cameraRig.camera.position);
-          effects.spawnHearts([pet.x, pet.y + 0.78, pet.z], 2);
-          sound.playPop();
-          if (isDouble) {
-            cameraRig.focusPet(pet.id, pet);
-            hud.setActiveViewPill(pet.room);
-            sim.recordQuestEvent('enter3d', 1);
-          }
-        } else {
-          cameraRig.focusPet(pet.id, pet);
-          sim.notifyPlayerFocus?.(pet.id, cameraRig.camera.position);
-          hud.setActiveViewPill(pet.room);
-          sound.playPop();
-          sim.recordQuestEvent('enter3d', 1);
-        }
+        openPetRadialMenu(pet.id, e.clientX, e.clientY);
         return;
       }
     }
 
-    // 3. Möbelstück / Nachbar bei Touch -> Inspektor-Karte für 3s anzeigen!
+    // 3. Aufgestelltes Möbelstück angetippt -> Objekt-Kreis-Menü (Schieben · Drehen · Raum · Weg)!
+    const furnHit = pickFurniture(e.clientX, e.clientY);
+    if (furnHit) {
+      openFurnitureRadialMenu(furnHit.furnitureUid, e.clientX, e.clientY);
+      return;
+    }
+
+    // 4. Sonstiges Deko-Detail / Nachbar bei Touch -> Inspektor-Karte für 3s anzeigen!
     if (e.pointerType === 'touch') {
       const inspectInfo = pickHoverInspect(e.clientX, e.clientY, true);
       if (inspectInfo) {
@@ -3609,7 +4605,16 @@ canvas.addEventListener('pointerup', (e) => {
     }
   }
 
-  // 4. Im Overview: Doppelklick auf einen Raum taucht sanft in den 3D-Raum ein!
+  // 4. Im Streicheln-Modus: Tipp auf ein aufgestelltes Möbelstück öffnet direkt das Objekt-Kreis-Menü!
+  if (activeTool === 'pet') {
+    const furnHit = pickFurniture(e.clientX, e.clientY);
+    if (furnHit) {
+      openFurnitureRadialMenu(furnHit.furnitureUid, e.clientX, e.clientY);
+      return;
+    }
+  }
+
+  // 5. Im Overview: Doppelklick auf einen Raum taucht sanft in den 3D-Raum ein!
   if (cameraRig.getMode() === 'overview' && activeTool === 'pet') {
     const floorHit = pickFloor(e.clientX, e.clientY);
     if (floorHit && ROOMS[floorHit.room] && sim.unlockedRooms.has(floorHit.room)) {
@@ -3634,6 +4639,11 @@ canvas.addEventListener('pointercancel', (e) => {
   }
   isPointerDown = false;
   dragMode = null;
+  touchTappedExistingPreview = false;
+  touchStartedNearPreview = false;
+  touchDidRubPet = false;
+  touchStrokePetId = null;
+  closedRadialOnDown = false;
   isDraggingCanvas = false;
   isStrokingCanvas = false;
   ribbonActive = false;
@@ -3675,12 +4685,16 @@ canvas.addEventListener('touchstart', (e) => {
     activeTouchPointerId = null;
     isPointerDown = false;
     dragMode = null;
+    touchTappedExistingPreview = false;
+    touchStartedNearPreview = false;
+    closedRadialOnDown = false;
     isDraggingCanvas = false;
     isStrokingCanvas = false;
     ribbonActive = false;
     laserActive = false;
     hideTouchRing();
     hud.hideHoverTooltip(true);
+    hud.closeRadialMenu?.();
     updateCanvasCursor();
   }
 }, { passive: false });
@@ -3834,6 +4848,7 @@ function animate(now) {
   const uiBlocking =
     !document.getElementById('modal-backdrop').hidden ||
     !document.getElementById('pet-drawer').hidden ||
+    Boolean(hud.isRadialMenuOpen?.()) ||
     Boolean(introEl && !introEl.hidden);
   if (uiBlocking) {
     ribbonActive = false;
@@ -4075,89 +5090,97 @@ requestAnimationFrame(animate);
 
 // Vollbild-Toggle für iPad, Desktop & Android (inkl. freundlichem Safari-Home-Screen-Tipp falls nicht unterstützt)
 const fullscreenBtn = document.getElementById('btn-fullscreen');
-if (fullscreenBtn) {
-  const isStandalonePwa =
-    Boolean(window.navigator?.standalone) ||
-    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches);
+const mqFullscreenBtn = document.getElementById('mq-btn-fullscreen');
+const mqFullscreenIcon = document.getElementById('mq-fullscreen-icon');
+const isStandalonePwa =
+  Boolean(window.navigator?.standalone) ||
+  Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches);
 
-  const getFullscreenEl = () =>
-    document.fullscreenElement || document.webkitFullscreenElement || null;
+const getFullscreenEl = () =>
+  document.fullscreenElement || document.webkitFullscreenElement || null;
 
-  const syncFullscreenBtn = () => {
-    const active = Boolean(getFullscreenEl()) || isStandalonePwa;
+function syncFullscreenBtn() {
+  const active = Boolean(getFullscreenEl()) || isStandalonePwa;
+  if (fullscreenBtn) {
     fullscreenBtn.classList.toggle('is-fullscreen', active);
     fullscreenBtn.textContent = active ? '🗗' : '⛶';
     fullscreenBtn.title = active ? 'Vollbild beenden' : 'Vollbild starten';
-  };
+  }
+  if (mqFullscreenBtn) {
+    mqFullscreenBtn.classList.toggle('is-fullscreen', active);
+  }
+  if (mqFullscreenIcon) {
+    mqFullscreenIcon.textContent = active ? '🗗' : '⛶';
+  }
+}
 
-  if (isStandalonePwa) {
-    fullscreenBtn.hidden = true;
-  } else {
-    syncFullscreenBtn();
-    document.addEventListener('fullscreenchange', () => {
-      syncFullscreenBtn();
-      setTimeout(() => {
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        cameraRig.resize(window.innerWidth, window.innerHeight);
-      }, 60);
-    });
-    document.addEventListener('webkitfullscreenchange', () => {
-      syncFullscreenBtn();
-      setTimeout(() => {
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        cameraRig.resize(window.innerWidth, window.innerHeight);
-      }, 60);
-    });
-
-    fullscreenBtn.addEventListener('click', async () => {
-      sound.unlock();
-      sound.playPop();
-      try {
-        if (getFullscreenEl()) {
-          if (document.exitFullscreen) await document.exitFullscreen();
-          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } else {
-          const targets = [document.getElementById('app'), document.documentElement].filter(Boolean);
-          let tried = false;
-          for (const el of targets) {
-            if (typeof el.requestFullscreen === 'function') {
-              tried = true;
-              try {
-                await el.requestFullscreen({ navigationUI: 'hide' });
-                break;
-              } catch {
-                try {
-                  await el.requestFullscreen();
-                  break;
-                } catch {
-                  // nächstes Ziel versuchen
-                }
-              }
-            }
-            if (typeof el.webkitRequestFullscreen === 'function') {
-              tried = true;
-              try {
-                el.webkitRequestFullscreen();
-                break;
-              } catch {
-                // nächstes Ziel versuchen
-              }
+async function toggleFullscreenMode() {
+  sound.unlock();
+  sound.playPop();
+  if (isStandalonePwa) return;
+  try {
+    if (getFullscreenEl()) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      const targets = [document.getElementById('app'), document.documentElement].filter(Boolean);
+      let tried = false;
+      for (const el of targets) {
+        if (typeof el.requestFullscreen === 'function') {
+          tried = true;
+          try {
+            await el.requestFullscreen({ navigationUI: 'hide' });
+            break;
+          } catch {
+            try {
+              await el.requestFullscreen();
+              break;
+            } catch {
+              // nächstes Ziel versuchen
             }
           }
-          // Prüfe kurz danach, ob Safari das Web-Vollbild tatsächlich aktiviert hat (iPadOS Safari blockt oft!)
-          setTimeout(() => {
-            syncFullscreenBtn();
-            if (!getFullscreenEl()) {
-              hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
-            }
-          }, tried ? 220 : 10);
         }
-      } catch {
-        hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
+        if (typeof el.webkitRequestFullscreen === 'function') {
+          tried = true;
+          try {
+            el.webkitRequestFullscreen();
+            break;
+          } catch {
+            // nächstes Ziel versuchen
+          }
+        }
       }
-      syncFullscreenBtn();
-    });
+      // Prüfe kurz danach, ob Safari das Web-Vollbild tatsächlich aktiviert hat (iPadOS Safari blockt oft!)
+      setTimeout(() => {
+        syncFullscreenBtn();
+        if (!getFullscreenEl()) {
+          hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
+        }
+      }, tried ? 220 : 10);
+    }
+  } catch {
+    hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
   }
+  syncFullscreenBtn();
+}
+
+if (isStandalonePwa) {
+  if (fullscreenBtn) fullscreenBtn.hidden = true;
+  if (mqFullscreenBtn) mqFullscreenBtn.hidden = true;
+} else {
+  syncFullscreenBtn();
+  const handleFsResize = () => {
+    syncFullscreenBtn();
+    setTimeout(() => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      cameraRig.resize(window.innerWidth, window.innerHeight);
+    }, 60);
+  };
+  document.addEventListener('fullscreenchange', handleFsResize);
+  document.addEventListener('webkitfullscreenchange', handleFsResize);
+  fullscreenBtn?.addEventListener('click', () => {
+    toggleFullscreenMode();
+  });
 }
 
 // Globale Debug-Referenz für schnelle Browser-Checks

@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div id="app" class="app">
@@ -23,8 +23,9 @@
     <div id="world-overlay" class="world-overlay" aria-hidden="true"></div>
     <div id="floating-layer" class="floating-layer" aria-hidden="true"></div>
 
-    <!-- Schwebender Live-Hover-Inspektor & dezenter Touch-Feedback-Ring -->
+    <!-- Schwebender Live-Hover-Inspektor, Popup-Kreis-Menü & dezenter Touch-Feedback-Ring -->
     <div id="hover-tooltip" class="hover-tooltip" hidden aria-live="polite"></div>
+    <div id="radial-menu" class="radial-menu ui-chrome" hidden role="menu" aria-label="Objekt-Aktionen"></div>
     <div id="touch-feedback-ring" class="touch-feedback-ring" hidden aria-hidden="true"></div>
 
     <!-- Kamera-Blitz für Polaroid-Fotomodus -->
@@ -39,35 +40,39 @@
         </button>
 
         <nav class="room-pills" id="room-pills" aria-label="Räume und 3D-Ansicht">
-          <button class="room-pill active" data-view="overview" type="button">🏠 Haus</button>
-          <button class="room-pill" data-view="living" type="button">🛋️ Wohnzimmer</button>
-          <button class="room-pill" data-view="kitchen" type="button" id="pill-kitchen">🍲 Küche</button>
-          <button class="room-pill" data-view="garden" type="button" id="pill-garden">🌿 Garten</button>
-          <button class="room-pill locked" data-view="loft" type="button" id="pill-loft">🔒 Dachboden</button>
-          <button class="room-pill locked" data-view="bedroom" type="button" id="pill-bedroom">🔒 Schlafzimmer</button>
-          <button class="room-pill locked" data-view="atelier" type="button" id="pill-atelier">🔒 Atelier</button>
+          <button class="room-pill active" data-view="overview" type="button"><span class="rp-icon">🏠</span><span class="rp-label">Haus</span></button>
+          <button class="room-pill" data-view="living" type="button"><span class="rp-icon">🛋️</span><span class="rp-label">Wohnzimmer</span></button>
+          <button class="room-pill" data-view="kitchen" type="button" id="pill-kitchen"><span class="rp-icon">🍲</span><span class="rp-label">Küche</span></button>
+          <button class="room-pill" data-view="garden" type="button" id="pill-garden"><span class="rp-icon">🌿</span><span class="rp-label">Garten</span></button>
+          <button class="room-pill locked" data-view="loft" type="button" id="pill-loft"><span class="rp-icon">🔒✨</span><span class="rp-label">Dachboden</span></button>
+          <button class="room-pill locked" data-view="bedroom" type="button" id="pill-bedroom"><span class="rp-icon">🔒🛏️</span><span class="rp-label">Schlafzimmer</span></button>
+          <button class="room-pill locked" data-view="atelier" type="button" id="pill-atelier"><span class="rp-icon">🔒🫧</span><span class="rp-label">Atelier</span></button>
         </nav>
       </div>
 
       <div class="topbar-right">
-        <button class="progress-pill" id="progress-pill" type="button" title="Haus-Fortschritt &amp; nächste Ziele öffnen">
-          <span class="progress-pill-top">
-            <span class="progress-pill-icon" id="progress-pill-icon">⭐</span>
-            <strong id="progress-pill-level">St. 1</strong>
-          </span>
-          <span class="progress-pill-bar" aria-hidden="true">
-            <span class="progress-pill-fill" id="progress-pill-fill" style="width:12%"></span>
-          </span>
-        </button>
+        <div class="topbar-info-cluster" id="topbar-info-cluster">
+          <button class="progress-pill" id="progress-pill" type="button" title="Haus-Fortschritt &amp; nächste Ziele öffnen">
+            <span class="progress-pill-top">
+              <span class="progress-pill-icon" id="progress-pill-icon">⭐</span>
+              <strong id="progress-pill-level">St. 1</strong>
+            </span>
+            <span class="progress-pill-bar" aria-hidden="true">
+              <span class="progress-pill-fill" id="progress-pill-fill" style="width:12%"></span>
+            </span>
+          </button>
 
-        <div class="currency-group">
-          <button class="currency-pill coins" id="coins-pill" type="button" title="Pfoten-Taler (erspielbar durch Pflege, Spielen &amp; Aufgaben)">
-            <span class="coin-dot" aria-hidden="true">✦</span><strong id="coins-value">120</strong>
-          </button>
-          <button class="currency-pill bells" id="bells-pill" type="button" title="Goldene Glöckchen (für besondere Themes &amp; Accessoires)">
-            <span>🔔</span><strong id="bells-value">5</strong>
-          </button>
+          <div class="currency-group">
+            <button class="currency-pill coins" id="coins-pill" type="button" title="Pfoten-Taler (erspielbar durch Pflege, Spielen &amp; Aufgaben)">
+              <span class="coin-dot" aria-hidden="true">✦</span><strong id="coins-value">120</strong>
+            </button>
+            <button class="currency-pill bells" id="bells-pill" type="button" title="Goldene Glöckchen (für besondere Themes &amp; Accessoires)">
+              <span>🔔</span><strong id="bells-value">5</strong>
+            </button>
+          </div>
         </div>
+
+        <button class="mobile-goal-chip" id="mobile-goal-chip" type="button" hidden title="Aktuelles Ziel"></button>
 
         <button class="pet-switcher-pill" id="pet-switcher-btn" type="button" title="Tier auswählen &amp; Steckbrief ansehen">
           <span class="pet-dot" id="active-pet-dot">🐾</span>
@@ -84,11 +89,69 @@
           <button class="icon-btn" id="btn-fullscreen" type="button" title="Vollbild ein-/ausschalten" aria-label="Vollbild umschalten">⛶</button>
           <button class="icon-btn" id="btn-cozy" type="button" title="Zuschau-Modus (UI ausblenden)">👀</button>
         </div>
+
+        <div class="mobile-top-actions">
+          <button class="icon-btn mobile-pet-focus-btn" id="btn-pet-focus" type="button" title="Zum Tier springen" aria-label="Zum Tier springen">
+            🐾<span class="pet-focus-dot" id="pet-focus-dot" hidden></span>
+          </button>
+          <button class="icon-btn mobile-menu-btn" id="btn-mobile-menu" type="button" title="Schnellmenü &amp; Einstellungen" aria-label="Schnellmenü öffnen" aria-expanded="false" aria-controls="mobile-quick-menu">
+            ⚙️<span class="mobile-menu-dot" id="mobile-menu-dot" hidden></span>
+          </button>
+        </div>
       </div>
     </header>
 
+    <!-- Schlanker vertikaler Etagen-Wechsler am rechten Rand (nur Touch/iPad/iPhone <= 1024px) -->
+    <nav class="floor-rail ui-chrome" id="floor-rail" aria-label="Etagen-Wechsler">
+      <button class="floor-btn" data-floor="overview" id="floor-btn-overview" type="button" title="Ganzes Haus zeigen" aria-label="Ganzes Haus">
+        <span class="fb-icon">🏡</span>
+      </button>
+      <button class="floor-btn" data-floor="upper2" id="floor-btn-upper2" type="button" title="2. Obergeschoss (Schlafzimmer &amp; Atelier)" aria-label="2. Obergeschoss">
+        <span class="fb-label">2.OG</span>
+        <span class="fb-lock" aria-hidden="true">🔒</span>
+      </button>
+      <button class="floor-btn" data-floor="loft" id="floor-btn-loft" type="button" title="1. Obergeschoss (Kuschel-Dachboden)" aria-label="1. Obergeschoss">
+        <span class="fb-label">1.OG</span>
+        <span class="fb-lock" aria-hidden="true">🔒</span>
+      </button>
+      <button class="floor-btn active" data-floor="ground" id="floor-btn-ground" type="button" title="Erdgeschoss (Wohnzimmer &amp; Küche)" aria-label="Erdgeschoss">
+        <span class="fb-label">EG</span>
+      </button>
+      <button class="floor-btn" data-floor="garden" id="floor-btn-garden" type="button" title="Sonnengarten" aria-label="Sonnengarten">
+        <span class="fb-icon">🌿</span>
+        <span class="fb-lock" aria-hidden="true">🔒</span>
+      </button>
+    </nav>
+
+    <!-- Schlankes Mobile-/Tablet-Schnellmenü-Popover (<= 900px) -->
+    <div class="mobile-quick-menu ui-chrome" id="mobile-quick-menu" hidden role="menu" aria-label="Schnellmenü">
+      <div class="mq-grid">
+        <button class="mq-item" id="mq-btn-photo" data-mq-action="photo" type="button" role="menuitem">
+          <span class="mq-icon">📸</span><span class="mq-label">Foto</span>
+        </button>
+        <button class="mq-item" id="mq-btn-weather" data-mq-action="weather" type="button" role="menuitem">
+          <span class="mq-icon" id="mq-weather-icon">☀️</span><span class="mq-label">Wetter</span>
+        </button>
+        <button class="mq-item" id="mq-btn-season" data-mq-action="season" type="button" role="menuitem">
+          <span class="mq-icon" id="mq-season-icon">🌸</span><span class="mq-label">Saison</span>
+        </button>
+        <button class="mq-item" id="mq-btn-music" data-mq-action="music" type="button" role="menuitem">
+          <span class="mq-icon">🎵</span><span class="mq-label">Musik</span><span class="mq-dot" id="mq-music-dot" hidden></span>
+        </button>
+        <button class="mq-item" id="mq-btn-audio" data-mq-action="audio" type="button" role="menuitem">
+          <span class="mq-icon" id="mq-audio-icon">🔊</span><span class="mq-label" id="mq-audio-label">Ton</span>
+        </button>
+        <button class="mq-item" id="mq-btn-fullscreen" data-mq-action="fullscreen" type="button" role="menuitem">
+          <span class="mq-icon" id="mq-fullscreen-icon">⛶</span><span class="mq-label">Vollbild</span>
+        </button>
+        <button class="mq-item" id="mq-btn-cozy" data-mq-action="cozy" type="button" role="menuitem">
+          <span class="mq-icon">👀</span><span class="mq-label">Zuschauen</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Live-Status-Leiste „Alles im Blick“ direkt unter der Topbar -->
-    <div class="status-alert-bar ui-chrome" id="status-alert-bar" aria-live="polite" aria-label="Haus-Status auf einen Blick"></div>
+    <div class="status-alert-bar ui-chrome" id="status-alert-bar" hidden aria-live="polite" aria-label="Haus-Status auf einen Blick"></div>
 
     <!-- Geführter Einzugs- & Kapitel-Guide links oben (ersetzt während des Onboardings sauber #quest-stack) -->
     <aside class="chapter-guide ui-chrome" id="chapter-guide" hidden aria-live="polite" aria-label="Einzugs- und Kapitel-Guide"></aside>
@@ -108,8 +171,17 @@
 
     <!-- Kontext-Banner für Einrichten-Modus oder aktives Werkzeug -->
     <div class="context-banner ui-chrome" id="context-banner" hidden>
-      <span id="context-text"></span>
-      <button id="context-cancel" class="mini-btn" type="button">Fertig</button>
+      <div class="context-banner-header">
+        <span id="context-text"></span>
+        <span class="context-subhint" id="context-subhint" hidden></span>
+      </div>
+      <div class="context-banner-controls" id="context-banner-controls">
+        <div class="context-room-chips" id="context-room-chips" hidden role="group" aria-label="Raum oder Stockwerk wählen"></div>
+        <div class="context-banner-actions">
+          <button id="context-confirm" class="mini-btn context-confirm-btn" type="button" hidden>✓ Hier abstellen</button>
+          <button id="context-cancel" class="mini-btn context-cancel-btn" type="button">Fertig</button>
+        </div>
+      </div>
     </div>
 
     <!-- Live-Körpersprache-Banner im 3D-Tier-Fokus -->
@@ -146,26 +218,30 @@
     <!-- Spiel-Werkzeugleiste (schwebt über der unteren Nav-Bar im Spielen-Tab) -->
     <div class="tool-bar ui-chrome" id="tool-bar" role="toolbar" aria-label="Spielzeug und Pflege"></div>
 
-    <!-- Untere Hauptnavigation (genau im warmen Mockup-Stil!) -->
+    <!-- Untere Hauptnavigation (Desktop 5 Tabs · Touch/iPad/iPhone <= 1024px klare 4-Button-Dock) -->
     <nav class="bottom-dock ui-chrome" aria-label="Hauptmenü">
       <button class="dock-btn active" data-tab="play" id="tab-play" type="button">
-        <span class="dock-icon">🧶</span><span>Spielen</span>
+        <span class="dock-icon dock-desktop-only">🧶</span><span class="dock-icon dock-mobile-only">🏠</span>
+        <span class="dock-desktop-only">Spielen</span><span class="dock-mobile-only">Haus</span>
       </button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button class="dock-btn" data-tab="pets" id="tab-pets" type="button">
-        <span class="dock-icon">🐱</span><span>Tiere</span>
+        <span class="dock-icon dock-desktop-only">🐱</span><span class="dock-icon dock-mobile-only">🐾</span>
+        <span>Tiere</span>
       </button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button class="dock-btn" data-tab="decorate" id="tab-decorate" type="button">
-        <span class="dock-icon">🛋️</span><span>Einrichten</span>
+        <span class="dock-icon dock-desktop-only">🛋️</span><span class="dock-icon dock-mobile-only">🛍️</span>
+        <span class="dock-desktop-only">Einrichten</span><span class="dock-mobile-only">Shop</span>
       </button>
-      <span class="dock-sep" aria-hidden="true"></span>
-      <button class="dock-btn" data-tab="adopt" id="tab-adopt" type="button">
+      <span class="dock-sep dock-adopt-sep" aria-hidden="true"></span>
+      <button class="dock-btn dock-adopt-btn" data-tab="adopt" id="tab-adopt" type="button">
         <span class="dock-icon">🐾</span><span>Adoptieren</span>
       </button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button class="dock-btn" data-tab="album" id="tab-album" type="button">
-        <span class="dock-icon">🖼️</span><span>Album</span>
+        <span class="dock-icon dock-desktop-only">🖼️</span><span class="dock-icon dock-mobile-only">📖</span>
+        <span class="dock-desktop-only">Album</span><span class="dock-mobile-only">Buch</span>
       </button>
     </nav>
 
@@ -187,6 +263,7 @@
     <!-- Großes Modal/Sheet für Einrichten, Adoptieren, Album, Wetter/Einstellungen, Glöckchen-Shop -->
     <div class="modal-backdrop" id="modal-backdrop" hidden>
       <section class="modal-sheet" id="modal-sheet" role="dialog" aria-modal="true">
+        <div class="sheet-grabber" aria-hidden="true"></div>
         <header class="modal-header">
           <h2 id="modal-title">Laden</h2>
           <button class="close-btn" id="modal-close" type="button" aria-label="Schließen">✕</button>
@@ -215,6 +292,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=9"></script>
+  <script type="module" src="src/main.js?v=14"></script>
 </body>
 </html>

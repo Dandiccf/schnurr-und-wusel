@@ -452,6 +452,130 @@ function createRoundedRectShape(width, depth, radius) {
   return shape;
 }
 
+let _cachedNeutralWoodFloor = null;
+let _cachedNeutralTileFloor = null;
+
+function createNeutralWoodFloorTexture() {
+  if (_cachedNeutralWoodFloor) return _cachedNeutralWoodFloor;
+  if (typeof document === 'undefined') return null;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const plankCount = 8;
+  const plankH = size / plankCount;
+  const shades = [248, 240, 252, 236, 245];
+
+  ctx.fillStyle = 'rgb(218, 218, 218)';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 8137;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let row = 0; row < plankCount; row++) {
+    const y0 = row * plankH;
+    const splitX = ((row * 97 + 44) % (size - 64)) + 32;
+    const segs = [
+      { x: 0, w: splitX, v: shades[(row * 2) % shades.length] },
+      { x: splitX, w: size - splitX, v: shades[(row * 2 + 1) % shades.length] }
+    ];
+    for (const seg of segs) {
+      const grad = ctx.createLinearGradient(seg.x, y0, seg.x, y0 + plankH);
+      grad.addColorStop(0, `rgb(${Math.min(255, seg.v + 5)}, ${Math.min(255, seg.v + 5)}, ${Math.min(255, seg.v + 5)})`);
+      grad.addColorStop(1, `rgb(${Math.max(200, seg.v - 8)}, ${Math.max(200, seg.v - 8)}, ${Math.max(200, seg.v - 8)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(seg.x, y0, seg.w, plankH);
+
+      // Feine Holzmaserung in sanftem Grauton (tönt später mit beliebiger floorHex sauber!)
+      ctx.strokeStyle = 'rgba(150, 145, 140, 0.14)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g < 6; g++) {
+        const gy = y0 + (g + 0.5) * (plankH / 6);
+        const amp = 0.8 + rand() * 1.4;
+        const phase = rand() * Math.PI * 2;
+        ctx.beginPath();
+        for (let x = seg.x; x <= seg.x + seg.w; x += 8) {
+          const y = gy + Math.sin(x * 0.035 + phase) * amp;
+          if (x === seg.x) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(135, 130, 125, 0.24)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(seg.x + 0.5, y0 + 0.5, seg.w - 1, plankH - 1);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2.4, 2.4);
+  tex.needsUpdate = true;
+  _cachedNeutralWoodFloor = tex;
+  return tex;
+}
+
+function createNeutralTileFloorTexture() {
+  if (_cachedNeutralTileFloor) return _cachedNeutralTileFloor;
+  if (typeof document === 'undefined') return null;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgb(214, 214, 214)';
+  ctx.fillRect(0, 0, size, size);
+
+  const tiles = 4;
+  const step = size / tiles;
+  for (let ty = 0; ty < tiles; ty++) {
+    for (let tx = 0; tx < tiles; tx++) {
+      const checker = (tx + ty) % 2 === 0;
+      const base = checker ? 250 : 234;
+      ctx.fillStyle = `rgb(${base}, ${base}, ${base})`;
+      ctx.fillRect(tx * step + 2, ty * step + 2, step - 4, step - 4);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(tx * step + 3, ty * step + 3, step - 6, step - 6);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2.2, 2.2);
+  tex.needsUpdate = true;
+  _cachedNeutralTileFloor = tex;
+  return tex;
+}
+
+function parseRoomStyleColor(hexInput) {
+  if (hexInput === null || hexInput === undefined) return null;
+  if (hexInput instanceof THREE.Color) return hexInput.clone();
+  if (typeof hexInput === 'number' && Number.isFinite(hexInput)) {
+    return new THREE.Color().setHex(hexInput);
+  }
+  if (typeof hexInput === 'string' && hexInput.trim()) {
+    try {
+      return new THREE.Color(hexInput.trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export class HouseBuilder {
   constructor(scene) {
     this.scene = scene;
@@ -571,6 +695,16 @@ export class HouseBuilder {
     this.climbableSurfaceMeshes = [];
     this.petDropStaticMeshes = [];
     this.hoverTargets = [];
+
+    // Zimmer-Stil-Referenzen pro Innenraum (eigene Material-Instanzen pro Raum, kein Ausbluten!)
+    this.roomStyleTargets = {
+      living: { walls: [], accents: [], floors: [] },
+      kitchen: { walls: [], accents: [], floors: [] },
+      loft: { walls: [], accents: [], floors: [] },
+      bedroom: { walls: [], accents: [], floors: [] },
+      atelier: { walls: [], accents: [], floors: [] }
+    };
+    this.roomStyles = {};
 
     // Schaltbare Obergeschoss-Lichter (loft, bedroom, atelier)
     this.roomLights = { loft: true, bedroom: true, atelier: true };
@@ -1727,14 +1861,16 @@ export class HouseBuilder {
     const group = new THREE.Group();
     group.name = 'LivingRoom';
 
-    // Honig-Holzdielenboden (x: -10..-1, z: -3.6..3.6)
+    // Honig-Holzdielenboden (x: -10..-1, z: -3.6..3.6) – eigene Material-Instanz für Zimmer-Stile
+    const livingFloorMat = this.sharedMaterials.woodFloor.clone();
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(9.0, 0.18, 7.2),
-      this.sharedMaterials.woodFloor
+      livingFloorMat
     );
     floor.position.set(-5.5, -0.09, 0);
     floor.receiveShadow = true;
     group.add(floor);
+    this._registerRoomStyleTarget('living', 'floors', livingFloorMat);
 
     // Dicker gewebter cremefarbener Bouclé-Teppich (x: -5.5, z: 0.4)
     const rugGroup = new THREE.Group();
@@ -1791,10 +1927,11 @@ export class HouseBuilder {
     }
     group.add(rugGroup);
 
-    // Rückwand Wohnzimmer (x: -10..-1, y: 0..4.2, z: -3.6)
+    // Rückwand Wohnzimmer (x: -10..-1, y: 0..4.2, z: -3.6) – eigene Material-Instanz für Zimmer-Stile
+    const livingWallMat = this.sharedMaterials.wallLiving.clone();
     const backWall = new THREE.Mesh(
       new THREE.BoxGeometry(9.1, 4.25, 0.24),
-      this.sharedMaterials.wallLiving
+      livingWallMat
     );
     backWall.position.set(-5.5, 2.125, -3.68);
     backWall.receiveShadow = true;
@@ -1804,27 +1941,30 @@ export class HouseBuilder {
     // Linke Wand (x: -10, y: 0..4.2, z: -3.6..3.6)
     const leftWall = new THREE.Mesh(
       new THREE.BoxGeometry(0.24, 4.25, 7.4),
-      this.sharedMaterials.wallLiving
+      livingWallMat
     );
     leftWall.position.set(-10.08, 2.125, 0);
     leftWall.receiveShadow = true;
     leftWall.castShadow = true;
     group.add(leftWall);
+    this._registerRoomStyleTarget('living', 'walls', livingWallMat);
 
-    // Holz-Sockelleisten
+    // Holz-Sockelleisten (eigene Akzent-Instanz für Zimmer-Stile)
+    const livingAccentMat = this.sharedMaterials.woodWarm.clone();
     const baseboardBack = new THREE.Mesh(
       new THREE.BoxGeometry(9.0, 0.2, 0.08),
-      this.sharedMaterials.woodWarm
+      livingAccentMat
     );
     baseboardBack.position.set(-5.5, 0.1, -3.53);
     group.add(baseboardBack);
 
     const baseboardLeft = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 0.2, 7.2),
-      this.sharedMaterials.woodWarm
+      livingAccentMat
     );
     baseboardLeft.position.set(-9.94, 0.1, 0);
     group.add(baseboardLeft);
+    this._registerRoomStyleTarget('living', 'accents', livingAccentMat);
 
     // Warmes Holzfenster links hinten (x: -8.2, y: 2.3, z: -3.55)
     group.add(this._buildLivingWindow(-8.25, 2.32, -3.54));
@@ -2847,6 +2987,8 @@ export class HouseBuilder {
     cutTrimMat.transparent = true;
     cutTrimMat.opacity = 1.0;
     this.cutawayWalls.livingKitchen.push(cutWallMat, cutTrimMat);
+    this._registerRoomStyleTarget('living', 'walls', cutWallMat);
+    this._registerRoomStyleTarget('living', 'accents', cutTrimMat);
 
     const partition = this._buildArchedWall({
       depth: 7.2,
@@ -2866,24 +3008,28 @@ export class HouseBuilder {
     const group = new THREE.Group();
     group.name = 'Kitchen';
 
-    // Creme/Terrakotta-Fliesenboden (x: -1..6.5, z: -3.6..3.6)
+    // Creme/Terrakotta-Fliesenboden (x: -1..6.5, z: -3.6..3.6) – eigene Material-Instanz
+    const kitchenFloorMat = this.sharedMaterials.kitchenTile.clone();
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(7.5, 0.18, 7.2),
-      this.sharedMaterials.kitchenTile
+      kitchenFloorMat
     );
     floor.position.set(2.75, -0.09, 0);
     floor.receiveShadow = true;
     group.add(floor);
+    this._registerRoomStyleTarget('kitchen', 'floors', kitchenFloorMat);
 
-    // Küchen-Rückwand (x: -1..6.5, z: -3.68)
+    // Küchen-Rückwand (x: -1..6.5, z: -3.68) – eigene Material-Instanz
+    const kitchenWallMat = this.sharedMaterials.wallKitchen.clone();
     const backWall = new THREE.Mesh(
       new THREE.BoxGeometry(7.6, 4.25, 0.24),
-      this.sharedMaterials.wallKitchen
+      kitchenWallMat
     );
     backWall.position.set(2.75, 2.125, -3.68);
     backWall.receiveShadow = true;
     backWall.castShadow = true;
     group.add(backWall);
+    this._registerRoomStyleTarget('kitchen', 'walls', kitchenWallMat);
 
     // Landhaus-Küchenzeile entlang der Rückwand (mit durchgehendem Sockel sauber bis y = 0 geerdet)
     const counter = new THREE.Group();
@@ -2938,13 +3084,15 @@ export class HouseBuilder {
     }
 
     // Durchgehende Küchen-Sockelleiste an der Rückwand bis y = 0
+    const kitchenAccentMat = this.sharedMaterials.woodWarm.clone();
     const kitchenBaseboard = new THREE.Mesh(
       new THREE.BoxGeometry(7.5, 0.18, 0.08),
-      this.sharedMaterials.woodWarm
+      kitchenAccentMat
     );
     kitchenBaseboard.position.set(2.75, 0.08, -3.53);
     kitchenBaseboard.receiveShadow = true;
     group.add(kitchenBaseboard);
+    this._registerRoomStyleTarget('kitchen', 'accents', kitchenAccentMat);
 
     // Kleines Waschbecken & Wasserhahn
     const sink = new THREE.Mesh(
@@ -3071,6 +3219,8 @@ export class HouseBuilder {
     gardenTrimMat.transparent = true;
     gardenTrimMat.opacity = 1.0;
     this.cutawayWalls.kitchenGarden.push(gardenWallMat, gardenTrimMat);
+    this._registerRoomStyleTarget('kitchen', 'walls', gardenWallMat);
+    this._registerRoomStyleTarget('kitchen', 'accents', gardenTrimMat);
 
     const gardenWall = this._buildArchedWall({
       depth: 7.2,
@@ -4042,10 +4192,17 @@ export class HouseBuilder {
       // Oberes Podest-Brett HINTER der obersten Stufe (x: -2.85..-1.55, z: -3.65..-2.95) für Ankunft bei (-2.20, 4.35, -3.12)!
       { w: 1.30, d: 0.70, x: -2.20, z: -3.30 }
     ];
+    const loftFloorMat = this.sharedMaterials.woodFloor.clone();
+    this._loftWallMat = this.sharedMaterials.wallLoft.clone();
+    this._loftAccentMat = this.sharedMaterials.woodWarm.clone();
+    this._registerRoomStyleTarget('loft', 'floors', loftFloorMat);
+    this._registerRoomStyleTarget('loft', 'walls', this._loftWallMat);
+    this._registerRoomStyleTarget('loft', 'accents', this._loftAccentMat);
+
     for (const fp of floorParts) {
       const plank = new THREE.Mesh(
         new THREE.BoxGeometry(fp.w, 0.24, fp.d),
-        this.sharedMaterials.woodFloor
+        loftFloorMat
       );
       plank.position.set(fp.x, 4.23, fp.z);
       plank.castShadow = true;
@@ -4077,9 +4234,9 @@ export class HouseBuilder {
     const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.24, bevelEnabled: false });
     gableGeo.rotateY(Math.PI / 2);
 
-    const leftGable = new THREE.Mesh(gableGeo, this.sharedMaterials.wallLoft);
+    const leftGable = new THREE.Mesh(gableGeo, this._loftWallMat);
     leftGable.position.set(-10.2, 4.35, 0);
-    const rightGable = new THREE.Mesh(gableGeo, this.sharedMaterials.wallLoft);
+    const rightGable = new THREE.Mesh(gableGeo, this._loftWallMat);
     rightGable.position.set(6.42, 4.35, 0);
     this.classicLoftRoofGroup.add(leftGable, rightGable);
 
@@ -4087,7 +4244,7 @@ export class HouseBuilder {
     for (const gx of [-10.06, 6.54]) {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(0.64, 0.065, 10, 24),
-        this.sharedMaterials.woodWarm
+        this._loftAccentMat
       );
       ring.rotation.y = Math.PI / 2;
       ring.position.set(gx, 6.3, 0.2);
@@ -4152,13 +4309,20 @@ export class HouseBuilder {
       this.classicLoftRoofGroup.add(rafter);
     }
 
-    // Niedrige Dachboden-Kniestockwand hinten
+    // Niedrige Dachboden-Kniestockwand hinten + dezente Sockelleiste
     const kneeWall = new THREE.Mesh(
       new THREE.BoxGeometry(16.7, 0.86, 0.24),
-      this.sharedMaterials.wallLoft
+      this._loftWallMat
     );
     kneeWall.position.set(-1.75, 4.78, -3.65);
     this.classicLoftRoofGroup.add(kneeWall);
+
+    const loftBaseboard = new THREE.Mesh(
+      new THREE.BoxGeometry(16.6, 0.16, 0.08),
+      this._loftAccentMat
+    );
+    loftBaseboard.position.set(-1.75, 4.43, -3.51);
+    group.add(loftBaseboard);
 
     group.add(this.classicLoftRoofGroup);
 
@@ -5475,9 +5639,11 @@ export class HouseBuilder {
     const floorY = 8.35;
 
     // 1. Volle Dachboden-Wände (y = 4.35..8.35), sobald der 2. Stock aufgesetzt ist
+    const loftWallMat = this._loftWallMat || this.sharedMaterials.wallLoft;
+    const loftAccentMat = this._loftAccentMat || this.sharedMaterials.woodWarm;
     const loftBackWall = new THREE.Mesh(
       new THREE.BoxGeometry(16.7, 4.0, 0.24),
-      this.sharedMaterials.wallLoft
+      loftWallMat
     );
     loftBackWall.position.set(-1.75, 6.35, -3.65);
     this.upperFloorGroup.add(loftBackWall);
@@ -5495,16 +5661,16 @@ export class HouseBuilder {
     const loftSideGeo = new THREE.ExtrudeGeometry(loftSideShape, { depth: 0.24, bevelEnabled: false });
     loftSideGeo.rotateY(Math.PI / 2);
 
-    const loftLeftWall = new THREE.Mesh(loftSideGeo, this.sharedMaterials.wallLoft);
+    const loftLeftWall = new THREE.Mesh(loftSideGeo, loftWallMat);
     loftLeftWall.position.set(-10.2, 4.35, 0);
-    const loftRightWall = new THREE.Mesh(loftSideGeo, this.sharedMaterials.wallLoft);
+    const loftRightWall = new THREE.Mesh(loftSideGeo, loftWallMat);
     loftRightWall.position.set(6.42, 4.35, 0);
     this.upperFloorGroup.add(loftLeftWall, loftRightWall);
 
     for (const gx of [-10.06, 6.54]) {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(0.64, 0.065, 10, 24),
-        this.sharedMaterials.woodWarm
+        loftAccentMat
       );
       ring.rotation.y = Math.PI / 2;
       ring.position.set(gx, 6.4, 0.2);
@@ -5527,10 +5693,17 @@ export class HouseBuilder {
       // Oberes Treppen-Podest hinter der obersten Stufe (x: -1.12..0.02, z: -3.65..-2.78)
       { w: 1.14, d: 0.87, x: -0.55, z: -3.215 }
     ];
-    for (const fp of upperFloorParts) {
+    const bedroomFloorMat = this.sharedMaterials.woodFloor.clone();
+    const atelierFloorMat = this.sharedMaterials.woodFloor.clone();
+    this._registerRoomStyleTarget('bedroom', 'floors', bedroomFloorMat);
+    this._registerRoomStyleTarget('atelier', 'floors', atelierFloorMat);
+
+    for (let idx = 0; idx < upperFloorParts.length; idx++) {
+      const fp = upperFloorParts[idx];
+      const plankMat = idx === 1 ? atelierFloorMat : bedroomFloorMat;
       const plank = new THREE.Mesh(
         new THREE.BoxGeometry(fp.w, 0.24, fp.d),
-        this.sharedMaterials.woodFloor
+        plankMat
       );
       plank.position.set(fp.x, floorY - 0.12, fp.z);
       plank.castShadow = true;
@@ -5588,6 +5761,17 @@ export class HouseBuilder {
       roughness: 0.86,
       metalness: 0.0
     });
+    const bedroomAccentMat = this.sharedMaterials.woodLight.clone();
+    const bedroomWinAccentMat = this.sharedMaterials.woodWarm.clone();
+    const atelierAccentMat = this.sharedMaterials.ceramicCream.clone();
+    const atelierDividerTrimMat = this.sharedMaterials.woodLight.clone();
+
+    this._registerRoomStyleTarget('bedroom', 'walls', starryWallMat);
+    this._registerRoomStyleTarget('bedroom', 'accents', bedroomAccentMat);
+    this._registerRoomStyleTarget('bedroom', 'accents', bedroomWinAccentMat);
+    this._registerRoomStyleTarget('atelier', 'walls', conservatoryWallMat);
+    this._registerRoomStyleTarget('atelier', 'accents', atelierAccentMat);
+    this._registerRoomStyleTarget('atelier', 'accents', atelierDividerTrimMat);
 
     // Linke Giebelwand (Traum-Schlafzimmer) mit rundem Sternen-Fenster
     const upperGableShape = new THREE.Shape();
@@ -5610,7 +5794,7 @@ export class HouseBuilder {
     this.upperFloorGroup.add(leftUpperGable);
 
     // Rundes Schlafzimmer-Giebelfenster
-    const lRing = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.06, 10, 24), this.sharedMaterials.woodWarm);
+    const lRing = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.06, 10, 24), bedroomWinAccentMat);
     lRing.rotation.y = Math.PI / 2;
     lRing.position.set(-10.06, floorY + 2.05, 0.2);
     const lSkyMat = new THREE.MeshBasicMaterial({ color: '#ffefc7', side: THREE.DoubleSide });
@@ -5649,22 +5833,22 @@ export class HouseBuilder {
     rightArchSky.rotation.y = Math.PI / 2;
     rightArchSky.position.set(6.54, floorY + 1.85, 0.0);
     this.windowBackdrops.push(rightArchSkyMat);
-    const rMullionV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.06), this.sharedMaterials.ceramicCream);
+    const rMullionV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.06), atelierAccentMat);
     rMullionV.position.set(6.52, floorY + 1.82, 0.0);
-    const rMullionH = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.48), this.sharedMaterials.ceramicCream);
+    const rMullionH = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.48), atelierAccentMat);
     rMullionH.position.set(6.52, floorY + 1.78, 0.0);
     this.upperFloorGroup.add(rightArchSky, rMullionV, rMullionH);
 
     // Hintere 2.-OG-Wand (links Sternen-Tapete bis x=-0.1, rechts Wintergarten-Wand mit Bogenfenstern)
     const bedroomBackWall = new THREE.Mesh(new THREE.BoxGeometry(10.05, 1.98, 0.24), starryWallMat);
     bedroomBackWall.position.set(-5.12, floorY + 0.99, -3.65);
-    const bedroomTrim = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.14, 0.28), this.sharedMaterials.woodLight);
+    const bedroomTrim = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.14, 0.28), bedroomAccentMat);
     bedroomTrim.position.set(-5.12, floorY + 0.08, -3.61);
     this.upperFloorGroup.add(bedroomBackWall, bedroomTrim);
 
     const atelierBackLow = new THREE.Mesh(new THREE.BoxGeometry(6.72, 0.78, 0.24), conservatoryWallMat);
     atelierBackLow.position.set(3.26, floorY + 0.39, -3.65);
-    const atelierTrim = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.1, 0.3), this.sharedMaterials.ceramicCream);
+    const atelierTrim = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.1, 0.3), atelierAccentMat);
     atelierTrim.position.set(3.26, floorY + 0.78, -3.61);
     this.upperFloorGroup.add(atelierBackLow, atelierTrim);
 
@@ -5762,7 +5946,7 @@ export class HouseBuilder {
     for (const sx of [0.0, 1.65, 3.3, 4.95, 6.55]) {
       const mullion = new THREE.Mesh(
         new THREE.BoxGeometry(0.11, 0.15, uSlopeLen + 0.3),
-        this.sharedMaterials.ceramicCream
+        atelierAccentMat
       );
       mullion.position.set(sx, floorY + 2.90, -1.90);
       mullion.rotation.x = uSlopeAngle;
@@ -5773,7 +5957,7 @@ export class HouseBuilder {
       const by = floorY + 1.88 + frac * uRiseY;
       const purlin = new THREE.Mesh(
         new THREE.BoxGeometry(6.8, 0.10, 0.10),
-        this.sharedMaterials.ceramicCream
+        atelierAccentMat
       );
       purlin.position.set(3.32, by, bz);
       this.atelierGlassRoofGroup.add(purlin);
@@ -5787,7 +5971,7 @@ export class HouseBuilder {
     frontGlassOver.rotation.x = 0.48;
     const frontGlassEdge = new THREE.Mesh(
       new THREE.BoxGeometry(6.95, 0.09, 0.09),
-      this.sharedMaterials.ceramicCream
+      atelierAccentMat
     );
     frontGlassEdge.position.set(3.32, floorY + 3.55, 0.62);
     this.atelierGlassRoofGroup.add(frontGlassOver, frontGlassEdge);
@@ -5802,7 +5986,7 @@ export class HouseBuilder {
       archHeight: 2.45,
       thickness: 0.20,
       wallMat: conservatoryWallMat,
-      trimMat: this.sharedMaterials.woodLight
+      trimMat: atelierDividerTrimMat
     });
     upperDivider.position.set(0.08, floorY, 0.95);
     this.upperFloorGroup.add(upperDivider);
@@ -13513,6 +13697,113 @@ export class HouseBuilder {
       }
     }
     return this.mysteryParcelVisible;
+  }
+
+  /**
+   * Registriert ein Material für Live-Zimmer-Stile (Wände, Zierleisten/Akzente, Böden)
+   * und merkt sich das Original-Aussehen für sauberes Zurücksetzen.
+   */
+  _registerRoomStyleTarget(roomId, slot, mat) {
+    const bucket = this.roomStyleTargets?.[roomId]?.[slot];
+    if (!bucket || !mat) return;
+    if (!mat.userData) mat.userData = {};
+    if (!mat.userData._origRoomStyle) {
+      mat.userData._origRoomStyle = {
+        color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+        map: mat.map || null
+      };
+    }
+    if (!bucket.includes(mat)) {
+      bucket.push(mat);
+    }
+  }
+
+  /**
+   * Wechselt Tapete, Zierleisten-Akzente und Bodenfarbe eines Innenraums live!
+   * Unterstützte Räume: 'living', 'kitchen', 'loft', 'bedroom', 'atelier'.
+   * Für unbekannte Räume (z. B. 'garden') sicherer No-Op.
+   * @param {string} roomId
+   * @param {{ id?: string, wallHex?: number|string, accentHex?: number|string, floorHex?: number|string } | null} styleDef
+   */
+  applyRoomStyle(roomId, styleDef) {
+    const targets = roomId ? this.roomStyleTargets?.[roomId] : null;
+    if (!targets) return false;
+
+    const isReset =
+      !styleDef ||
+      (styleDef.id === 'default' &&
+        styleDef.wallHex === undefined &&
+        styleDef.accentHex === undefined &&
+        styleDef.floorHex === undefined);
+
+    if (isReset) {
+      for (const slot of ['walls', 'accents', 'floors']) {
+        for (const mat of targets[slot]) {
+          const orig = mat?.userData?._origRoomStyle;
+          if (!orig) continue;
+          if (mat.color && orig.color) mat.color.copy(orig.color);
+          if ('map' in mat) mat.map = orig.map;
+          mat.needsUpdate = true;
+        }
+      }
+      this.roomStyles[roomId] = null;
+      return true;
+    }
+
+    const wallColor = parseRoomStyleColor(styleDef.wallHex);
+    const accentColor = parseRoomStyleColor(styleDef.accentHex);
+    const floorColor = parseRoomStyleColor(styleDef.floorHex);
+    const hasDomCanvas = typeof document !== 'undefined';
+
+    if (wallColor) {
+      const wallCss = `#${wallColor.getHexString()}`;
+      const wallTex = hasDomCanvas ? createWallpaperTexture(wallCss) : null;
+      for (const mat of targets.walls) {
+        if (!mat) continue;
+        if (wallTex) {
+          mat.map = wallTex;
+          mat.color.setHex(0xffffff);
+        } else {
+          mat.color.copy(wallColor);
+        }
+        mat.needsUpdate = true;
+      }
+    }
+
+    if (accentColor) {
+      for (const mat of targets.accents) {
+        if (!mat || !mat.color) continue;
+        mat.color.copy(accentColor);
+        mat.needsUpdate = true;
+      }
+    }
+
+    if (floorColor) {
+      const neutralFloorTex = hasDomCanvas
+        ? (roomId === 'kitchen' ? createNeutralTileFloorTexture() : createNeutralWoodFloorTexture())
+        : null;
+      // Sanft aufhellen, falls ein sehr dunkler Farbton übergeben wird, damit der Boden nie matschig wirkt
+      const safeFloorColor = floorColor.clone();
+      const hsl = { h: 0, s: 0, l: 0 };
+      safeFloorColor.getHSL(hsl);
+      if (hsl.l < 0.34) {
+        safeFloorColor.setHSL(hsl.h, hsl.s, 0.34 + (hsl.l / 0.34) * 0.12);
+      }
+
+      for (const mat of targets.floors) {
+        if (!mat) continue;
+        if (neutralFloorTex) {
+          mat.map = neutralFloorTex;
+          mat.color.copy(safeFloorColor);
+        } else if (mat.color) {
+          mat.color.copy(safeFloorColor);
+        }
+        mat.needsUpdate = true;
+      }
+    }
+
+    this.roomStyles[roomId] = { ...styleDef };
+    return true;
   }
 
   dispose() {

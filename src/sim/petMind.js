@@ -190,6 +190,7 @@ export class PetMind {
     this.lastVetAt = 0;
     this.immunity = 0.78;
     this.neglectLevel = 0.0;
+    this.careGlow = 0.35;
     this.isLethargic = false;
     this.experience = {};
     this.recent = {};
@@ -247,13 +248,22 @@ export class PetMind {
     return Math.max(0, this.bond) % 15;
   }
 
+  // Spieler-Fürsorge-Wohlfühlpuffer: hält nach aktivem Streicheln, Füttern, Bürsten & Spielen lange vor
+  recordPlayerCare(amount = 0.45) {
+    const safeAmt = clamp(Number.isFinite(amount) ? amount : 0.45, 0.02, 1.0);
+    this.careGlow = round3(clamp((Number.isFinite(this.careGlow) ? this.careGlow : 0) + safeAmt, 0, 1.0));
+    this.neglectLevel = round3(clamp((Number.isFinite(this.neglectLevel) ? this.neglectLevel : 0) - safeAmt * 0.65, 0, 1.0));
+    this.happiness = round3(clamp(this.happiness + safeAmt * 0.14, 0.34, 1.0));
+    return this.careGlow;
+  }
+
   // Verdauung & Toilette
   eatBite(amount = 0.08) {
     const safeAmt = clamp(Number.isFinite(amount) ? amount : 0.08, 0.01, 0.6);
     this.hunger = round3(clamp(this.hunger - safeAmt, 0.02, 0.92));
     this.digesting = round3(clamp(this.digesting + safeAmt * 0.78, 0, 1.0));
-    this.thirst = round3(clamp(this.thirst + safeAmt * 0.16, 0.02, 0.94));
-    this.happiness = round3(clamp(this.happiness + safeAmt * 0.12, 0.34, 1.0));
+    this.thirst = round3(clamp(this.thirst + safeAmt * 0.14, 0.02, 0.94));
+    this.happiness = round3(clamp(this.happiness + safeAmt * 0.16, 0.34, 1.0));
     return {
       hunger: this.hunger,
       digesting: this.digesting,
@@ -261,9 +271,10 @@ export class PetMind {
     };
   }
 
-  eatTreat(amount = 0.22) {
-    const safeAmt = clamp(Number.isFinite(amount) ? amount : 0.22, 0.01, 0.6);
+  eatTreat(amount = 0.30) {
+    const safeAmt = clamp(Number.isFinite(amount) ? amount : 0.30, 0.01, 0.6);
     this.eatBite(safeAmt);
+    this.recordPlayerCare(0.52);
 
     // Charaktergerechter Sättigungszuwachs:
     // - foodie (Naschkatze): +0.23 (~4-5 Leckerlis)
@@ -522,34 +533,44 @@ export class PetMind {
     }
 
     const foodEmpty = typeof ctx.foodBowl === 'number' && ctx.foodBowl < 0.12;
-    if (this.hunger > 0.72 || (this.hunger > 0.60 && foodEmpty)) {
+    if (this.hunger > 0.60) {
       warnings.push({
         id: 'hungry',
-        severity: this.hunger > 0.80 || foodEmpty ? 'urgent' : 'warn',
+        severity: this.hunger > 0.78 || foodEmpty ? 'urgent' : 'warn',
         icon: '🍽️',
-        label: foodEmpty ? 'Hungrig (Napf leer!)' : 'Sehr hungrig',
-        detail: foodEmpty ? 'Der Futternapf in der Küche ist leer.' : 'Freut sich über Futter oder ein Leckerli.'
+        label: foodEmpty ? 'Hungrig (Napf leer!)' : this.hunger > 0.75 ? 'Sehr hungrig' : 'Hat Hunger',
+        detail: foodEmpty ? 'Der Futternapf in der Küche ist leer.' : 'Freut sich über ein Leckerli oder frisches Futter im Napf.'
       });
     }
 
     const waterEmpty = typeof ctx.waterBowl === 'number' && ctx.waterBowl < 0.12;
-    if (this.thirst > 0.72 || (this.thirst > 0.60 && waterEmpty)) {
+    if (this.thirst > 0.60) {
       warnings.push({
         id: 'thirsty',
-        severity: this.thirst > 0.80 || waterEmpty ? 'urgent' : 'warn',
+        severity: this.thirst > 0.78 || waterEmpty ? 'urgent' : 'warn',
         icon: '💧',
-        label: waterEmpty ? 'Durstig (Napf leer!)' : 'Sehr durstig',
-        detail: waterEmpty ? 'Der Wassernapf in der Küche ist leer.' : 'Braucht dringend frisches Wasser.'
+        label: waterEmpty ? 'Durstig (Napf leer!)' : this.thirst > 0.75 ? 'Sehr durstig' : 'Hat Durst',
+        detail: waterEmpty ? 'Der Wassernapf in der Küche ist leer.' : 'Freut sich über frisches Wasser in der Küche.'
       });
     }
 
-    if (this.hygiene < 0.28) {
+    if (this.hygiene < 0.35) {
       warnings.push({
         id: 'mattedFur',
-        severity: this.hygiene < 0.22 ? 'warn' : 'info',
+        severity: 'warn',
         icon: '🪮',
         label: 'Fell zerzaust',
-        detail: 'Eine Runde mit der Fellbürste bringt wieder seidigen Glanz!'
+        detail: 'Eine Runde mit der Fellbürste bringt sofort wieder seidigen Glanz!'
+      });
+    }
+
+    if (this.energy < 0.30) {
+      warnings.push({
+        id: 'sleepy',
+        severity: this.energy < 0.20 ? 'warn' : 'info',
+        icon: '😴',
+        label: 'Müde & schläfrig',
+        detail: 'Gähnt gemütlich und freut sich über ein ruhiges Nickerchen.'
       });
     }
 
@@ -1506,7 +1527,7 @@ export class PetMind {
       };
     }
 
-    if (this.thirst > 0.65) {
+    if (this.thirst > 0.60) {
       return {
         mood: 'thirsty',
         emoji: '💧',
@@ -1518,27 +1539,39 @@ export class PetMind {
       };
     }
 
-    if (this.hunger > 0.68) {
+    if (this.hunger > 0.60) {
       return {
         mood: 'hungry',
         emoji: '🍤',
-        label: 'Hat Appetit',
+        label: 'Hat Hunger',
         color: '#e08e3d',
         tailMood: isDog ? 'wagSlow' : 'questionMark',
         earMood: 'forward',
-        bodyLanguage: 'Stolziert mit aufmerksamen Ohren umher und hofft auf etwas Knuspriges im Napf'
+        bodyLanguage: 'Stolziert mit aufmerksamen Ohren umher und hofft auf etwas Knuspriges im Napf oder ein Leckerli'
       };
     }
 
-    if (this.energy < 0.26 || (this.energy < 0.4 && this.alertness(hour) < 0.38)) {
+    if (this.energy < 0.30 || (this.energy < 0.4 && this.alertness(hour) < 0.38)) {
       return {
         mood: 'sleepy',
         emoji: '😴',
-        label: 'Schläfrig & gemütlich',
+        label: 'Müde & schläfrig',
         color: '#8a7cc4',
         tailMood: 'relaxed',
         earMood: 'relaxed',
         bodyLanguage: 'Blinzelt schläfrig mit weichen Augen und hält Ausschau nach einem warmen Kuschelplatz'
+      };
+    }
+
+    if (this.hygiene < 0.35) {
+      return {
+        mood: 'groom',
+        emoji: '🪮',
+        label: 'Fell zerzaust',
+        color: '#b59268',
+        tailMood: 'relaxed',
+        earMood: 'curious',
+        bodyLanguage: 'Sträubt das zerzauste Fell und freut sich riesig über die sanfte Fellbürste'
       };
     }
 
@@ -2006,22 +2039,22 @@ export class PetMind {
     if (this.neglectLevel >= 0.45 || this.happiness < 0.38) {
       return { emoji: '😢', label: 'Traurig & vernachlässigt', color: '#7a8ca3' };
     }
-    if (this.energy < 0.22) {
-      return { emoji: '😴', label: 'Schläfrig & gemütlich', color: '#8a7cc4' };
+    if (this.energy < 0.30) {
+      return { emoji: '😴', label: 'Müde & schläfrig', color: '#8a7cc4' };
     }
     if (this.needsToilet()) {
       return { emoji: '🫧', label: 'Sucht das stille Örtchen', color: '#8fa8b5' };
     }
-    if (this.hunger > 0.72) {
-      return { emoji: '🍤', label: 'Hat Appetit', color: '#e08e3d' };
+    if (this.hunger > 0.60) {
+      return { emoji: '🍤', label: 'Hat Hunger', color: '#e08e3d' };
     }
-    if (this.thirst > 0.72) {
+    if (this.thirst > 0.60) {
       return { emoji: '💧', label: 'Hat Durst', color: '#5fa3c7' };
     }
     if (this.solitude > 0.72) {
       return { emoji: '☁️', label: 'Braucht kurz Ruhe', color: '#7c9eb2' };
     }
-    if (this.hygiene < 0.36) {
+    if (this.hygiene < 0.35) {
       return { emoji: '🪮', label: 'Möchte gebürstet werden', color: '#b59268' };
     }
     if (this.happiness >= 0.84 && this.affection <= 0.62) {
@@ -2245,83 +2278,87 @@ export class PetMind {
       state === 'sheepish' ||
       state === 'giveSpace';
 
-    // Hunger (0=satt, 1=hungrig) – lebendiger Cozy-Takt, nie schmerzhaft
+    // Wohlfühl-Puffer nach Spieler-Fürsorge (klingt sanft über ~95s ab und bremst hektisches Absinken)
+    this.careGlow = clamp((Number.isFinite(this.careGlow) ? this.careGlow : 0) - 0.0105 * safeDt, 0, 1.0);
+    const careDrainScale = 1 - this.careGlow * 0.34;
+
+    // Hunger (0=satt, 1=hungrig) – ruhiger, gemütlicher Cozy-Game-Rhythmus (~0.46x, gut beobachtbar!)
     if (state === 'eat') {
-      const bite = 0.095 * safeDt;
+      const bite = 0.052 * safeDt;
       this.hunger = clamp(this.hunger - bite, 0.02, 0.92);
       this.digesting = clamp(this.digesting + bite * 0.78, 0, 1.0);
     } else {
-      const hungerRate = (state === 'sleep' ? 0.0018 : activePlayStates ? 0.0064 : 0.0038) * met;
+      const hungerRate = (state === 'sleep' ? 0.0008 : activePlayStates ? 0.0030 : 0.00175) * met;
       const foodieFactor = this.hasQuirk('foodie') ? 1.15 : 1.0;
-      this.hunger = clamp(this.hunger + hungerRate * foodieFactor * safeDt, 0.02, 0.90);
+      this.hunger = clamp(this.hunger + hungerRate * foodieFactor * careDrainScale * safeDt, 0.02, 0.90);
     }
 
-    // Durst (0=gelöscht, 1=durstig) – im warmen Sommer steigt der Durst spürbar schneller (×1.32)!
+    // Durst (0=gelöscht, 1=durstig) – ruhig & spürbar, im warmen Sommer weiterhin ×1.32!
     if (state === 'drink') {
-      this.thirst = clamp(this.thirst - 0.16 * safeDt, 0.02, 0.94);
+      this.thirst = clamp(this.thirst - 0.085 * safeDt, 0.02, 0.94);
     } else {
       const thirstRate =
-        (state === 'sleep' ? 0.0016 : state === 'eat' ? 0.012 : activePlayStates ? 0.0074 : 0.0042) * met;
+        (state === 'sleep' ? 0.00075 : state === 'eat' ? 0.0056 : activePlayStates ? 0.0034 : 0.0019) * met;
       const seasonThirstMult = season === 'summer' ? 1.32 : 1.0;
-      this.thirst = clamp(this.thirst + thirstRate * seasonThirstMult * safeDt, 0.02, 0.94);
+      this.thirst = clamp(this.thirst + thirstRate * seasonThirstMult * careDrainScale * safeDt, 0.02, 0.94);
     }
 
     // Verdauung -> Toilettendrang (bowel)
     if (this.digesting > 0) {
-      const digStep = Math.min(this.digesting, 0.022 * met * safeDt);
+      const digStep = Math.min(this.digesting, 0.0105 * met * safeDt);
       this.digesting = clamp(this.digesting - digStep, 0, 1.0);
-      this.bowel = clamp(this.bowel + digStep * 1.18, 0, 1.0);
+      this.bowel = clamp(this.bowel + digStep * 1.15, 0, 1.0);
     }
     if (state !== 'toilet') {
-      const bowelRate = (state === 'sleep' ? 0.0012 : 0.0038) * met;
+      const bowelRate = (state === 'sleep' ? 0.00055 : 0.00175) * met;
       this.bowel = clamp(this.bowel + bowelRate * safeDt, 0, 1.0);
     }
 
-    // Leckerli-Sättigung (treatSatiety) klingt sanft ab (~65-95s bis wieder Platz für Snacks ist)
+    // Leckerli-Sättigung (treatSatiety) klingt gemütlich ab (~120-160s bis wieder Platz für Snacks ist)
     if (this.treatSatiety > 0) {
-      const baseDecay = 0.0085;
+      const baseDecay = 0.0048;
       const isMovingOrPlaying =
         activePlayStates || state === 'walk' || state === 'stairs' || state === 'playObject';
       const decayMult = state === 'sleep' ? 0.65 : isMovingOrPlaying ? 1.35 : 1.0;
       this.treatSatiety = clamp(this.treatSatiety - baseDecay * decayMult * safeDt, 0, 1.0);
     }
 
-    // Energie (1=ausgeruht, 0=müde) – ca. 1.5x schnellerer Verbrauch bei intensivem Toben, +45% Regeneration im Rückzug!
+    // Energie (1=ausgeruht, 0=müde) – ruhiges Cozy-Pacing + gemütliche, beobachtbare Nickerchen
     const lethargicEnergyMult = this.isLethargic ? 1.22 : 1.0;
     if (state === 'sleep') {
       const shadeBoost = inCoolShade ? 1.18 : 1.0;
-      this.energy = clamp(this.energy + 0.045 * retreatBonus * shadeBoost * safeDt, 0.08, 1.0);
+      this.energy = clamp(this.energy + 0.024 * retreatBonus * shadeBoost * safeDt, 0.08, 1.0);
     } else if (calmStates || (isRetreating && state === 'playObject')) {
-      const shadeBoost = inCoolShade ? 2.2 : 1.0;
-      this.energy = clamp(this.energy + 0.0038 * retreatBonus * shadeBoost * safeDt, 0.08, 1.0);
+      const shadeBoost = inCoolShade ? 2.0 : 1.0;
+      this.energy = clamp(this.energy + 0.0022 * retreatBonus * shadeBoost * safeDt, 0.08, 1.0);
     } else if (highIntensityStates) {
-      const drain = (0.0168 + (1 - alert) * 0.0096) * met * lethargicEnergyMult;
+      const drain = (0.0078 + (1 - alert) * 0.0045) * met * lethargicEnergyMult;
       this.energy = clamp(this.energy - drain * safeDt, 0.08, 1.0);
     } else if (activePlayStates) {
-      const drain = (0.0145 + (1 - alert) * 0.008) * met * lethargicEnergyMult;
+      const drain = (0.0068 + (1 - alert) * 0.0038) * met * lethargicEnergyMult;
       this.energy = clamp(this.energy - drain * safeDt, 0.08, 1.0);
     } else {
-      const drain = (0.0048 + (1 - alert) * 0.0042) * met * lethargicEnergyMult;
+      const drain = (0.0022 + (1 - alert) * 0.0020) * met * lethargicEnergyMult;
       this.energy = clamp(this.energy - drain * safeDt, 0.08, 1.0);
     }
 
-    // Spiellust (play) – raschere Regeneration für lebendigen Rhythmus, bei Trägheit spürbar gedämpft
+    // Spiellust (play) – entspannter Rhythmus, bei Trägheit spürbar gedämpft
     const lethargicPlayMult = this.isLethargic ? 0.42 : 1.0;
     if (activePlayStates || state === 'playObject' || state === 'stalk' || state === 'submit') {
-      this.play = clamp(this.play - 0.036 * safeDt, 0.08, 1.0);
+      this.play = clamp(this.play - 0.018 * safeDt, 0.08, 1.0);
     } else if (state !== 'sleep') {
       const playGain =
         (this.speciesCfg.playRecovery || 0.016) *
-        1.45 *
+        0.72 *
         (0.48 + alert * 0.75) *
         clamp(1 + this.traits.playfulness * 0.18, 0.6, 1.5) *
         lethargicPlayMult;
       this.play = clamp(this.play + playGain * safeDt, 0.08, 1.0);
     } else {
-      this.play = clamp(this.play + 0.008 * lethargicPlayMult * safeDt, 0.08, 1.0);
+      this.play = clamp(this.play + 0.004 * lethargicPlayMult * safeDt, 0.08, 1.0);
     }
 
-    // Nähe-Wunsch (affection) – raschere Regeneration für aktive Sozial- & Spieler-Momente
+    // Nähe-Wunsch (affection) – ruhige, spürbare Sehnsucht nach Kraulen & Freunden
     if (
       state === 'petted' ||
       state === 'belly' ||
@@ -2332,27 +2369,27 @@ export class PetMind {
       state === 'rub' ||
       state === 'submit'
     ) {
-      this.affection = clamp(this.affection - 0.038 * safeDt, 0.08, 0.94);
+      this.affection = clamp(this.affection - 0.024 * safeDt, 0.08, 0.94);
     } else {
       const companyDrive = clamp(1 + this.traits.company * 0.22, 0.55, 1.55);
       const cuddleBoost = this.hasQuirk('cuddleBug') ? 1.25 : 1.0;
-      const winterCatWarmth = season === 'winter' && this.species === 'cat' && inColdGarden ? 0.011 : 0;
+      const winterCatWarmth = season === 'winter' && this.species === 'cat' && inColdGarden ? 0.006 : 0;
       this.affection = clamp(
-        this.affection + (0.0072 * companyDrive * cuddleBoost + winterCatWarmth) * safeDt,
+        this.affection + (0.0035 * companyDrive * cuddleBoost * careDrainScale + winterCatWarmth) * safeDt,
         0.08,
         0.94
       );
     }
 
-    // Überreizung / Ruhewunsch (solitude) – inkl. echtem Gedränge-Reiz & schneller Rückzugs-Erholung!
+    // Überreizung / Ruhewunsch (solitude) – inkl. echtem Gedränge-Reiz & ruhiger Rückzugs-Erholung
     if (isRetreating && state !== 'walk' && state !== 'stairs' && state !== 'jump' && state !== 'fly') {
-      this.solitude = clamp(this.solitude - 0.055 * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude - 0.032 * safeDt, 0.0, 0.88);
     } else if (isRetreating) {
       // Schon auf dem Weg in die Ruhe entspannt sich das Tier leicht
-      this.solitude = clamp(this.solitude - 0.012 * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude - 0.008 * safeDt, 0.0, 0.88);
     } else if (season === 'winter' && this.species === 'cat' && inColdGarden && state !== 'sleep') {
       // Kälte im Wintergarten weckt bei Katzen sanft den Wunsch nach einem warmen Rückzugsplatz drinnen
-      this.solitude = clamp(this.solitude + 0.012 * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude + 0.0065 * safeDt, 0.0, 0.88);
     } else if (nearbyPets >= 2 && state !== 'sleep') {
       const speciesCrowdMult =
         this.species === 'cat'
@@ -2365,76 +2402,76 @@ export class PetMind {
       const reservedMult = clamp(1 - this.traits.company * 0.25, 0.55, 1.55);
       const cautionMult = clamp(1 + Math.max(0, this.traits.caution) * 0.18, 0.85, 1.35);
       const crowdIntensity = 1 + (nearbyPets - 2) * 0.45;
-      const crowdGain = 0.014 * crowdIntensity * speciesCrowdMult * reservedMult * cautionMult;
+      const crowdGain = 0.0072 * crowdIntensity * speciesCrowdMult * reservedMult * cautionMult;
       this.solitude = clamp(this.solitude + crowdGain * safeDt, 0.0, 0.88);
     } else if (state === 'sleep' || state === 'idle' || state === 'watchTv' || state === 'giveSpace' || state === 'groom' || state === 'knead') {
-      this.solitude = clamp(this.solitude - 0.022 * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude - 0.012 * safeDt, 0.0, 0.88);
     } else if (state === 'socialPlay' || state === 'zoomies' || state === 'warn' || state === 'pawTap' || state === 'pawWarning' || state === 'thump') {
       const cautionFactor = clamp(0.8 + Math.max(0, this.traits.caution) * 0.35, 0.6, 1.6);
-      this.solitude = clamp(this.solitude + 0.006 * cautionFactor * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude + 0.0032 * cautionFactor * safeDt, 0.0, 0.88);
     } else {
-      this.solitude = clamp(this.solitude - 0.006 * safeDt, 0.0, 0.88);
+      this.solitude = clamp(this.solitude - 0.0035 * safeDt, 0.0, 0.88);
     }
 
-    // Fellsauberkeit (hygiene / grooming / cleanliness) – steigt durch groom/mutualGroom, sinkt beim Buddeln/Toben/Schmutz
+    // Fellsauberkeit (hygiene / grooming / cleanliness) – ruhige Änderung, sodass Bürsten lange glänzt!
     if (state === 'groom' || state === 'mutualGroom') {
-      this.hygiene = clamp(this.hygiene + 0.068 * safeDt, 0.10, 1.0);
+      this.hygiene = clamp(this.hygiene + 0.034 * safeDt, 0.10, 1.0);
     } else {
-      const dirtyLitterExtra = litterDirt >= 0.65 && this.species === 'cat' ? 0.0038 : 0;
+      const dirtyLitterExtra = litterDirt >= 0.65 && this.species === 'cat' ? 0.0019 : 0;
       const dirtRate =
         (state === 'dig'
-          ? 0.018
+          ? 0.0085
           : state === 'toilet'
-            ? 0.010
+            ? 0.0048
             : state === 'zoomies' || state === 'gallop' || state === 'socialPlay' || state === 'tailChase'
-              ? 0.0048
-              : 0.0016) + dirtyLitterExtra;
-      this.hygiene = clamp(this.hygiene - dirtRate * safeDt, 0.10, 1.0);
+              ? 0.0023
+              : 0.00075) + dirtyLitterExtra;
+      this.hygiene = clamp(this.hygiene - dirtRate * careDrainScale * safeDt, 0.10, 1.0);
     }
 
-    // Vernachlässigungs-Pegel (`neglectLevel`, 0..1): spürbare Konsequenzen bei leerem Napf, Schmutz, ungepflegtem Fell & Einsamkeit!
+    // Vernachlässigungs-Pegel (`neglectLevel`, 0..1): gemütlich genug zum Reagieren, aber spürbar bei echtem Mangel
     const foodStarved = this.hunger > 0.78 || (this.hunger > 0.68 && foodBowl < 0.12);
     const waterStarved = this.thirst > 0.78 || (this.thirst > 0.68 && waterBowl < 0.12);
     const dirtyLitterStress = litterDirt >= 0.65;
-    const neglectedFur = this.hygiene < 0.22;
-    const lonelyStress = this.affection > 0.82;
+    const neglectedFur = this.hygiene < 0.24;
+    const lonelyStress = this.affection > 0.84;
     const messyRoomStress = mischiefCount >= 2;
 
     const neglectPressure =
-      (foodStarved ? 0.016 : 0) +
-      (waterStarved ? 0.016 : 0) +
-      (dirtyLitterStress ? (this.species === 'cat' ? 0.014 : 0.007) : 0) +
-      (neglectedFur ? 0.011 : 0) +
-      (lonelyStress ? 0.008 : 0) +
-      (messyRoomStress ? 0.004 : 0);
+      (foodStarved ? 0.008 : 0) +
+      (waterStarved ? 0.008 : 0) +
+      (dirtyLitterStress ? (this.species === 'cat' ? 0.007 : 0.0035) : 0) +
+      (neglectedFur ? 0.0055 : 0) +
+      (lonelyStress ? 0.004 : 0) +
+      (messyRoomStress ? 0.002 : 0);
 
     if (neglectPressure > 0) {
-      this.neglectLevel = clamp(this.neglectLevel + neglectPressure * safeDt, 0, 1.0);
+      this.neglectLevel = clamp(this.neglectLevel + neglectPressure * careDrainScale * safeDt, 0, 1.0);
     } else {
       const careRecover =
         state === 'eat' || state === 'drink' || state === 'petted' || state === 'belly' || state === 'groom'
-          ? 0.055
-          : 0.022;
+          ? 0.058
+          : 0.024;
       this.neglectLevel = clamp(this.neglectLevel - careRecover * safeDt, 0, 1.0);
     }
 
-    // Immunität (`immunity`, 0..1) & Trägheit (`isLethargic`): ungeimpft oder ignoriertes `checkupDue` schwächen spürbar!
+    // Immunität (`immunity`, 0..1) & Trägheit (`isLethargic`): sanftes Cozy-Tempo
     if (this.vaccinated) {
       if (this.condition === 'checkupDue') {
-        this.immunity = clamp(this.immunity - 0.0012 * safeDt, 0.58, 1.0);
+        this.immunity = clamp(this.immunity - 0.0007 * safeDt, 0.58, 1.0);
       } else {
         this.immunity = clamp(this.immunity + 0.010 * safeDt, 0.85, 1.0);
       }
     } else {
       const immunityDrain =
-        0.0018 +
-        (this.condition === 'checkupDue' ? 0.0028 : 0) +
-        (this.neglectLevel > 0.45 ? 0.0022 : 0) +
-        (inColdGarden ? 0.0015 : 0);
+        0.0010 +
+        (this.condition === 'checkupDue' ? 0.0015 : 0) +
+        (this.neglectLevel > 0.45 ? 0.0012 : 0) +
+        (inColdGarden ? 0.0008 : 0);
       this.immunity = clamp(this.immunity - immunityDrain * safeDt, 0.15, 1.0);
     }
 
-    // Zufriedenheit (happiness / mood) – spürbarer Abfall bei Vernachlässigung, rasche Erholung bei Fürsorge
+    // Zufriedenheit (happiness / mood) – ruhiger Verlauf + langer Wohlfühl-Puffer nach Spieler-Fürsorge
     const positiveStates =
       state === 'petted' ||
       state === 'belly' ||
@@ -2487,17 +2524,23 @@ export class PetMind {
         (1 - this.bowel) * 0.08 +
         this.energy * 0.16 +
         this.hygiene * 0.10 +
-        (1 - this.solitude) * 0.12 -
+        (1 - this.solitude) * 0.12 +
+        this.careGlow * 0.14 -
         neglectMoodPenalty,
       moodFloor,
-      0.98
+      0.99
     );
 
     if ((positiveStates || isRetreating || inCoolShade) && this.neglectLevel < 0.45) {
-      this.happiness = clamp(this.happiness + 0.025 * retreatBonus * safeDt, moodFloor, 1.0);
+      this.happiness = clamp(this.happiness + 0.015 * retreatBonus * safeDt, moodFloor, 1.0);
     } else {
-      const moodSpeed = this.neglectLevel > 0.35 ? 0.048 : 0.018;
-      this.happiness = clamp(this.happiness + (wellBeing - this.happiness) * moodSpeed * safeDt, moodFloor, 1.0);
+      const baseMoodSpeed = this.neglectLevel > 0.35 ? 0.024 : 0.0095;
+      const dropBuffer = wellBeing < this.happiness ? (1 - this.careGlow * 0.65) : 1.0;
+      this.happiness = clamp(
+        this.happiness + (wellBeing - this.happiness) * baseMoodSpeed * dropBuffer * safeDt,
+        moodFloor,
+        1.0
+      );
     }
 
     // Gesundheit (health, 0.48..1.0): sanft & gemütlich – bei kleiner Beschwerde bis min. 0.58, sonst Erholung Richtung 1.0
@@ -2548,6 +2591,7 @@ export class PetMind {
       lastVetAt: Number.isFinite(this.lastVetAt) ? Math.round(this.lastVetAt * 10) / 10 : 0,
       immunity: round3(clamp(Number.isFinite(this.immunity) ? this.immunity : 0.78, 0, 1)),
       neglectLevel: round3(clamp(Number.isFinite(this.neglectLevel) ? this.neglectLevel : 0, 0, 1)),
+      careGlow: round3(clamp(Number.isFinite(this.careGlow) ? this.careGlow : 0, 0, 1)),
       isLethargic: Boolean(this.isLethargic),
       quirks: [...this.quirks],
       experience: { ...this.experience },
@@ -2612,6 +2656,7 @@ export class PetMind {
     const defaultImmunity = this.vaccinated ? 1.0 : this.immunity;
     this.immunity = num(data.immunity, defaultImmunity, 0, 1);
     this.neglectLevel = num(data.neglectLevel, this.neglectLevel, 0, 1);
+    this.careGlow = num(data.careGlow, this.careGlow, 0, 1);
     this.isLethargic =
       typeof data.isLethargic === 'boolean'
         ? data.isLethargic || this.immunity < 0.45

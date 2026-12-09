@@ -1,3 +1,4 @@
+import * as Catalog from '../data/catalog.js';
 import {
   ROOMS,
   SPECIES,
@@ -19,6 +20,70 @@ import {
   ONBOARDING_STEPS,
   STORY_CHAPTERS
 } from '../data/catalog.js';
+
+const FALLBACK_PET_ACCESSORIES = [
+  { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
+  { id: 'scarf', name: 'Kuschel-Halstuch', icon: '🧣', price: 75, currency: 'coins', minHouseLevel: 1, color: '#e07a5f', desc: 'Warmes Filz-Halstuch für kühle Tage.' },
+  { id: 'flowerCrown', name: 'Blütenkranz', icon: '🌸', price: 95, currency: 'coins', minHouseLevel: 1, color: '#f4a7c1', desc: 'Duftender Kranz aus Gänseblümchen.' },
+  { id: 'sunglasses', name: 'Sonnenbrille', icon: '🕶️', price: 130, currency: 'coins', minHouseLevel: 2, color: '#3b4252', desc: 'Extra cool im Sonnengarten!' },
+  { id: 'partyHat', name: 'Party-Hütchen', icon: '🎉', price: 150, currency: 'coins', minHouseLevel: 2, color: '#f2b749', desc: 'Mit kleinem Pompon für Festtage.' },
+  { id: 'crown', name: 'Goldkrone', icon: '👑', price: 4, currency: 'bells', minHouseLevel: 2, color: '#f0be3c', desc: 'Für den kleinen König oder die Königin im Haus.' },
+  { id: 'wizardHat', name: 'Zauberhut', icon: '🧙', price: 240, currency: 'coins', minHouseLevel: 3, color: '#5b4b8a', desc: 'Sternenhut mit magischem Glitzer.' },
+  { id: 'wings', name: 'Schmetterlings-Flügel', icon: '🦋', price: 6, currency: 'bells', minHouseLevel: 3, color: '#8ac6f2', desc: 'Schimmernde Flügelchen auf dem Rücken.' }
+];
+
+const FALLBACK_ROOM_STYLES = [
+  { id: 'classic', name: 'Gemütliches Zuhause', icon: '🏡', price: 0, currency: 'coins', wallHex: '#f4ead8', accentHex: '#d6b084', floorHex: '#c99b6d', desc: 'Warme Creme-Wände und helles Holz.' },
+  { id: 'pastel', name: 'Pastell-Blüten', icon: '🌸', price: 120, currency: 'coins', wallHex: '#fce8ef', accentHex: '#f2b5cc', floorHex: '#e8d0ba', desc: 'Zartes Rosé mit frühlingshafter Wärme.' },
+  { id: 'woodland', name: 'Waldkuschel', icon: '🌲', price: 165, currency: 'coins', wallHex: '#e6f0e4', accentHex: '#7da684', floorHex: '#a77b54', desc: 'Sanftes Salbeigrün und warmes Eichenholz.' },
+  { id: 'starry', name: 'Sternennacht', icon: '🌙', price: 4, currency: 'bells', wallHex: '#dce4f7', accentHex: '#7a8cc9', floorHex: '#9d8c7a', desc: 'Verträumtes Nachtblau mit goldenem Schimmer.' },
+  { id: 'ocean', name: 'Meeresbrise', icon: '🐚', price: 210, currency: 'coins', wallHex: '#e0f4f7', accentHex: '#6cb7c7', floorHex: '#d7be98', desc: 'Luftiges Türkis und heller Sandboden.' }
+];
+
+function getPetAccessoriesCatalog() {
+  const fromCatalog = Array.isArray(Catalog.PET_ACCESSORIES) && Catalog.PET_ACCESSORIES.length
+    ? Catalog.PET_ACCESSORIES
+    : FALLBACK_PET_ACCESSORIES;
+  const byId = new Map();
+  for (const item of fromCatalog) {
+    if (item?.id) byId.set(item.id, item);
+  }
+  for (const item of SHOP_ITEMS) {
+    if (item?.category === 'accessory' && item.id && !byId.has(item.id)) {
+      byId.set(item.id, {
+        minHouseLevel: 1,
+        color: '#e2953d',
+        ...item
+      });
+    }
+  }
+  return [...byId.values()];
+}
+
+function getRoomStylesCatalog() {
+  return Array.isArray(Catalog.ROOM_STYLES) && Catalog.ROOM_STYLES.length
+    ? Catalog.ROOM_STYLES
+    : FALLBACK_ROOM_STYLES;
+}
+
+function formatFriendlyLockReason(res, fallback = 'Gerade noch nicht möglich.') {
+  if (!res) return fallback;
+  if (typeof res.message === 'string' && res.message.trim()) return res.message;
+  const r = res.reason;
+  if (r === 'insufficient_coins' || r === 'not_enough_coins') return 'Nicht genug Pfoten-Taler!';
+  if (r === 'insufficient_bells' || r === 'not_enough_bells') return '🔔 Nicht genug Goldene Glöckchen!';
+  if (r === 'house_level_too_low' || r === 'locked') {
+    const reqLvl = res.minHouseLevel || res.requiredLevel || 2;
+    return `🔒 Erst ab Haus-Stufe ${reqLvl} freischaltbar!`;
+  }
+  if (r === 'requires_room') {
+    const reqName = ROOMS[res.requiresRoom]?.name || 'den vorherigen Raum';
+    return `🔒 Schalte zuerst ${reqName} frei!`;
+  }
+  if (r === 'already_owned') return '✓ Gehört dir bereits!';
+  if (r === 'max_pets') return '🐾 Dein Haus ist schon voller kuscheliger Mitbewohner!';
+  return fallback;
+}
 
 const EXTRA_QUIRK_META = {
   boxLover: { icon: '📦', name: 'Karton-König', desc: 'Liebt Pappkartons und kuschelige Verstecke.' },
@@ -504,48 +569,147 @@ const STICKER_CATEGORIES = [
   { id: 'world', icon: '✨', label: 'Welt & Überraschungen' }
 ];
 
-function getPetUrgentStatusBadge(pet) {
-  if (!pet) return null;
+function getPetStatusIcons(pet, time = null) {
+  if (!pet) return [];
+  const items = [];
   const hInfo = getPetHealthInfo(pet);
+  const mind = pet.mind || {};
+  const req = pet.playerRequest && (time == null || pet.playerRequest.until > time) ? pet.playerRequest : null;
+
+  // 1) Krank / träge (höchste Priorität)
   if (hInfo.isAilment) {
     const condLabel = hInfo.conditionMeta?.shortLabel || 'Braucht Tierarzt';
-    return {
+    items.push({
       key: `vet:${hInfo.condition}`,
       icon: '🩺',
       tone: 'urgent',
       action: 'vet',
-      title: `${pet.name}: ${condLabel} – Klicken für Dr. Sonnenschein!`
-    };
+      priority: 3,
+      label: condLabel
+    });
+  } else if (mind.isLethargic) {
+    items.push({
+      key: 'lethargic',
+      icon: '🩺',
+      tone: 'urgent',
+      action: 'vet',
+      priority: 3,
+      label: 'Wirkt schlapp'
+    });
   }
-  const mind = pet.mind || {};
-  if ((mind.hunger ?? 0) > 0.78) {
-    return {
+
+  // 2) Hungrig (> 0.62)
+  if ((mind.hunger ?? 0) > 0.62) {
+    const veryHungry = (mind.hunger ?? 0) > 0.78;
+    items.push({
       key: 'hungry',
       icon: '🍽️',
-      tone: 'warn',
-      action: 'focus',
-      title: `${pet.name} ist sehr hungrig – Klicken zum Hinschauen!`
-    };
+      tone: veryHungry ? 'urgent' : 'warn',
+      action: 'feed',
+      priority: veryHungry ? 3 : 2,
+      label: veryHungry ? 'Sehr hungrig' : 'Hungrig'
+    });
   }
-  if ((mind.thirst ?? 0) > 0.78) {
-    return {
+
+  // 3) Durstig (> 0.62)
+  if ((mind.thirst ?? 0) > 0.62) {
+    const veryThirsty = (mind.thirst ?? 0) > 0.78;
+    items.push({
       key: 'thirsty',
       icon: '💧',
-      tone: 'info',
-      action: 'focus',
-      title: `${pet.name} hat großen Durst – Klicken zum Hinschauen!`
-    };
+      tone: veryThirsty ? 'urgent' : 'info',
+      action: 'water',
+      priority: veryThirsty ? 3 : 2,
+      label: veryThirsty ? 'Sehr durstig' : 'Durstig'
+    });
   }
-  if ((mind.energy ?? 1) < 0.22 || mind.isSluggish || mind.sluggish) {
-    return {
+
+  // 4) Fellpflege (< 0.34)
+  if ((mind.hygiene ?? mind.cleanliness ?? 1) < 0.34) {
+    items.push({
+      key: 'groom',
+      icon: '🪮',
+      tone: 'warn',
+      action: 'brush',
+      priority: 2,
+      label: 'Fell pflegen'
+    });
+  }
+
+  // 5) Sehr müde (< 0.28)
+  const isTired = (mind.energy ?? 1) < 0.28 || mind.isSluggish || mind.sluggish;
+  if (isTired) {
+    items.push({
       key: 'tired',
       icon: '😴',
       tone: 'sleep',
       action: 'focus',
-      title: `${pet.name} ist sehr müde – Klicken zum Hinschauen!`
-    };
+      priority: 1,
+      label: 'Sehr müde'
+    });
   }
-  return null;
+
+  // 6) Traurig / einsam / Kuschelwunsch
+  const reqKind = String(req?.kind || req?.type || '').toLowerCase();
+  const wantsGiftFromReq = Boolean(req && reqKind.includes('gift'));
+  const wantsPlayFromReq = Boolean(
+    req && (reqKind.includes('play') || reqKind.includes('ball') || reqKind.includes('ribbon') || reqKind.includes('laser'))
+  );
+  const wantsCuddleFromReq = Boolean(
+    req && (reqKind.includes('pet') || reqKind.includes('cuddle') || reqKind.includes('stroke') || reqKind.includes('belly'))
+  );
+
+  if (wantsGiftFromReq) {
+    items.push({
+      key: 'gift',
+      icon: '🎁',
+      tone: 'wish',
+      action: 'gift',
+      priority: 2,
+      label: 'Kleines Geschenk'
+    });
+  }
+
+  if ((mind.happiness ?? 1) < 0.42 || (mind.solitude ?? 0) > 0.65 || wantsCuddleFromReq || (mind.affection ?? 0) > 0.72) {
+    const isLonely = (mind.happiness ?? 1) < 0.42 || (mind.solitude ?? 0) > 0.65;
+    items.push({
+      key: 'cuddle',
+      icon: '💕',
+      tone: isLonely ? 'warn' : 'wish',
+      action: 'pet',
+      priority: isLonely || wantsCuddleFromReq ? 2 : 1,
+      label: isLonely ? 'Möchte getröstet werden' : 'Möchte kuscheln'
+    });
+  }
+
+  if (wantsPlayFromReq || (!isTired && (mind.play ?? 0) > 0.72)) {
+    items.push({
+      key: 'play',
+      icon: '🎾',
+      tone: 'wish',
+      action: 'play',
+      priority: wantsPlayFromReq ? 2 : 1,
+      label: 'Möchte spielen'
+    });
+  }
+
+  return items.slice(0, 1);
+}
+
+function getPetUrgentStatusBadge(pet, time = null) {
+  const icons = getPetStatusIcons(pet, time);
+  if (!icons.length) return null;
+  const primary = icons[0];
+  return {
+    key: primary.key,
+    icon: primary.icon,
+    icons: [primary.icon],
+    count: 1,
+    tone: primary.tone,
+    action: primary.action,
+    priority: primary.priority || 1,
+    title: `${pet.name}: ${primary.label} – Tippen zum Helfen!`
+  };
 }
 
 function clampPct(v) {
@@ -1095,6 +1259,53 @@ function formatMachineCostHtml(tier) {
   return parts.join(' + ') || 'Kostenlos';
 }
 
+function getCompactAlertLabel(alert, sim) {
+  if (!alert) return '';
+  if (alert.shortLabel) return String(alert.shortLabel);
+  const id = String(alert.id || '');
+  const target = alert.target;
+  const pet = target && Array.isArray(sim?.pets) ? sim.pets.find((p) => p.id === target) : null;
+  const petName = pet?.name || '';
+
+  if (id.startsWith('sick') || id.startsWith('lethargic') || id.startsWith('checkup')) {
+    return petName || 'Arzt';
+  }
+  if (id.startsWith('unvax') || id === 'vax_open') {
+    return petName || 'Impfen';
+  }
+  if (id.startsWith('mischief_') || id.startsWith('mischief:')) {
+    return petName ? `${petName}!` : 'Unfug!';
+  }
+  if (id === 'bowls_empty' || id === 'bowls_low') {
+    return 'Leer';
+  }
+  if (id === 'litter_dirty') {
+    return 'Klo';
+  }
+  if (id.startsWith('prop_') || id === 'mischief_props') {
+    return 'Wischen';
+  }
+  if (id.startsWith('hungry') || id.startsWith('thirsty') || id.startsWith('sad') || id.startsWith('fur') || id.startsWith('groom')) {
+    return petName || 'Pflege';
+  }
+  if (id === 'unread_mail' || id === 'mail_unread') {
+    return 'Post!';
+  }
+  if (id === 'quest_ready') {
+    return 'Wunsch!';
+  }
+  if (id.startsWith('unlock_ready_') || id.startsWith('room_ready:')) {
+    const rId = target || id.replace(/^unlock_ready_|^room_ready:/, '');
+    return ROOMS[rId]?.name || 'Neu!';
+  }
+  if (id === 'music_new') {
+    return 'Musik';
+  }
+  if (petName) return petName;
+  const words = String(alert.label || '').replace(/[:!]/g, '').trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 2).join(' ') || 'Hinweis';
+}
+
 function getHouseholdAlertsData(sim) {
   const raw = typeof sim?.getHouseholdAlerts === 'function' ? sim.getHouseholdAlerts() : null;
   if (Array.isArray(raw) && raw.length > 0) {
@@ -1108,14 +1319,22 @@ function getHouseholdAlertsData(sim) {
             : sevRaw === 'ok' || sevRaw === 'good' || sevRaw === 'calm' || sevRaw === 'green'
               ? 'ok'
               : 'info';
+      const rawAction = a.action;
+      const action = (rawAction && typeof rawAction === 'object')
+        ? (rawAction.type || rawAction.action || rawAction.kind || 'openProgress')
+        : (rawAction || a.actionType || a.kind || 'openProgress');
+      const target = (rawAction && typeof rawAction === 'object' && rawAction.target != null)
+        ? rawAction.target
+        : (a.target ?? a.petId ?? a.roomId ?? a.room ?? null);
       return {
         id: a.id || `alert_${idx}`,
         severity,
         icon: a.icon || (severity === 'urgent' ? '🚨' : severity === 'warn' ? '⚠️' : severity === 'ok' ? '✨' : '💡'),
         label: a.label || a.shortLabel || a.title || a.text || 'Hinweis',
+        shortLabel: a.mobileLabel || null,
         detail: a.detail || a.desc || a.message || '',
-        action: a.action || a.actionType || a.kind || 'openProgress',
-        target: a.target ?? a.petId ?? a.roomId ?? a.room ?? null
+        action,
+        target
       };
     });
   }
@@ -1471,16 +1690,26 @@ export class HudController {
     this._trickTrainer = null;
     this._lastEventBannerSig = '';
     this._lastChapterGuideSig = '';
+    this._lastChapterStepId = '';
+    this._chapterGuideMobileExpanded = false;
+    this._mobileMenuOpen = false;
+    this._radialMenuOpen = false;
+    this._radialMenuGen = 0;
     this._lastToolbarSig = '';
     this._introSelectedStarterId = STARTER_CHOICES[0]?.id || 'momo';
     this._introCustomName = STARTER_CHOICES[0]?.name || 'Momo';
     this._introNameEdited = false;
+    this._currentViewId = window.innerWidth <= 1024 ? 'living' : 'overview';
+    this._petFocusCycleIdx = 0;
+    this._selectedStyleRoomId = 'living';
+    this._mobileGoalAction = null;
 
     this.el = {
       app: document.getElementById('app'),
       overlay: document.getElementById('world-overlay'),
       floating: document.getElementById('floating-layer'),
       hoverTooltip: document.getElementById('hover-tooltip'),
+      radialMenu: document.getElementById('radial-menu'),
       flash: document.getElementById('camera-flash'),
       roomPills: document.getElementById('room-pills'),
       pillKitchen: document.getElementById('pill-kitchen'),
@@ -1488,6 +1717,15 @@ export class HudController {
       pillLoft: document.getElementById('pill-loft'),
       pillBedroom: document.getElementById('pill-bedroom'),
       pillAtelier: document.getElementById('pill-atelier'),
+      mobileGoalChip: document.getElementById('mobile-goal-chip'),
+      btnPetFocus: document.getElementById('btn-pet-focus'),
+      petFocusDot: document.getElementById('pet-focus-dot'),
+      floorRail: document.getElementById('floor-rail'),
+      floorBtnOverview: document.getElementById('floor-btn-overview'),
+      floorBtnUpper2: document.getElementById('floor-btn-upper2'),
+      floorBtnLoft: document.getElementById('floor-btn-loft'),
+      floorBtnGround: document.getElementById('floor-btn-ground'),
+      floorBtnGarden: document.getElementById('floor-btn-garden'),
       progressPill: document.getElementById('progress-pill'),
       progressPillIcon: document.getElementById('progress-pill-icon'),
       progressPillLevel: document.getElementById('progress-pill-level'),
@@ -1507,6 +1745,16 @@ export class HudController {
       musicUnlockDot: document.getElementById('music-unlock-dot'),
       btnAudio: document.getElementById('btn-audio'),
       btnCozy: document.getElementById('btn-cozy'),
+      btnMobileMenu: document.getElementById('btn-mobile-menu'),
+      mobileMenuDot: document.getElementById('mobile-menu-dot'),
+      mobileQuickMenu: document.getElementById('mobile-quick-menu'),
+      mqWeatherIcon: document.getElementById('mq-weather-icon'),
+      mqSeasonIcon: document.getElementById('mq-season-icon'),
+      mqMusicDot: document.getElementById('mq-music-dot'),
+      mqAudioIcon: document.getElementById('mq-audio-icon'),
+      mqAudioLabel: document.getElementById('mq-audio-label'),
+      mqFullscreenIcon: document.getElementById('mq-fullscreen-icon'),
+      mqBtnFullscreen: document.getElementById('mq-btn-fullscreen'),
       cozyExit: document.getElementById('cozy-exit-btn'),
       chapterGuide: document.getElementById('chapter-guide'),
       chapterPillMini: document.getElementById('chapter-pill-mini'),
@@ -1516,6 +1764,9 @@ export class HudController {
       questList: document.getElementById('quest-list'),
       contextBanner: document.getElementById('context-banner'),
       contextText: document.getElementById('context-text'),
+      contextSubhint: document.getElementById('context-subhint'),
+      contextRoomChips: document.getElementById('context-room-chips'),
+      contextConfirm: document.getElementById('context-confirm'),
       contextCancel: document.getElementById('context-cancel'),
       ticker: document.getElementById('moment-ticker'),
       tickerIcon: document.getElementById('ticker-icon'),
@@ -1579,8 +1830,14 @@ export class HudController {
         this._syncTopbarOffsets();
       });
     };
-    window.addEventListener('resize', schedule, { passive: true });
-    window.addEventListener('orientationchange', schedule, { passive: true });
+    window.addEventListener('resize', () => {
+      this.closeRadialMenu();
+      schedule();
+    }, { passive: true });
+    window.addEventListener('orientationchange', () => {
+      this.closeRadialMenu();
+      schedule();
+    }, { passive: true });
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(schedule);
       const topbarEl = document.querySelector('.topbar');
@@ -1599,12 +1856,192 @@ export class HudController {
     const tbRect = topbarEl.getBoundingClientRect();
     if (!tbRect.height) return;
     const topbarBottom = Math.ceil(tbRect.bottom - appRect.top);
-    const alertTop = topbarBottom + 6;
-    const alertBarRect = this.el.statusAlertBar?.getBoundingClientRect();
-    const alertBarH = alertBarRect && alertBarRect.height > 0 ? Math.ceil(alertBarRect.height) : 28;
-    const belowAlertTop = alertTop + alertBarH + 6;
+    const alertTop = topbarBottom + 5;
+    const alertHidden = !this.el.statusAlertBar || this.el.statusAlertBar.hidden;
+    const alertBarRect = alertHidden ? null : this.el.statusAlertBar.getBoundingClientRect();
+    const alertBarH = alertBarRect && alertBarRect.height > 0 ? Math.ceil(alertBarRect.height) : 0;
+    const belowAlertTop = alertBarH > 0 ? alertTop + alertBarH + 5 : alertTop;
+    const rightRowRect = topbarEl.querySelector('.topbar-right')?.getBoundingClientRect();
+    const menuTop = rightRowRect && rightRowRect.height > 0
+      ? Math.ceil(rightRowRect.bottom - appRect.top) + 6
+      : alertTop;
+    appEl.style.setProperty('--mobile-menu-top', `${menuTop}px`);
     appEl.style.setProperty('--mobile-alert-top', `${alertTop}px`);
     appEl.style.setProperty('--mobile-below-alert-top', `${belowAlertTop}px`);
+  }
+
+  setMobileMenuOpen(open) {
+    const next = Boolean(open);
+    this._mobileMenuOpen = next;
+    if (this.el.mobileQuickMenu) {
+      this.el.mobileQuickMenu.hidden = !next;
+    }
+    if (this.el.btnMobileMenu) {
+      this.el.btnMobileMenu.classList.toggle('open', next);
+      this.el.btnMobileMenu.setAttribute('aria-expanded', next ? 'true' : 'false');
+    }
+    if (next) {
+      this.closeRadialMenu();
+      this.hideHoverTooltip(true);
+      if (this.el.petDrawer) this.el.petDrawer.hidden = true;
+      this._syncTopbarOffsets();
+    }
+  }
+
+  closeMobileMenu() {
+    if (this._mobileMenuOpen || (this.el.mobileQuickMenu && !this.el.mobileQuickMenu.hidden)) {
+      this.setMobileMenuOpen(false);
+    }
+  }
+
+  isRadialMenuOpen() {
+    return Boolean(this._radialMenuOpen && this.el.radialMenu && !this.el.radialMenu.hidden);
+  }
+
+  openRadialMenu({ x = window.innerWidth * 0.5, y = window.innerHeight * 0.5, title = '', icon = '✨', items = [], onBack = null } = {}) {
+    const el = this.el.radialMenu;
+    if (!el || !Array.isArray(items) || !items.length) return false;
+
+    this.hideHoverTooltip(true);
+    this.closeMobileMenu();
+    if (this.el.petDrawer) this.el.petDrawer.hidden = true;
+
+    const gen = ++this._radialMenuGen;
+    this._radialMenuOpen = true;
+
+    const count = items.length;
+    const isNarrow = window.innerWidth <= 440;
+    let radius = isNarrow ? 68 : 74;
+    if (count >= 6) radius = isNarrow ? 74 : 80;
+    else if (count <= 4) radius = isNarrow ? 68 : 74;
+
+    const padX = radius + 44;
+    const padTop = Math.max(radius + 52, 108);
+    const padBottom = Math.max(radius + 58, 126);
+    const vw = window.innerWidth || 390;
+    const vh = window.innerHeight || 844;
+
+    const minX = Math.min(padX, vw * 0.5);
+    const maxX = Math.max(minX, vw - padX);
+    const minY = Math.min(padTop, vh * 0.5);
+    const maxY = Math.max(minY, vh - padBottom);
+
+    const cx = Math.max(minX, Math.min(maxX, Number.isFinite(x) ? x : vw * 0.5));
+    const cy = Math.max(minY, Math.min(maxY, Number.isFinite(y) ? y : vh * 0.5));
+
+    el.innerHTML = '';
+    el.classList.remove('open');
+    el.style.left = `${Math.round(cx)}px`;
+    el.style.top = `${Math.round(cy)}px`;
+    el.style.setProperty('--radial-r', `${radius}px`);
+
+    // Sanfter Hintergrund-Halo-Ring
+    const halo = document.createElement('div');
+    halo.className = 'radial-ring-bg';
+    halo.setAttribute('aria-hidden', 'true');
+    el.appendChild(halo);
+
+    // Mittlerer charmanter Titel-Kern (Icon + kurzer Name + ✕ bzw. ←)
+    const hub = document.createElement('button');
+    hub.type = 'button';
+    hub.className = `radial-center-hub${typeof onBack === 'function' ? ' has-back' : ''}`;
+    hub.setAttribute('aria-label', typeof onBack === 'function' ? 'Zurück' : `${title || 'Menü'} schließen`);
+    const shortTitle = String(title || '').length > 13 ? `${String(title).slice(0, 12)}…` : String(title || '');
+    hub.innerHTML = `
+      <span class="radial-hub-icon">${escapeHtml(icon)}</span>
+      <span class="radial-hub-title">${escapeHtml(shortTitle)}</span>
+      <span class="radial-hub-close" aria-hidden="true">${typeof onBack === 'function' ? '↩' : '✕'}</span>
+    `;
+    hub.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof onBack === 'function') {
+        onBack({ x: cx, y: cy });
+      } else {
+        this.closeRadialMenu();
+      }
+    });
+    el.appendChild(hub);
+
+    // Harmonische Kreis-Verteilung rund um den Mittelpunkt
+    const startAngle = -Math.PI / 2;
+    const step = (Math.PI * 2) / count;
+    items.forEach((item, idx) => {
+      const angle = startAngle + idx * step;
+      const dx = Math.cos(angle) * radius;
+      const dy = Math.sin(angle) * radius;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitem');
+      const toneCls = item.tone ? ` tone-${item.tone}` : '';
+      const activeCls = item.active ? ' is-active' : '';
+      const badgeCls = item.badge ? ' has-badge' : '';
+      btn.className = `radial-item${toneCls}${activeCls}${badgeCls}`;
+      btn.style.setProperty('--rx', `${Math.round(dx)}px`);
+      btn.style.setProperty('--ry', `${Math.round(dy)}px`);
+      btn.style.setProperty('--delay', `${idx * 24}ms`);
+      if (item.disabled) btn.disabled = true;
+      if (item.title) btn.title = item.title;
+
+      btn.innerHTML = `
+        <span class="radial-btn-circle">
+          <span class="radial-btn-icon">${escapeHtml(item.icon || '✨')}</span>
+          ${item.badge ? `<span class="radial-btn-badge">${escapeHtml(item.badge)}</span>` : ''}
+        </span>
+        <span class="radial-btn-label">${escapeHtml(item.label || '')}</span>
+      `;
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (btn.disabled) return;
+        const beforeGen = this._radialMenuGen;
+        if (typeof item.onClick === 'function') {
+          item.onClick({ x: cx, y: cy, item });
+        }
+        // Wenn kein Unter-Kreis geöffnet wurde und keepOpen nicht gesetzt ist, sauber schließen!
+        if (this._radialMenuGen === beforeGen && !item.keepOpen) {
+          this.closeRadialMenu();
+        }
+      });
+
+      el.appendChild(btn);
+    });
+
+    el.hidden = false;
+    // Reflow für saubere Feder-Pop-Animation (auch bei Wechsel in 2. Ebene!)
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      if (this._radialMenuGen === gen && !el.hidden) {
+        el.classList.add('open');
+      }
+    });
+    return true;
+  }
+
+  closeRadialMenu() {
+    this._radialMenuGen++;
+    this._radialMenuOpen = false;
+    const el = this.el.radialMenu;
+    if (!el) return;
+    el.classList.remove('open');
+    el.hidden = true;
+    el.innerHTML = '';
+  }
+
+  openPetProfile(petId, tab = null) {
+    if (petId) {
+      this.selectedPetId = petId;
+      if (tab) {
+        this.petCardTabs.set(petId, tab);
+      }
+    }
+    this.openSheet('pets');
+    if (petId) {
+      requestAnimationFrame(() => {
+        const card = this.el.modalBody?.querySelector(`[data-pet-card="${petId}"]`);
+        card?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    }
   }
 
   _ensureFocusBannerControls() {
@@ -1664,12 +2101,14 @@ export class HudController {
 
   _bindEvents() {
     document.getElementById('brand-btn').addEventListener('click', () => {
+      this.closeRadialMenu();
       this.actions.onSelectView('overview');
     });
 
     this.el.roomPills.addEventListener('click', (e) => {
       const btn = e.target.closest('.room-pill');
       if (!btn) return;
+      this.closeRadialMenu();
       const view = btn.dataset.view;
       if (view !== 'overview' && ROOMS[view] && !this.sim.unlockedRooms.has(view)) {
         this._pendingUnlockRoomId = view;
@@ -1684,6 +2123,8 @@ export class HudController {
     this.el.bellsPill.addEventListener('click', () => this.openSheet('decorate', 'bells'));
 
     this.el.petSwitcherBtn.addEventListener('click', () => {
+      this.closeRadialMenu();
+      this.closeMobileMenu();
       const isHidden = this.el.petDrawer.hidden;
       this.closeSheet();
       this.el.petDrawer.hidden = !isHidden;
@@ -1708,6 +2149,152 @@ export class HudController {
     this.el.btnCozy.addEventListener('click', () => this.setCozyMode(true));
     this.el.cozyExit.addEventListener('click', () => this.setCozyMode(false));
 
+    // Einklappbares Mobile-/Tablet-Schnellmenü (<= 1024px)
+    this.el.btnMobileMenu?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setMobileMenuOpen(!this._mobileMenuOpen);
+    });
+
+    // Touch-First Tier-Fokus-Button (🐾 oben rechts): springt sofort zum bedürftigen bzw. nächsten Tier!
+    this.el.btnPetFocus?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeRadialMenu();
+      this.closeMobileMenu();
+      const pets = Array.isArray(this.sim.pets) ? this.sim.pets : [];
+      if (!pets.length) return;
+      const nowTime = Number(this.sim.time) || 0;
+      const scored = pets.map((p) => {
+        const mischief = getActivePetMischief(p, nowTime);
+        const hInfo = getPetHealthInfo(p);
+        const req = p.playerRequest && p.playerRequest.until > nowTime ? p.playerRequest : null;
+        const badge = getPetUrgentStatusBadge(p, nowTime);
+        let prio = 0;
+        if (hInfo.isAilment || mischief) prio = 4;
+        else if (badge?.tone === 'urgent') prio = 3;
+        else if (req || badge?.tone === 'warn') prio = 2;
+        else if (badge) prio = 1;
+        return { pet: p, prio };
+      });
+      const needy = scored.filter((s) => s.prio > 0).sort((a, b) => b.prio - a.prio);
+      let target = null;
+      if (needy.length > 0) {
+        const idx = this._petFocusCycleIdx % needy.length;
+        target = needy[idx].pet;
+        if (needy.length > 1 && target.id === this.selectedPetId) {
+          target = needy[(idx + 1) % needy.length].pet;
+        }
+        this._petFocusCycleIdx++;
+      } else {
+        target = pets[this._petFocusCycleIdx % pets.length];
+        this._petFocusCycleIdx++;
+      }
+      if (target) {
+        this.actions.onFocusPet?.(target.id);
+      }
+    });
+
+    // Kompakter 1-Zeilen-Ziel-Chip in der oberen Leiste (<= 1024px)
+    this.el.mobileGoalChip?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeRadialMenu();
+      this.closeMobileMenu();
+      if (typeof this._mobileGoalAction === 'function') {
+        this._mobileGoalAction();
+      } else {
+        this.openSheet('progress');
+      }
+    });
+
+    // Schlanker vertikaler Etagen-Wechsler am rechten Rand (<= 1024px)
+    this.el.floorRail?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.floor-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      this.closeRadialMenu();
+      this.closeMobileMenu();
+      const floor = btn.dataset.floor;
+      const unlocked = this.sim.unlockedRooms instanceof Set ? this.sim.unlockedRooms : new Set(['living']);
+      const triggerLocked = (roomId) => {
+        if (typeof this.actions.onTapLockedFloor === 'function') {
+          this.actions.onTapLockedFloor(roomId);
+        } else {
+          this._pendingUnlockRoomId = roomId;
+          this.openSheet('unlockRoom', roomId);
+        }
+      };
+
+      if (floor === 'overview') {
+        this.actions.onSelectView?.('overview');
+      } else if (floor === 'ground') {
+        if (unlocked.has('kitchen') && this._currentViewId === 'living') {
+          this.actions.onSelectView?.('kitchen');
+        } else {
+          this.actions.onSelectView?.('living');
+        }
+      } else if (floor === 'garden') {
+        if (unlocked.has('garden')) this.actions.onSelectView?.('garden');
+        else triggerLocked('garden');
+      } else if (floor === 'loft') {
+        if (unlocked.has('loft')) this.actions.onSelectView?.('loft');
+        else triggerLocked('loft');
+      } else if (floor === 'upper2') {
+        const hasBed = unlocked.has('bedroom');
+        const hasAt = unlocked.has('atelier');
+        if (hasBed && hasAt) {
+          this.actions.onSelectView?.(this._currentViewId === 'bedroom' ? 'atelier' : 'bedroom');
+        } else if (hasBed) {
+          this.actions.onSelectView?.('bedroom');
+        } else if (hasAt) {
+          this.actions.onSelectView?.('atelier');
+        } else {
+          triggerLocked('bedroom');
+        }
+      }
+    });
+
+    this.el.mobileQuickMenu?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mq-action]');
+      if (!btn) return;
+      e.stopPropagation();
+      const action = btn.dataset.mqAction;
+      this.closeMobileMenu();
+      if (action === 'photo') this.actions.onTakePhoto();
+      else if (action === 'weather') this.openSheet('atmosphere');
+      else if (action === 'season') this.actions.onCycleSeason?.();
+      else if (action === 'music') this.openSheet('jukebox');
+      else if (action === 'audio') {
+        const enabled = this.actions.onToggleAudio();
+        this.syncAudioButton(enabled);
+      } else if (action === 'fullscreen') {
+        if (typeof this.actions.onToggleFullscreen === 'function') {
+          this.actions.onToggleFullscreen();
+        } else {
+          document.getElementById('btn-fullscreen')?.click();
+        }
+      } else if (action === 'cozy') {
+        this.setCozyMode(true);
+      }
+    });
+
+    this.el.radialMenu?.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    this.el.radialMenu?.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target;
+      if (this._radialMenuOpen && !this.el.radialMenu?.contains(target)) {
+        this.closeRadialMenu();
+      }
+      if (!this._mobileMenuOpen) return;
+      if (this.el.mobileQuickMenu?.contains(target) || this.el.btnMobileMenu?.contains(target)) {
+        return;
+      }
+      this.closeMobileMenu();
+    });
+
     this.el.chapterPillMini?.addEventListener('click', () => {
       this.openSheet('progress');
     });
@@ -1718,7 +2305,26 @@ export class HudController {
     });
 
     this.el.ticker.addEventListener('click', () => this.openSheet('album', 'journal'));
-    this.el.contextCancel.addEventListener('click', () => this.actions.onCancelPlace());
+    this.el.contextCancel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof this._contextBannerOptions?.onCancel === 'function') {
+        this._contextBannerOptions.onCancel();
+      } else {
+        this.actions.onCancelPlace();
+      }
+    });
+    this.el.contextConfirm?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.el.contextConfirm.disabled) return;
+      this._contextBannerOptions?.onConfirm?.();
+    });
+    this.el.contextRoomChips?.addEventListener('click', (e) => {
+      const chip = e.target.closest('.context-room-chip');
+      if (!chip) return;
+      e.stopPropagation();
+      const roomId = chip.dataset.room;
+      if (roomId) this._contextBannerOptions?.onSelectRoom?.(roomId);
+    });
 
     document.querySelectorAll('.dock-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1760,7 +2366,9 @@ export class HudController {
       }
       if (e.key === 'Escape') {
         if (this.el.introBackdrop && !this.el.introBackdrop.hidden) return;
-        if (this.cozyMode) this.setCozyMode(false);
+        if (this._radialMenuOpen) this.closeRadialMenu();
+        else if (this._mobileMenuOpen) this.closeMobileMenu();
+        else if (this.cozyMode) this.setCozyMode(false);
         else if (!this.el.modalBackdrop.hidden) this.closeSheet();
         else if (!this.el.petDrawer.hidden) this.el.petDrawer.hidden = true;
         else this.actions.onCancelPlace();
@@ -1769,6 +2377,7 @@ export class HudController {
   }
 
   setActiveTab(tab) {
+    this.closeRadialMenu();
     this.activeTab = tab;
     document.querySelectorAll('.dock-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
@@ -1779,7 +2388,7 @@ export class HudController {
       this.el.toolBar.hidden = false;
     } else if (tab === 'pets') {
       this.el.toolBar.hidden = true;
-      this.openSheet('pets');
+      this.openSheet('pets', 'roster');
     } else if (tab === 'decorate') {
       this.el.toolBar.hidden = true;
       this.openSheet('decorate', 'furniture');
@@ -1788,7 +2397,10 @@ export class HudController {
       this.openSheet('adopt');
     } else if (tab === 'album') {
       this.el.toolBar.hidden = true;
-      this.openSheet('album', 'photos');
+      const isCompact = window.innerWidth <= 1024;
+      const hasUnseen = this.unseenStickersCount > 0 || (Number(this.sim?.unseenStickers) || 0) > 0;
+      const defaultSub = isCompact ? (hasUnseen ? 'stickers' : 'quests') : 'photos';
+      this.openSheet('album', defaultSub);
     }
   }
 
@@ -1797,6 +2409,8 @@ export class HudController {
     this.el.app.classList.toggle('cozy-mode', enabled);
     this.el.cozyExit.hidden = !enabled;
     if (enabled) {
+      this.closeRadialMenu();
+      this.closeMobileMenu();
       this.hideHoverTooltip(true);
       this.stopTrickTrainer();
       this.closeSheet();
@@ -1806,15 +2420,72 @@ export class HudController {
   }
 
   setActiveViewPill(viewId) {
+    this._currentViewId = viewId || 'overview';
+    if (viewId && viewId !== 'overview' && ROOMS[viewId] && this.sim?.unlockedRooms?.has?.(viewId)) {
+      this._selectedStyleRoomId = viewId;
+    }
     this.el.roomPills.querySelectorAll('.room-pill').forEach((pill) => {
       pill.classList.toggle('active', pill.dataset.view === viewId);
+    });
+    this._syncFloorRail();
+  }
+
+  _syncFloorRail() {
+    if (!this.el.floorRail) return;
+    const unlocked = this.sim?.unlockedRooms instanceof Set ? this.sim.unlockedRooms : new Set(['living']);
+    const coins = Math.floor(this.sim?.coins || 0);
+    const cur = this._currentViewId || 'living';
+
+    const setFloorState = (btn, { active, locked, canAfford }) => {
+      if (!btn) return;
+      btn.classList.toggle('active', Boolean(active));
+      btn.classList.toggle('locked', Boolean(locked));
+      btn.classList.toggle('can-afford', Boolean(locked && canAfford));
+    };
+
+    const canUnlock = (roomId) => {
+      if (typeof this.sim.canUnlockRoom === 'function') return this.sim.canUnlockRoom(roomId);
+      const r = ROOMS[roomId];
+      if (!r || unlocked.has(roomId)) return false;
+      const reqMet = !r.requiresRoom || unlocked.has(r.requiresRoom);
+      return reqMet && coins >= (r.unlockCost ?? 0);
+    };
+
+    const gardenOpen = unlocked.has('garden');
+    const loftOpen = unlocked.has('loft');
+    const upper2Open = unlocked.has('bedroom') || unlocked.has('atelier');
+
+    setFloorState(this.el.floorBtnOverview, {
+      active: cur === 'overview',
+      locked: false,
+      canAfford: false
+    });
+    setFloorState(this.el.floorBtnGround, {
+      active: cur === 'living' || cur === 'kitchen',
+      locked: false,
+      canAfford: false
+    });
+    setFloorState(this.el.floorBtnGarden, {
+      active: cur === 'garden',
+      locked: !gardenOpen,
+      canAfford: !gardenOpen && canUnlock('garden')
+    });
+    setFloorState(this.el.floorBtnLoft, {
+      active: cur === 'loft',
+      locked: !loftOpen,
+      canAfford: !loftOpen && canUnlock('loft')
+    });
+    setFloorState(this.el.floorBtnUpper2, {
+      active: cur === 'bedroom' || cur === 'atelier',
+      locked: !upper2Open,
+      canAfford: !upper2Open && (canUnlock('bedroom') || canUnlock('atelier'))
     });
   }
 
   setActivePetIndicator(pet) {
     if (!pet) {
       this.el.activePetDot.textContent = '🐾';
-      this.el.activePetName.textContent = `Alle (${this.sim.pets.length})`;
+      this.el.activePetName.innerHTML = `<span class="pet-all-word">Alle </span>(${this.sim.pets.length})`;
       return;
     }
     this.selectedPetId = pet.id;
@@ -1822,12 +2493,135 @@ export class HudController {
     this.el.activePetName.textContent = pet.name;
   }
 
-  showContextBanner(text) {
+  showContextBanner(text, options = null) {
+    if (!this.el.contextBanner) return;
     if (!text) {
+      this._contextBannerOptions = null;
+      this._lastContextRoomsSig = '';
+      this._lastContextActiveRoom = null;
       this.el.contextBanner.hidden = true;
+      this.el.contextBanner.classList.remove('expanded');
+      if (this.el.contextSubhint) {
+        this.el.contextSubhint.hidden = true;
+        this.el.contextSubhint.textContent = '';
+        this.el.contextSubhint.classList.remove('warn');
+      }
+      if (this.el.contextRoomChips) {
+        this.el.contextRoomChips.hidden = true;
+        this.el.contextRoomChips.innerHTML = '';
+      }
+      if (this.el.contextConfirm) {
+        this.el.contextConfirm.hidden = true;
+        this.el.contextConfirm.disabled = false;
+        this.el.contextConfirm.classList.remove('blocked');
+      }
+      if (this.el.contextCancel) {
+        this.el.contextCancel.textContent = 'Fertig';
+      }
       return;
     }
+
     this.el.contextText.textContent = text;
+
+    if (!options || typeof options !== 'object') {
+      this._contextBannerOptions = null;
+      this._lastContextRoomsSig = '';
+      this._lastContextActiveRoom = null;
+      this.el.contextBanner.classList.remove('expanded');
+      if (this.el.contextSubhint) {
+        this.el.contextSubhint.hidden = true;
+        this.el.contextSubhint.textContent = '';
+        this.el.contextSubhint.classList.remove('warn');
+      }
+      if (this.el.contextRoomChips) {
+        this.el.contextRoomChips.hidden = true;
+        this.el.contextRoomChips.innerHTML = '';
+      }
+      if (this.el.contextConfirm) {
+        this.el.contextConfirm.hidden = true;
+        this.el.contextConfirm.disabled = false;
+        this.el.contextConfirm.classList.remove('blocked');
+      }
+      if (this.el.contextCancel) {
+        this.el.contextCancel.textContent = 'Fertig';
+      }
+      this.el.contextBanner.hidden = false;
+      return;
+    }
+
+    this._contextBannerOptions = options;
+    this.el.contextBanner.classList.add('expanded');
+
+    if (this.el.contextSubhint) {
+      if (options.hint) {
+        this.el.contextSubhint.textContent = options.hint;
+        this.el.contextSubhint.classList.toggle('warn', Boolean(options.confirmDisabled));
+        this.el.contextSubhint.hidden = false;
+      } else {
+        this.el.contextSubhint.hidden = true;
+        this.el.contextSubhint.textContent = '';
+        this.el.contextSubhint.classList.remove('warn');
+      }
+    }
+
+    if (this.el.contextRoomChips) {
+      const rooms = Array.isArray(options.rooms) ? options.rooms : [];
+      if (rooms.length > 0) {
+        const sig = rooms.map((r) => `${r.id}:${r.icon || ''}:${r.label || ''}`).join('|');
+        const activeRoom = rooms.find((r) => r.active)?.id || null;
+        if (sig !== this._lastContextRoomsSig) {
+          this._lastContextRoomsSig = sig;
+          this.el.contextRoomChips.innerHTML = rooms
+            .map(
+              (r) =>
+                `<button type="button" class="context-room-chip${r.active ? ' active' : ''}" data-room="${escapeHtml(r.id)}" aria-pressed="${r.active ? 'true' : 'false'}">` +
+                `<span class="crc-icon" aria-hidden="true">${escapeHtml(r.icon || '🏠')}</span>` +
+                `<span class="crc-label">${escapeHtml(r.label || r.id)}</span>` +
+                `</button>`
+            )
+            .join('');
+        } else {
+          this.el.contextRoomChips.querySelectorAll('.context-room-chip').forEach((btn) => {
+            const isAct = btn.dataset.room === activeRoom;
+            btn.classList.toggle('active', isAct);
+            btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+          });
+        }
+        this.el.contextRoomChips.hidden = false;
+        if (activeRoom && activeRoom !== this._lastContextActiveRoom) {
+          this._lastContextActiveRoom = activeRoom;
+          const activeEl = this.el.contextRoomChips.querySelector('.context-room-chip.active');
+          activeEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        } else if (!activeRoom) {
+          this._lastContextActiveRoom = null;
+        }
+      } else {
+        this._lastContextRoomsSig = '';
+        this._lastContextActiveRoom = null;
+        this.el.contextRoomChips.hidden = true;
+        this.el.contextRoomChips.innerHTML = '';
+      }
+    }
+
+    if (this.el.contextConfirm) {
+      const showConfirm = Boolean(options.onConfirm || options.confirmLabel);
+      if (showConfirm) {
+        const isDisabled = Boolean(options.confirmDisabled);
+        this.el.contextConfirm.textContent = options.confirmLabel || '✓ Hier abstellen';
+        this.el.contextConfirm.disabled = isDisabled;
+        this.el.contextConfirm.classList.toggle('blocked', isDisabled);
+        this.el.contextConfirm.hidden = false;
+      } else {
+        this.el.contextConfirm.hidden = true;
+        this.el.contextConfirm.disabled = false;
+        this.el.contextConfirm.classList.remove('blocked');
+      }
+    }
+
+    if (this.el.contextCancel) {
+      this.el.contextCancel.textContent = options.cancelLabel || '✕ Abbrechen';
+    }
+
     this.el.contextBanner.hidden = false;
   }
 
@@ -1841,18 +2635,22 @@ export class HudController {
   toast(message, kind = 'normal') {
     if (!this.el.toastStack || !message) return;
     const msgStr = String(message);
+    const isCompact = window.innerWidth <= 1024;
+    if (isCompact && kind === 'routine') return;
     const plainLen = msgStr.replace(/<[^>]*>/g, '').trim().length;
-    // Kinderfreundliche Lesezeit: mind. 6,4 s, bei längeren Nachrichten bis zu 9,8 s
-    const durationMs = Math.max(6400, Math.min(9800, 4400 + plainLen * 65));
-    const fadeDelaySec = Math.max(5.8, (durationMs - 450) / 1000).toFixed(2);
+    // Auf Touch/iPad kürzer & ruhiger, damit nichts die 3D-Bühne blockiert; auf Desktop angenehm lesbar
+    const durationMs = isCompact
+      ? Math.max(3000, Math.min(4600, 2200 + plainLen * 36))
+      : Math.max(6400, Math.min(9800, 4400 + plainLen * 65));
+    const fadeDelaySec = Math.max(2.5, (durationMs - 400) / 1000).toFixed(2);
 
     // Doppelten identischen Toast nicht stapeln
     const existing = [...this.el.toastStack.children].find((el) => el.dataset.toastMsg === msgStr);
     if (existing) {
       existing.remove();
     }
-    // Maximal 2 Toasts gleichzeitig sichtbar, damit ältere nicht sofort mitten im Lesen verschwinden
-    while (this.el.toastStack.children.length >= 2) {
+    const maxVisible = isCompact ? 1 : 2;
+    while (this.el.toastStack.children.length >= maxVisible) {
       const oldest = this.el.toastStack.firstElementChild;
       if (oldest?._toastTimer) clearTimeout(oldest._toastTimer);
       oldest?.remove();
@@ -1920,6 +2718,7 @@ export class HudController {
 
   showIntroModal() {
     if (!this.el.introBackdrop || !this.el.introCard) return;
+    this.closeRadialMenu();
     this.stopTrickTrainer();
     this.closeSheet();
     this.hideHoverTooltip(true);
@@ -2116,12 +2915,14 @@ export class HudController {
     if (this.cozyMode || this.sim.storyStarted === false) {
       guideEl.hidden = true;
       if (miniPillEl) miniPillEl.hidden = true;
+      if (this.el.mobileGoalChip) this.el.mobileGoalChip.hidden = true;
       if (questStackEl) questStackEl.hidden = this.sim.storyStarted === false;
       this._lastChapterGuideSig = '';
       return;
     }
 
     const ob = getOnboardingData(this.sim);
+    this._renderMobileGoalChip(ob);
     if (ob.active && ob.currentStep) {
       const step = ob.currentStep;
       if (questStackEl) questStackEl.hidden = true;
@@ -2137,8 +2938,30 @@ export class HudController {
       if (step.actionType === 'unlockKitchen') canHighlightCta = coinsNow >= (ROOMS.kitchen?.unlockCost ?? 45);
       else if (step.actionType === 'unlockGarden') canHighlightCta = coinsNow >= (ROOMS.garden?.unlockCost ?? 95);
 
-      const sig = `ob|${step.id}|${ob.stepNum}/${ob.totalSteps}|${canHighlightCta ? 1 : 0}`;
-      if (sig === this._lastChapterGuideSig && !guideEl.hidden) return;
+      if (this._lastChapterStepId !== step.id) {
+        this._lastChapterStepId = step.id;
+        this._chapterGuideMobileExpanded = false;
+      }
+
+      const starterName = this.sim.pets[0]?.name || 'dein Tier';
+      const mobileStepLabel =
+        step.id === 'stroke_pet'
+          ? `Streichle ${starterName}!`
+          : step.id === 'play_ball'
+            ? 'Hüpfball werfen!'
+            : step.id === 'unlock_kitchen'
+              ? `Küche öffnen (${ROOMS.kitchen?.unlockCost ?? 45} 🪙)`
+              : step.id === 'first_care_or_trick'
+                ? '1. Trick üben!'
+                : step.id === 'unlock_garden'
+                  ? `Garten öffnen (${ROOMS.garden?.unlockCost ?? 95} 🪙)`
+                  : (step.actionLabel || step.title || 'Weiter');
+
+      const sig = `ob|${step.id}|${ob.stepNum}/${ob.totalSteps}|${canHighlightCta ? 1 : 0}|${starterName}`;
+      if (sig === this._lastChapterGuideSig && !guideEl.hidden) {
+        guideEl.classList.toggle('mobile-expanded', this._chapterGuideMobileExpanded);
+        return;
+      }
       this._lastChapterGuideSig = sig;
 
       const dotsHtml = Array.from({ length: ob.totalSteps }, (_, idx) => {
@@ -2146,30 +2969,55 @@ export class HudController {
         return `<span class="cg-dot ${cls}" aria-hidden="true"></span>`;
       }).join('');
 
+      guideEl.classList.toggle('mobile-expanded', this._chapterGuideMobileExpanded);
       guideEl.innerHTML = `
-        <div class="cg-head">
-          <div class="cg-head-left">
-            <span class="cg-chapter-label">🏡 Kapitel 1 · Einzug (${ob.stepNum}/${ob.totalSteps})</span>
-            <div class="cg-dots" aria-label="Schritt ${ob.stepNum} von ${ob.totalSteps}">${dotsHtml}</div>
-          </div>
-          <button type="button" class="cg-skip-btn" id="cg-skip-btn" title="Einzugs-Guide überspringen" aria-label="Einzugs-Guide überspringen">✕</button>
-        </div>
-        <div class="cg-step-body">
-          <span class="cg-step-icon" aria-hidden="true">${escapeHtml(step.icon || '✨')}</span>
-          <div class="cg-step-copy">
-            <div class="cg-step-title">${escapeHtml(step.title || '')}</div>
-            <div class="cg-step-hint">${formatWithCoins(step.hint || '')}</div>
-          </div>
-        </div>
-        <div class="cg-footer">
-          ${rewardHtml ? `<span class="cg-reward-pill">${rewardHtml}</span>` : '<span></span>'}
-          <button type="button" class="cg-action-btn${canHighlightCta ? ' pulse-ready' : ''}" id="cg-action-btn">
-            ${formatWithCoins(step.actionLabel || 'Los geht’s')}
+        <div class="cg-mobile-pill${canHighlightCta ? ' pulse-ready' : ''}">
+          <button type="button" class="cg-mobile-main" id="cg-mobile-action" title="${escapeHtml(step.title || '')}">
+            <span class="cg-mobile-step">${ob.stepNum}/${ob.totalSteps}</span>
+            <span class="cg-mobile-icon" aria-hidden="true">${escapeHtml(step.icon || '✨')}</span>
+            <span class="cg-mobile-label">${formatWithCoins(mobileStepLabel)}</span>
+            <span class="cg-mobile-chevron" aria-hidden="true">›</span>
           </button>
+          <button type="button" class="cg-mobile-info-btn" id="cg-mobile-info" title="Erklärung ein-/ausblenden" aria-label="Details ein- oder ausblenden" aria-expanded="${this._chapterGuideMobileExpanded ? 'true' : 'false'}">i</button>
+        </div>
+        <div class="cg-desktop-card">
+          <div class="cg-head">
+            <div class="cg-head-left">
+              <span class="cg-chapter-label">🏡 Kapitel 1 · Einzug (${ob.stepNum}/${ob.totalSteps})</span>
+              <div class="cg-dots" aria-label="Schritt ${ob.stepNum} von ${ob.totalSteps}">${dotsHtml}</div>
+            </div>
+            <button type="button" class="cg-skip-btn" id="cg-skip-btn" title="Einzugs-Guide überspringen" aria-label="Einzugs-Guide überspringen">✕</button>
+          </div>
+          <div class="cg-step-body">
+            <span class="cg-step-icon" aria-hidden="true">${escapeHtml(step.icon || '✨')}</span>
+            <div class="cg-step-copy">
+              <div class="cg-step-title">${escapeHtml(step.title || '')}</div>
+              <div class="cg-step-hint">${formatWithCoins(step.hint || '')}</div>
+            </div>
+          </div>
+          <div class="cg-footer">
+            ${rewardHtml ? `<span class="cg-reward-pill">${rewardHtml}</span>` : '<span></span>'}
+            <button type="button" class="cg-action-btn${canHighlightCta ? ' pulse-ready' : ''}" id="cg-action-btn">
+              ${formatWithCoins(step.actionLabel || 'Los geht’s')}
+            </button>
+          </div>
         </div>
       `;
       guideEl.hidden = false;
 
+      guideEl.querySelector('#cg-mobile-action')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._handleOnboardingAction(step);
+      });
+      guideEl.querySelector('#cg-mobile-info')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._chapterGuideMobileExpanded = !this._chapterGuideMobileExpanded;
+        guideEl.classList.toggle('mobile-expanded', this._chapterGuideMobileExpanded);
+        const infoBtn = guideEl.querySelector('#cg-mobile-info');
+        if (infoBtn) {
+          infoBtn.setAttribute('aria-expanded', this._chapterGuideMobileExpanded ? 'true' : 'false');
+        }
+      });
       guideEl.querySelector('#cg-action-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
         this._handleOnboardingAction(step);
@@ -2218,6 +3066,86 @@ export class HudController {
     }
   }
 
+  _renderMobileGoalChip(obOverride = null) {
+    const chip = this.el.mobileGoalChip;
+    if (!chip) return;
+    if (this.cozyMode || this.sim.storyStarted === false) {
+      chip.hidden = true;
+      return;
+    }
+    const ob = obOverride || getOnboardingData(this.sim);
+    const coinsNow = Math.floor(this.sim.coins || 0);
+    const unlocked = this.sim.unlockedRooms instanceof Set ? this.sim.unlockedRooms : new Set(['living']);
+
+    let label = '';
+    let ready = false;
+    let actionFn = null;
+
+    if (ob.active && ob.currentStep) {
+      const step = ob.currentStep;
+      const starterName = this.sim.pets[0]?.name || 'Tier';
+      if (step.id === 'stroke_pet') {
+        label = `🎯 ${starterName} kraulen`;
+      } else if (step.id === 'play_ball') {
+        label = `🎯 Ball spielen`;
+      } else if (step.id === 'unlock_kitchen') {
+        const cost = ROOMS.kitchen?.unlockCost ?? 110;
+        label = `🎯 Küche · ${cost} 🪙`;
+        ready = coinsNow >= cost;
+      } else if (step.id === 'first_care_or_trick') {
+        label = `🎯 1. Trick`;
+      } else if (step.id === 'unlock_garden') {
+        const cost = ROOMS.garden?.unlockCost ?? 260;
+        label = `🎯 Garten · ${cost} 🪙`;
+        ready = coinsNow >= cost;
+      } else {
+        label = `🎯 ${step.actionLabel || step.title || 'Weiter'}`;
+      }
+      actionFn = () => this._handleOnboardingAction(step);
+    } else {
+      // Nächstes freischaltbares Zimmer als super-knapper, ruhiger Ziel-Chip
+      const nextRoomId = ['kitchen', 'garden', 'loft', 'bedroom', 'atelier'].find((rId) => {
+        const r = ROOMS[rId];
+        if (!r || unlocked.has(rId)) return false;
+        if (r.requiresRoom && !unlocked.has(r.requiresRoom)) return false;
+        return true;
+      });
+      if (nextRoomId && ROOMS[nextRoomId]) {
+        const r = ROOMS[nextRoomId];
+        const shortName = nextRoomId === 'kitchen'
+          ? 'Küche'
+          : nextRoomId === 'garden'
+            ? 'Garten'
+            : nextRoomId === 'loft'
+              ? 'Dachboden'
+              : nextRoomId === 'bedroom'
+                ? 'Schlafz.'
+                : 'Atelier';
+        label = `🎯 ${shortName} · ${r.unlockCost} 🪙`;
+        ready = coinsNow >= r.unlockCost;
+        actionFn = () => {
+          this._pendingUnlockRoomId = nextRoomId;
+          this.openSheet('unlockRoom', nextRoomId);
+        };
+      }
+    }
+
+    if (!label) {
+      chip.hidden = true;
+      this._mobileGoalAction = null;
+      return;
+    }
+
+    this._mobileGoalAction = actionFn;
+    const sig = `${label}|${ready ? 1 : 0}`;
+    if (chip.dataset.sig !== sig) {
+      chip.dataset.sig = sig;
+      chip.innerHTML = formatWithCoins(label);
+      chip.classList.toggle('is-ready', ready);
+    }
+    chip.hidden = false;
+  }
+
   renderToolBar() {
     const rawUnlocked = typeof this.sim.getUnlockedToolIds === 'function' ? this.sim.getUnlockedToolIds() : null;
     const unlockedToolSet = rawUnlocked instanceof Set
@@ -2242,7 +3170,7 @@ export class HudController {
       btn.type = 'button';
       btn.dataset.tool = tool.id;
       btn.className = `tool-btn tool-${tool.id}${this.activeTool === tool.id ? ' active' : ''}`;
-      btn.innerHTML = `<span>${tool.icon}</span><span>${tool.name}</span>`;
+      btn.innerHTML = `<span class="tool-icon">${tool.icon}</span><span class="tool-label">${tool.name}</span>`;
       btn.title = tool.hint;
       btn.addEventListener('click', () => {
         this.activeTool = tool.id;
@@ -2258,7 +3186,9 @@ export class HudController {
       feedBtn.id = 'btn-refill-bowls';
       const bowlsNeedRefill = (this.sim.bowls.max - this.sim.bowls.food) + (this.sim.bowls.max - this.sim.bowls.water) >= 0.08;
       feedBtn.className = `tool-btn action-feed${bowlsNeedRefill ? ' needed' : ''}`;
-      feedBtn.innerHTML = bowlsNeedRefill ? '<span>🥣</span><span>Näpfe füllen</span>' : '<span>🥣</span><span>Näpfe voll</span>';
+      feedBtn.innerHTML = bowlsNeedRefill
+        ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
+        : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
       feedBtn.title = 'Frisches Futter & Wasser in der Küche auffüllen';
       feedBtn.addEventListener('click', () => this.actions.onRefillBowls());
       this.el.toolBar.appendChild(feedBtn);
@@ -2268,7 +3198,9 @@ export class HudController {
       litterBtn.id = 'btn-clean-litter';
       const isDirty = (this.sim.litterDirt || 0) >= 0.25;
       litterBtn.className = `tool-btn action-litter${isDirty ? ' dirty' : ''}`;
-      litterBtn.innerHTML = isDirty ? '<span>🧹</span><span>Klo säubern!</span>' : '<span>🧹</span><span>Katzenklo</span>';
+      litterBtn.innerHTML = isDirty
+        ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
+        : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
       litterBtn.title = 'Katzenklo in der Küche frisch machen (+15 Pfoten-Taler)';
       litterBtn.addEventListener('click', () => this.actions.onCleanLitter?.());
       this.el.toolBar.appendChild(litterBtn);
@@ -2428,6 +3360,9 @@ export class HudController {
       this.el.btnSeason.title = `Jahreszeit: ${meta.icon} ${meta.label}${isAuto ? ' (Auto)' : ''} – klicken zum Wechseln`;
       this.el.btnSeason.setAttribute('aria-label', `Jahreszeit wechseln – aktuell ${meta.label}${isAuto ? ' (Automatisch)' : ''}`);
     }
+    if (this.el.mqSeasonIcon) {
+      this.el.mqSeasonIcon.textContent = meta.icon;
+    }
     return seasonKey;
   }
 
@@ -2450,6 +3385,9 @@ export class HudController {
             : '☀️';
     this.el.btnWeather.textContent = wIcon;
     this.el.btnWeather.classList.toggle('weather-storm', w === 'storm');
+    if (this.el.mqWeatherIcon) {
+      this.el.mqWeatherIcon.textContent = wIcon;
+    }
     const autoSuffix = (this.sim.weatherMode || 'auto') === 'auto' ? ' (Auto)' : '';
     this.el.btnWeather.title = w === 'storm'
       ? `⛈️ Gewitter${autoSuffix} · Tageszeit, Wetter & Jahreszeit`
@@ -2459,9 +3397,16 @@ export class HudController {
   }
 
   syncAudioButton(enabled) {
-    if (!this.el.btnAudio) return;
-    this.el.btnAudio.textContent = enabled ? '🔊' : '🔇';
-    this.el.btnAudio.classList.toggle('muted', !enabled);
+    if (this.el.btnAudio) {
+      this.el.btnAudio.textContent = enabled ? '🔊' : '🔇';
+      this.el.btnAudio.classList.toggle('muted', !enabled);
+    }
+    if (this.el.mqAudioIcon) {
+      this.el.mqAudioIcon.textContent = enabled ? '🔊' : '🔇';
+    }
+    if (this.el.mqAudioLabel) {
+      this.el.mqAudioLabel.textContent = enabled ? 'Ton' : 'Stumm';
+    }
   }
 
   updateMusicBadge(unseenCount = 0) {
@@ -2472,10 +3417,19 @@ export class HudController {
     if (this.el.btnMusic) {
       this.el.btnMusic.classList.toggle('has-unlock', hasUnseen);
     }
+    if (this.el.mqMusicDot) {
+      this.el.mqMusicDot.hidden = !hasUnseen;
+    }
+    if (this.el.mobileMenuDot) {
+      this.el.mobileMenuDot.hidden = !hasUnseen;
+    }
   }
 
   refreshJukeboxIfOpen() {
-    if (this.currentModal !== 'jukebox' || this.el.modalBackdrop.hidden) return;
+    const isJukeboxOpen =
+      this.currentModal === 'jukebox' ||
+      (this.currentModal === 'album' && this.modalSubTab === 'jukebox');
+    if (!isJukeboxOpen || this.el.modalBackdrop.hidden) return;
     if (document.activeElement && document.activeElement.id === 'jb-volume') return;
     const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
     this.renderModalContent();
@@ -2488,7 +3442,7 @@ export class HudController {
     const coins = Math.floor(this.sim.coins || 0);
     const unlocked = this.sim.unlockedRooms;
 
-    const updateLockedPill = (el, roomId, unlockedLabel, lockedLabel) => {
+    const updateLockedPill = (el, roomId, icon, label) => {
       if (!el) return;
       const room = ROOMS[roomId];
       const isOpen = unlocked.has(roomId);
@@ -2498,9 +3452,14 @@ export class HudController {
       el.hidden = !isOpen && !reqMet;
       el.classList.toggle('locked', !isOpen);
       el.classList.toggle('can-afford', canAfford);
-      el.textContent = isOpen ? unlockedLabel : lockedLabel;
+      const pillIcon = isOpen ? icon : `🔒${icon}`;
+      const sig = `${pillIcon}|${label}`;
+      if (el.dataset.pillSig !== sig) {
+        el.dataset.pillSig = sig;
+        el.innerHTML = `<span class="rp-icon">${pillIcon}</span><span class="rp-label">${escapeHtml(label)}</span>`;
+      }
       if (isOpen) {
-        el.title = room?.description || unlockedLabel;
+        el.title = room?.description || `${icon} ${label}`;
       } else if (!reqMet) {
         const reqName = ROOMS[room.requiresRoom]?.name || room.requiresRoom;
         el.title = `Gesperrt · Benötigt zuerst ${reqName} (${room.unlockCost} Pfoten-Taler)`;
@@ -2509,21 +3468,28 @@ export class HudController {
       }
     };
 
-    updateLockedPill(this.el.pillKitchen, 'kitchen', '🍲 Küche', '🔒 Küche');
-    updateLockedPill(this.el.pillGarden, 'garden', '🌿 Garten', '🔒 Garten');
-    updateLockedPill(this.el.pillLoft, 'loft', '✨ Dachboden', '🔒 Dachboden');
-    updateLockedPill(this.el.pillBedroom, 'bedroom', '🛏️ Schlafzimmer', '🔒 Schlafzimmer');
-    updateLockedPill(this.el.pillAtelier, 'atelier', '🫧 Atelier', '🔒 Atelier');
+    updateLockedPill(this.el.pillKitchen, 'kitchen', '🍲', 'Küche');
+    updateLockedPill(this.el.pillGarden, 'garden', '🌿', 'Garten');
+    updateLockedPill(this.el.pillLoft, 'loft', '✨', 'Dachboden');
+    updateLockedPill(this.el.pillBedroom, 'bedroom', '🛏️', 'Schlafzimmer');
+    updateLockedPill(this.el.pillAtelier, 'atelier', '🫧', 'Atelier');
 
     // Dezenter Post-Hinweis am Haus-Pill (kein HUD-Clutter!)
     const overviewPill = this.el.roomPills?.querySelector('[data-view="overview"]');
     if (overviewPill) {
       const hasUnreadMail = Boolean(this.sim.neighborhood?.getState?.()?.mailbox?.hasUnreadMail);
-      overviewPill.textContent = hasUnreadMail ? '🏠 Haus ✉️' : '🏠 Haus';
+      const ovSig = hasUnreadMail ? 'ov:mail' : 'ov:clean';
+      if (overviewPill.dataset.pillSig !== ovSig) {
+        overviewPill.dataset.pillSig = ovSig;
+        overviewPill.innerHTML = hasUnreadMail
+          ? '<span class="rp-icon">🏠</span><span class="rp-label">Haus</span><span class="rp-mail" aria-hidden="true">✉️</span>'
+          : '<span class="rp-icon">🏠</span><span class="rp-label">Haus</span>';
+      }
       overviewPill.title = hasUnreadMail
         ? 'Neue Dorfpost wartet im Briefkasten vor dem Garten!'
         : 'Gesamtes Haus & Schnurr-Allee zeigen';
     }
+    this._syncFloorRail();
   }
 
   renderProgressPill(prog = null) {
@@ -2539,7 +3505,19 @@ export class HudController {
   renderStatusAlerts() {
     const bar = this.el.statusAlertBar;
     if (!bar) return;
-    const alerts = getHouseholdAlertsData(this.sim);
+    const allAlerts = getHouseholdAlertsData(this.sim);
+    // Wenn alles gut ist (nur 'ok'/'all_good'): Leiste komplett ausblenden!
+    const alerts = allAlerts.filter((a) => a && a.severity !== 'ok' && a.id !== 'all_good');
+    if (alerts.length === 0) {
+      if (!bar.hidden || this._lastAlertsSig !== '__HIDDEN__') {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        this._lastAlertsSig = '__HIDDEN__';
+        this._syncTopbarOffsets();
+      }
+      return;
+    }
+
     const maxVisible = 3;
     const visible = alerts.slice(0, maxVisible);
     const overflow = Math.max(0, alerts.length - maxVisible);
@@ -2547,16 +3525,18 @@ export class HudController {
     const sig =
       visible.map((a) => `${a.id}:${a.severity}:${a.icon}:${a.label}`).join('|') +
       `|ov:${overflow}`;
-    if (sig === this._lastAlertsSig) return;
+    if (sig === this._lastAlertsSig && !bar.hidden) return;
     this._lastAlertsSig = sig;
 
+    bar.hidden = false;
     bar.innerHTML = '';
     for (const alert of visible) {
+      const shortLabel = getCompactAlertLabel(alert, this.sim);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `status-alert-pill sev-${alert.severity}`;
       btn.title = alert.detail || alert.label;
-      btn.innerHTML = `<span class="sap-dot" aria-hidden="true"></span><span class="sap-icon">${escapeHtml(alert.icon)}</span><span class="sap-label">${escapeHtml(alert.label)}</span>`;
+      btn.innerHTML = `<span class="sap-dot" aria-hidden="true"></span><span class="sap-icon">${escapeHtml(alert.icon)}</span><span class="sap-label">${escapeHtml(alert.label)}</span><span class="sap-label-short">${escapeHtml(shortLabel)}</span>`;
       btn.addEventListener('click', () => this._executeGoalOrAlertAction(alert.action, alert.target, alert));
       bar.appendChild(btn);
     }
@@ -2627,6 +3607,29 @@ export class HudController {
     if (this.el.dockAlbumDot) {
       const hasUnseenStickers = this.unseenStickersCount > 0 || (Number(this.sim?.unseenStickers) || 0) > 0;
       this.el.dockAlbumDot.hidden = !hasUnseenStickers;
+    }
+
+    // Gelber/roter Badge-Punkt am Tier-Fokus-Button (🐾 oben rechts auf Touch/iPad)
+    if (this.el.petFocusDot) {
+      const nowTime = Number(this.sim?.time) || 0;
+      let hasUrgentPet = false;
+      let hasWishPet = false;
+      for (const pet of this.sim.pets) {
+        const mischief = getActivePetMischief(pet, nowTime);
+        const hInfo = getPetHealthInfo(pet);
+        const req = pet.playerRequest && pet.playerRequest.until > nowTime ? pet.playerRequest : null;
+        const badge = getPetUrgentStatusBadge(pet, nowTime);
+        if (mischief || hInfo.isAilment || badge?.tone === 'urgent') {
+          hasUrgentPet = true;
+          break;
+        }
+        if (req || badge) {
+          hasWishPet = true;
+        }
+      }
+      this.el.petFocusDot.hidden = !(hasUrgentPet || hasWishPet);
+      this.el.petFocusDot.classList.toggle('urgent', hasUrgentPet);
+      this.el.petFocusDot.classList.toggle('wish', !hasUrgentPet && hasWishPet);
     }
   }
 
@@ -2740,12 +3743,12 @@ export class HudController {
       }
       return;
     }
-    if (act === 'focuspet' && target) {
+    if ((act === 'focuspet' || act === 'pet') && target) {
       this.closeSheet();
       this.actions.onFocusPet?.(target);
       return;
     }
-    if (act === 'focusbowls' || act === 'bowls' || act === 'refillbowls') {
+    if (act === 'focusbowls' || act === 'focusbowl' || act === 'bowls' || act === 'refillbowls') {
       this.closeSheet();
       this.actions.onSelectView?.('kitchen');
       this.toast('🥣 Näpfe in der Küche – klicke auf die Näpfe oder unten auf „Näpfe füllen“!');
@@ -2844,13 +3847,17 @@ export class HudController {
     if (feedBtn) {
       const bowlsNeedRefill = (this.sim.bowls.max - this.sim.bowls.food) + (this.sim.bowls.max - this.sim.bowls.water) >= 0.08;
       feedBtn.classList.toggle('needed', bowlsNeedRefill);
-      feedBtn.innerHTML = bowlsNeedRefill ? '<span>🥣</span><span>Näpfe füllen</span>' : '<span>🥣</span><span>Näpfe voll</span>';
+      feedBtn.innerHTML = bowlsNeedRefill
+        ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
+        : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
     }
     const litterBtn = document.getElementById('btn-clean-litter');
     if (litterBtn) {
       const isDirty = (this.sim.litterDirt || 0) >= 0.25;
       litterBtn.classList.toggle('dirty', isDirty);
-      litterBtn.innerHTML = isDirty ? '<span>🧹</span><span>Klo säubern!</span>' : '<span>🧹</span><span>Katzenklo</span>';
+      litterBtn.innerHTML = isDirty
+        ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
+        : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
     }
 
     const activeTag = document.activeElement?.tagName;
@@ -2895,13 +3902,17 @@ export class HudController {
     if (feedBtn) {
       const bowlsNeedRefill = (this.sim.bowls.max - this.sim.bowls.food) + (this.sim.bowls.max - this.sim.bowls.water) >= 0.08;
       feedBtn.classList.toggle('needed', bowlsNeedRefill);
-      feedBtn.innerHTML = bowlsNeedRefill ? '<span>🥣</span><span>Näpfe füllen</span>' : '<span>🥣</span><span>Näpfe voll</span>';
+      feedBtn.innerHTML = bowlsNeedRefill
+        ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
+        : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
     }
     const litterBtn = document.getElementById('btn-clean-litter');
     if (litterBtn) {
       const isDirty = (this.sim.litterDirt || 0) >= 0.25;
       litterBtn.classList.toggle('dirty', isDirty);
-      litterBtn.innerHTML = isDirty ? '<span>🧹</span><span>Klo säubern!</span>' : '<span>🧹</span><span>Katzenklo</span>';
+      litterBtn.innerHTML = isDirty
+        ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
+        : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
     }
 
     this._updateDockBadges();
@@ -3049,8 +4060,8 @@ export class HudController {
     const relationships = getPetRelationshipsData(this.sim, pet);
     const trickStats = getPetLearnedTrickStats(pet);
     const logs = (pet.personalLog || []).slice(0, 6);
-    const ownedAccs = SHOP_ITEMS.filter(
-      (i) => i.category === 'accessory' && this.sim.ownedAccessories.has(i.id)
+    const ownedAccs = getPetAccessoriesCatalog().filter(
+      (i) => this.sim.ownedAccessories?.has?.(i.id)
     );
 
     const healthToneCls = healthSum.healthPct < 55 ? 'health-low' : healthSum.healthPct < 80 ? 'health-warn' : 'health-good';
@@ -3272,10 +4283,10 @@ export class HudController {
           </div>
           ${warningsHtml}
           <div class="pet-v2-quick-actions">
-            <button type="button" class="small-pill-btn primary" data-card-follow="${pet.id}">👁️ Beobachten</button>
-            <button type="button" class="small-pill-btn pickup-btn" data-card-pickup="${pet.id}">🫳 Hochnehmen</button>
-            <button type="button" class="small-pill-btn tricks-btn" data-card-tricks="${pet.id}" title="Trick-Schule &amp; Talent-Show öffnen">🎓 Tricks${trickStats.learnedCount > 0 ? ` (${trickStats.learnedCount})` : ''}</button>
-            <button type="button" class="small-pill-btn${healthSum.isAilment ? ' vet-urgent-btn' : ''}" data-card-vet-tab="${pet.id}">🩺 Tierarzt</button>
+            <button type="button" class="small-pill-btn primary" data-card-follow="${pet.id}"><span class="pqa-icon">👁️</span><span class="pqa-full"> Beobachten</span><span class="pqa-short"> Fokus</span></button>
+            <button type="button" class="small-pill-btn pickup-btn" data-card-pickup="${pet.id}"><span class="pqa-icon">🫳</span><span class="pqa-full"> Hochnehmen</span><span class="pqa-short"> Tragen</span></button>
+            <button type="button" class="small-pill-btn tricks-btn" data-card-tricks="${pet.id}" title="Trick-Schule &amp; Talent-Show öffnen"><span class="pqa-icon">🎓</span><span class="pqa-full"> Tricks${trickStats.learnedCount > 0 ? ` (${trickStats.learnedCount})` : ''}</span><span class="pqa-short"> Tricks</span></button>
+            <button type="button" class="small-pill-btn${healthSum.isAilment ? ' vet-urgent-btn' : ''}" data-card-vet-tab="${pet.id}"><span class="pqa-icon">🩺</span><span class="pqa-full"> Tierarzt</span><span class="pqa-short"> Arzt</span></button>
           </div>
         </header>
 
@@ -3436,6 +4447,8 @@ export class HudController {
   }
 
   openSheet(kind, subTab = null) {
+    this.closeRadialMenu();
+    this.closeMobileMenu();
     this.stopTrickTrainer();
     this.currentModal = kind;
     this.modalSubTab = subTab;
@@ -3490,13 +4503,33 @@ export class HudController {
     };
 
     if (kind === 'pets') {
-      this.el.modalTitle.textContent = `🐱 Deine Mitbewohner · Karteien & Versorgung (${this.sim.pets.length})`;
-      this.el.modalBody.innerHTML = `
-        <div class="pets-roster-grid">
-          ${this.sim.pets.map((pet) => this._buildPetCardHtml(pet, { isDrawer: false })).join('')}
-        </div>
-      `;
-      this._bindPetCardEvents(this.el.modalBody, { isDrawer: false });
+      const adoptedIds = new Set(this.sim.pets.map((p) => p.id));
+      const poolFromSim = typeof this.sim.getAvailableAdoptionPool === 'function'
+        ? this.sim.getAvailableAdoptionPool()
+        : null;
+      const availableAdopt = Array.isArray(poolFromSim)
+        ? poolFromSim.filter((p) => p && !adoptedIds.has(p.id))
+        : ADOPTION_POOL.filter((p) => !adoptedIds.has(p.id));
+      if (this.modalSubTab !== 'roster' && this.modalSubTab !== 'adopt') {
+        this.modalSubTab = 'roster';
+      }
+      this.el.modalTitle.textContent = this.modalSubTab === 'adopt'
+        ? '💛 Tierheim & Adoption'
+        : `🐾 Deine Tiere (${this.sim.pets.length})`;
+      addTabs([
+        { id: 'roster', label: `🐾 Meine Tiere (${this.sim.pets.length})` },
+        { id: 'adopt', label: `💛 Adoptieren (${availableAdopt.length})` }
+      ]);
+      if (this.modalSubTab === 'adopt') {
+        this._renderAdoptContent(availableAdopt);
+      } else {
+        this.el.modalBody.innerHTML = `
+          <div class="pets-roster-grid">
+            ${this.sim.pets.map((pet) => this._buildPetCardHtml(pet, { isDrawer: false })).join('')}
+          </div>
+        `;
+        this._bindPetCardEvents(this.el.modalBody, { isDrawer: false });
+      }
     } else if (kind === 'tricks') {
       this._renderTricksModal(this.modalSubTab || this.selectedPetId || this.sim.pets[0]?.id);
     } else if (kind === 'progress') {
@@ -3504,18 +4537,21 @@ export class HudController {
     } else if (kind === 'unlockRoom') {
       this._renderUnlockRoomModal(this.modalSubTab || this._pendingUnlockRoomId || 'loft');
     } else if (kind === 'decorate') {
-      this.el.modalTitle.textContent = '🛋️ Einrichten & Haus-Laden';
+      this.el.modalTitle.textContent = '🛍️ Shop & Einrichten';
       if (!this.modalSubTab) this.modalSubTab = 'furniture';
       addTabs([
-        { id: 'furniture', label: '🪑 Möbel & Spielzeug' },
+        { id: 'furniture', label: '🛋️ Möbel' },
+        { id: 'accessories', label: '👑 Accessoires' },
+        { id: 'styles', label: '🎨 Zimmer-Stile' },
         { id: 'machines', label: '🤖 Helfer' },
-        { id: 'accessories', label: '🎀 Accessoires' },
-        { id: 'rooms', label: '🏡 Räume & Ausbau' },
-        { id: 'bells', label: '🔔 Glöckchen-Kästchen' }
+        { id: 'rooms', label: '🏡 Räume' },
+        { id: 'bells', label: '🔔 Glöckchen' }
       ]);
 
       if (this.modalSubTab === 'machines') {
         this._renderMachinesTab();
+      } else if (this.modalSubTab === 'styles') {
+        this._renderRoomStylesTab();
       } else if (this.modalSubTab === 'furniture') {
         const items = SHOP_ITEMS.filter((i) => i.category === 'furniture');
         const roomOrder = ['living', 'kitchen', 'garden', 'loft', 'bedroom', 'atelier'];
@@ -3630,48 +4666,115 @@ export class HudController {
           });
         });
       } else if (this.modalSubTab === 'accessories') {
-        const items = SHOP_ITEMS.filter((i) => i.category === 'accessory');
+        const items = getPetAccessoriesCatalog();
+        const prog = getHouseProgressData(this.sim);
+        const houseLevel = Number(prog?.level || 1);
+        const targetPet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0] || null;
+        if (targetPet) this.selectedPetId = targetPet.id;
+        const ownedSet = this.sim.ownedAccessories instanceof Set ? this.sim.ownedAccessories : new Set();
+
+        const petPickerHtml = this.sim.pets.length > 0
+          ? `
+            <div class="shop-picker-strip" role="group" aria-label="Tier zum Anprobieren wählen">
+              <span class="shop-picker-label">Für:</span>
+              ${this.sim.pets.map((p) => {
+                const isSel = targetPet && p.id === targetPet.id;
+                const wornItem = p.accessory ? items.find((a) => a.id === p.accessory) : null;
+                return `
+                  <button type="button" class="shop-picker-chip${isSel ? ' active' : ''}" data-acc-pet="${escapeHtml(p.id)}">
+                    <span>${escapeHtml((SPECIES[p.species] || {}).icon || '🐾')}</span>
+                    <span>${escapeHtml(p.name)}</span>
+                    ${wornItem ? `<span class="spc-badge">${escapeHtml(wornItem.icon)}</span>` : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `
+          : '';
+
         this.el.modalBody.innerHTML = `
-          <p style="margin:0 0 12px;font-size:0.84rem;color:#7d553d">
-            Süße 3D-Accessoires für deine Lieblinge! Einmal gekauft, kannst du sie im Steckbrief jedem Tier anziehen.
+          ${petPickerHtml}
+          <p class="shop-tab-lead">
+            Süße 3D-Accessoires direkt für ${escapeHtml(targetPet?.name || 'deine Tiere')}! Einmal gekauft, kannst du sie jederzeit wechseln.
           </p>
           <div class="card-grid">
             ${items.map((item) => {
-              const owned = this.sim.ownedAccessories.has(item.id);
+              const owned = ownedSet.has(item.id);
               const isBells = item.currency === 'bells';
+              const minLvl = Number(item.minHouseLevel || 1);
+              const levelLocked = !owned && houseLevel < minLvl;
               const canAfford = isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price;
               const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
+              const isWornBySelected = Boolean(owned && targetPet && targetPet.accessory === item.id);
+              let actionBtnHtml = '';
+              if (owned && targetPet) {
+                actionBtnHtml = isWornBySelected
+                  ? `<button type="button" class="primary-btn ghost-warm" data-unequip-acc="${escapeHtml(item.id)}">✓ Getragen · Absetzen</button>`
+                  : `<button type="button" class="primary-btn sage" data-equip-acc="${escapeHtml(item.id)}">✨ Aufsetzen (${escapeHtml(targetPet.name)})</button>`;
+              } else if (levelLocked) {
+                actionBtnHtml = `<button type="button" class="primary-btn" disabled>🔒 Ab Haus-Stufe ${minLvl}</button>`;
+              } else {
+                actionBtnHtml = `<button type="button" class="primary-btn" data-buy-acc="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>${canAfford ? `Kaufen (${priceLabel})` : `Noch zu wenig (${priceLabel})`}</button>`;
+              }
               return `
-                <div class="shop-card">
+                <div class="shop-card${isWornBySelected ? ' is-equipped' : ''}">
                   <div class="shop-card-top">
-                    <div class="shop-card-icon">${item.icon}</div>
-                    <div><h3>${item.name}</h3><div style="font-size:0.74rem;color:#8c6438;font-weight:750">${owned ? 'Im Besitz ✓' : priceLabel}</div></div>
+                    <div class="shop-card-icon acc-swatch-icon" style="--acc-color:${escapeHtml(item.color || '#e2953d')}">${escapeHtml(item.icon || '🎀')}</div>
+                    <div>
+                      <h3>${escapeHtml(item.name)}</h3>
+                      <div style="font-size:0.74rem;color:${owned ? '#3e705a' : levelLocked ? '#8c5338' : '#8c6438'};font-weight:750">
+                        ${owned ? (isWornBySelected ? 'Gerade aufgesetzt ✓' : 'Im Besitz ✓') : levelLocked ? `🔒 Ab St. ${minLvl} · ${priceLabel}` : priceLabel}
+                      </div>
+                    </div>
                   </div>
-                  <p>${item.desc}</p>
-                  ${owned
-                    ? `<button type="button" class="primary-btn sage" data-equip-acc="${item.id}">An ${this.sim.pets.find((p) => p.id === this.selectedPetId)?.name || this.sim.pets[0].name} anziehen</button>`
-                    : `<button type="button" class="primary-btn" data-buy-acc="${item.id}" ${canAfford ? '' : 'disabled'}>Kaufen (${priceLabel})</button>`}
+                  <p>${escapeHtml(item.desc || '')}</p>
+                  ${actionBtnHtml}
                 </div>
               `;
             }).join('')}
           </div>
         `;
+        this.el.modalBody.querySelectorAll('[data-acc-pet]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.selectedPetId = btn.dataset.accPet;
+            const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+            this.renderModalContent();
+            if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+          });
+        });
         this.el.modalBody.querySelectorAll('[data-buy-acc]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            if (this.sim.buyAccessory(btn.dataset.buyAcc)) {
-              const targetPet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
-              if (targetPet) this.sim.equipAccessory(targetPet.id, btn.dataset.buyAcc);
+            const accId = btn.dataset.buyAcc;
+            const res = this.sim.buyAccessory?.(accId);
+            const ok = res === true || Boolean(res && res.ok);
+            if (ok) {
+              const pet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
+              if (pet) this.sim.equipAccessory?.(pet.id, accId);
+              const meta = items.find((i) => i.id === accId);
+              this.toast(`${meta?.icon || '👑'} ${meta?.name || 'Accessoire'} gehört jetzt dir!`, 'reward');
               this.refreshAll();
+            } else {
+              this.toast(formatFriendlyLockReason(res, 'Dieses Accessoire ist gerade noch nicht verfügbar.'));
             }
           });
         });
         this.el.modalBody.querySelectorAll('[data-equip-acc]').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const targetPet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
-            if (targetPet) {
-              this.sim.equipAccessory(targetPet.id, btn.dataset.equipAcc);
-              this.toast(`🎀 ${targetPet.name} trägt jetzt das neue Accessoire!`);
-            }
+            const accId = btn.dataset.equipAcc;
+            const pet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
+            if (!pet) return;
+            this.sim.equipAccessory?.(pet.id, accId);
+            const meta = items.find((i) => i.id === accId);
+            this.toast(`${meta?.icon || '👑'} ${pet.name} trägt jetzt ${meta?.name || 'das Accessoire'}!`, 'routine');
+            this.refreshAll();
+          });
+        });
+        this.el.modalBody.querySelectorAll('[data-unequip-acc]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
+            if (!pet) return;
+            this.sim.equipAccessory?.(pet.id, null);
+            this.refreshAll();
           });
         });
       } else if (this.modalSubTab === 'rooms') {
@@ -3694,18 +4797,25 @@ export class HudController {
               const reqId = room.requiresRoom;
               const reqMet = !reqId || unlocked.has(reqId);
               const reqName = reqId ? (ROOMS[reqId]?.name || reqId) : '';
+              const minHouseLevel = Number.isFinite(room.minHouseLevel) ? room.minHouseLevel : 1;
+              const curHouseLevel = getHouseProgressData(this.sim).level || 1;
+              const levelMet = curHouseLevel >= minHouseLevel;
               const canAfford = coinsNow >= room.unlockCost;
-              const disabled = !isOpen && (!reqMet || !canAfford);
+              const disabled = !isOpen && (!reqMet || !levelMet || !canAfford);
               const statusText = isOpen
                 ? 'Freigeschaltet ✓'
                 : !reqMet
                   ? `🔒 Benötigt ${reqName}`
-                  : `${room.unlockCost} ${coinIcon()}`;
+                  : !levelMet
+                    ? `🔒 Ab Haus-Stufe ${minHouseLevel}`
+                    : `${room.unlockCost} ${coinIcon()}`;
               const btnLabel = isOpen
                 ? `${room.icon} Raum ansehen`
                 : !reqMet
                   ? `Zuerst ${reqName}`
-                  : `Ausbauen (${room.unlockCost} ${coinIcon()})`;
+                  : !levelMet
+                    ? `🔒 Ab St. ${minHouseLevel}`
+                    : `Ausbauen (${room.unlockCost} ${coinIcon()})`;
               return `
                 <div class="shop-card">
                   <div class="shop-card-top">
@@ -3755,6 +4865,8 @@ export class HudController {
                 this.toast(`🔒 Schalte zuerst ${reqName} frei!`);
               } else if (res?.reason === 'insufficient_coins') {
                 this.toast('Nicht genug Pfoten-Taler!');
+              } else if (res?.reason || res?.message) {
+                this.toast(formatFriendlyLockReason(res));
               }
             }
           });
@@ -3809,71 +4921,35 @@ export class HudController {
       const available = Array.isArray(poolFromSim)
         ? poolFromSim.filter((p) => p && !adoptedIds.has(p.id))
         : ADOPTION_POOL.filter((p) => !adoptedIds.has(p.id));
-      if (!available.length) {
-        this.el.modalBody.innerHTML = `<p style="text-align:center;padding:30px 10px;font-size:1rem">🎉 Alle Tiere aus dem Tierheim haben bereits ein liebevolles Zuhause bei dir gefunden!</p>`;
-      } else {
-        this.el.modalBody.innerHTML = `
-          <p style="margin:0 0 12px;font-size:0.84rem;color:#7d553d">
-            Jedes Tier hat eine eigene Persönlichkeit, verborgene Vorlieben und echte Marotten. Adoptiere neue Freunde für noch mehr Wusel-Spaß!
-          </p>
-          <div class="card-grid">
-            ${available.map((pet) => {
-              const sp = SPECIES[pet.species] || { label: pet.species || 'Tier', icon: '🐾' };
-              const petCost = Number(pet.cost ?? 95);
-              const canAfford = this.sim.coins >= petCost;
-              const petQuirks = Array.isArray(pet.quirks) ? pet.quirks : [];
-              return `
-                <div class="shop-card">
-                  <div class="shop-card-top">
-                    <div class="pet-avatar-badge lg" style="border-color:${escapeHtml(pet.coat || '#d8be9e')}">${createPetAvatarSvg(pet)}</div>
-                    <div>
-                      <h3>${escapeHtml(pet.name)}</h3>
-                      <div style="font-size:0.74rem;color:#7d553d;font-weight:700">${escapeHtml(sp.label)} · ${petCost} ${coinIcon()}</div>
-                    </div>
-                  </div>
-                  <div class="species-signature-pill species-${escapeHtml(pet.species)}">${escapeHtml(getSpeciesAdoptSignature(pet.species))}</div>
-                  <div class="quirk-tags" style="margin:2px 0">
-                    ${petQuirks.map((qId) => {
-                      const qm = getQuirkMeta(qId);
-                      return `<span class="quirk-tag">${qm.icon} ${escapeHtml(qm.name)}</span>`;
-                    }).join('')}
-                  </div>
-                  <p>${escapeHtml(pet.bio || pet.perk || '')}</p>
-                  <button type="button" class="primary-btn" data-adopt-id="${escapeHtml(pet.id)}" ${canAfford ? '' : 'disabled'}>
-                    ${canAfford ? `Adoptieren (${petCost} ${coinIcon()})` : `Noch ${petCost - Math.floor(this.sim.coins)} ${coinIcon()} nötig`}
-                  </button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `;
-        this.el.modalBody.querySelectorAll('[data-adopt-id]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const pet = this.sim.adoptPet(btn.dataset.adoptId);
-            if (pet) {
-              this.closeSheet();
-              this.actions.onFocusPet(pet.id);
-            }
-          });
-        });
-      }
+      this._renderAdoptContent(available);
     } else if (kind === 'album') {
       const unlockedSet = this.sim.unlockedMoments || new Set();
       const unlockedCount = unlockedSet.size;
       const stickerProg = getStickerProgressData(this.sim);
-      this.el.modalTitle.textContent = '🖼️ Album & Entdecker-Sticker';
-      if (!this.modalSubTab) this.modalSubTab = 'photos';
+      const activeQuestsCount = Array.isArray(this.sim.quests) ? this.sim.quests.length : 0;
+      this.el.modalTitle.textContent = '📖 Haus-Buch · Aufgaben, Sticker & Musik';
+      if (!this.modalSubTab) this.modalSubTab = window.innerWidth <= 1024 ? 'quests' : 'photos';
       if (this.modalSubTab === 'stickers') {
         this.clearUnseenStickers();
+      } else if (this.modalSubTab === 'jukebox') {
+        this.sim.markMusicUnlocksSeen?.();
+        this.sim.unseenTrackUnlocks = 0;
+        this.updateMusicBadge(0);
       }
       addTabs([
-        { id: 'photos', label: `📸 Polaroid-Fotos (${this.sim.album.length})` },
-        { id: 'stickers', label: `🏅 Entdecker-Sticker (${stickerProg.unlockedCount}/${stickerProg.totalCount})` },
+        { id: 'quests', label: `✨ Aufgaben (${activeQuestsCount})` },
+        { id: 'stickers', label: `🏅 Sticker (${stickerProg.unlockedCount}/${stickerProg.totalCount})` },
+        { id: 'jukebox', label: '🎵 Musik' },
+        { id: 'photos', label: `📸 Fotos (${this.sim.album.length})` },
         { id: 'moments', label: `🏆 Momente (${unlockedCount}/${MOMENT_BADGES.length})` },
         { id: 'journal', label: '📖 Tagebuch' }
       ]);
 
-      if (this.modalSubTab === 'stickers') {
+      if (this.modalSubTab === 'quests') {
+        this._renderQuestsTab();
+      } else if (this.modalSubTab === 'jukebox') {
+        this._renderJukeboxModal({ keepTitle: true });
+      } else if (this.modalSubTab === 'stickers') {
         this._renderStickersTab(stickerProg);
       } else if (this.modalSubTab === 'photos') {
         if (!this.sim.album.length) {
@@ -4162,6 +5238,256 @@ export class HudController {
       this._lastModalTabKey = nextModalTabKey;
       if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
     }
+  }
+
+  _renderAdoptContent(available) {
+    if (!available || !available.length) {
+      this.el.modalBody.innerHTML = `<p style="text-align:center;padding:30px 10px;font-size:1rem">🎉 Alle Tiere aus dem Tierheim haben bereits ein liebevolles Zuhause bei dir gefunden!</p>`;
+      return;
+    }
+    const prog = getHouseProgressData(this.sim);
+    const houseLevel = Number(prog?.level || 1);
+    this.el.modalBody.innerHTML = `
+      <p class="shop-tab-lead">
+        Jedes Tier hat eine eigene Persönlichkeit und echte Marotten. Adoptiere neue Freunde für noch mehr Wusel-Spaß!
+      </p>
+      <div class="card-grid">
+        ${available.map((pet) => {
+          const sp = SPECIES[pet.species] || { label: pet.species || 'Tier', icon: '🐾' };
+          const petCost = Number(pet.cost ?? 95);
+          const minLvl = Number(pet.minHouseLevel || 1);
+          const levelLocked = houseLevel < minLvl;
+          const canAfford = this.sim.coins >= petCost;
+          const petQuirks = Array.isArray(pet.quirks) ? pet.quirks : [];
+          return `
+            <div class="shop-card">
+              <div class="shop-card-top">
+                <div class="pet-avatar-badge lg" style="border-color:${escapeHtml(pet.coat || '#d8be9e')}">${createPetAvatarSvg(pet)}</div>
+                <div>
+                  <h3>${escapeHtml(pet.name)}</h3>
+                  <div style="font-size:0.74rem;color:#7d553d;font-weight:700">
+                    ${escapeHtml(sp.label)} · ${petCost} ${coinIcon()}${levelLocked ? ` · 🔒 St. ${minLvl}` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="species-signature-pill species-${escapeHtml(pet.species)}">${escapeHtml(getSpeciesAdoptSignature(pet.species))}</div>
+              <div class="quirk-tags" style="margin:2px 0">
+                ${petQuirks.map((qId) => {
+                  const qm = getQuirkMeta(qId);
+                  return `<span class="quirk-tag">${qm.icon} ${escapeHtml(qm.name)}</span>`;
+                }).join('')}
+              </div>
+              <p>${escapeHtml(pet.bio || pet.perk || '')}</p>
+              <button type="button" class="primary-btn" data-adopt-id="${escapeHtml(pet.id)}" ${(!levelLocked && canAfford) ? '' : 'disabled'}>
+                ${levelLocked
+                  ? `🔒 Ab Haus-Stufe ${minLvl}`
+                  : canAfford
+                    ? `Adoptieren (${petCost} ${coinIcon()})`
+                    : `Noch ${petCost - Math.floor(this.sim.coins)} ${coinIcon()} nötig`}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    this.el.modalBody.querySelectorAll('[data-adopt-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = this.sim.adoptPet?.(btn.dataset.adoptId);
+        const adoptedPet = res && res.id ? res : (res?.pet || null);
+        if (adoptedPet) {
+          this.closeSheet();
+          this.actions.onFocusPet?.(adoptedPet.id);
+        } else if (res && res.ok === false) {
+          this.toast(formatFriendlyLockReason(res, 'Adoption gerade noch nicht möglich.'));
+        }
+      });
+    });
+  }
+
+  _renderRoomStylesTab() {
+    const styles = getRoomStylesCatalog();
+    const unlocked = this.sim.unlockedRooms instanceof Set ? this.sim.unlockedRooms : new Set(['living']);
+    const styleableRooms = ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'].filter((id) => unlocked.has(id) && ROOMS[id]);
+    if (!styleableRooms.length) styleableRooms.push('living');
+    if (!styleableRooms.includes(this._selectedStyleRoomId)) {
+      this._selectedStyleRoomId = styleableRooms.includes(this._currentViewId)
+        ? this._currentViewId
+        : styleableRooms[0];
+    }
+    const targetRoomId = this._selectedStyleRoomId;
+    const targetRoom = ROOMS[targetRoomId] || { name: 'Wohnzimmer', icon: '🛋️' };
+    const ownedStyles = this.sim.ownedRoomStyles instanceof Set ? this.sim.ownedRoomStyles : new Set(['classic']);
+    const activeStyleId = this.sim.roomStyles?.[targetRoomId] || 'classic';
+
+    const roomPickerHtml = `
+      <div class="shop-picker-strip" role="group" aria-label="Zimmer für Stil wählen">
+        <span class="shop-picker-label">Zimmer:</span>
+        ${styleableRooms.map((rId) => {
+          const r = ROOMS[rId];
+          const isSel = rId === targetRoomId;
+          return `
+            <button type="button" class="shop-picker-chip${isSel ? ' active' : ''}" data-style-room="${escapeHtml(rId)}">
+              <span>${escapeHtml(r?.icon || '🏠')}</span>
+              <span>${escapeHtml(r?.name || rId)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    this.el.modalBody.innerHTML = `
+      ${roomPickerHtml}
+      <p class="shop-tab-lead">
+        Verwandle <strong>${escapeHtml(targetRoom.name)}</strong> mit liebevollen Tapeten &amp; Bodenfarben – einmal freigeschaltet, gilt jeder Stil für alle Zimmer!
+      </p>
+      <div class="card-grid">
+        ${styles.map((st) => {
+          const isFree = Number(st.price || 0) <= 0;
+          const owned = isFree || ownedStyles.has(st.id);
+          const isActive = activeStyleId === st.id;
+          const isBells = st.currency === 'bells';
+          const canAfford = isBells ? this.sim.bells >= st.price : this.sim.coins >= st.price;
+          const priceLabel = isFree ? 'Standard ✓' : (isBells ? `${st.price} 🔔` : `${st.price} ${coinIcon()}`);
+          let btnHtml = '';
+          if (owned) {
+            btnHtml = isActive
+              ? `<button type="button" class="primary-btn ghost-warm" disabled>✓ Aktiv in ${escapeHtml(targetRoom.name)}</button>`
+              : `<button type="button" class="primary-btn sage" data-apply-style="${escapeHtml(st.id)}">🎨 Auf ${escapeHtml(targetRoom.name)} anwenden</button>`;
+          } else {
+            btnHtml = `<button type="button" class="primary-btn" data-buy-style="${escapeHtml(st.id)}" ${canAfford ? '' : 'disabled'}>${canAfford ? `Kaufen (${priceLabel})` : `Noch zu wenig (${priceLabel})`}</button>`;
+          }
+          return `
+            <div class="shop-card${isActive ? ' is-equipped' : ''}">
+              <div class="shop-card-top">
+                <div class="room-style-swatch" aria-hidden="true">
+                  <span class="rss-wall" style="background:${escapeHtml(st.wallHex || '#f4ead8')}"></span>
+                  <span class="rss-accent" style="background:${escapeHtml(st.accentHex || '#d6b084')}"></span>
+                  <span class="rss-floor" style="background:${escapeHtml(st.floorHex || '#c99b6d')}"></span>
+                  <span class="rss-icon">${escapeHtml(st.icon || '🎨')}</span>
+                </div>
+                <div>
+                  <h3>${escapeHtml(st.name)}</h3>
+                  <div style="font-size:0.74rem;color:${owned ? '#3e705a' : '#8c6438'};font-weight:750">
+                    ${isActive ? 'Aktiv ✓' : owned ? 'Im Besitz ✓' : priceLabel}
+                  </div>
+                </div>
+              </div>
+              <p>${escapeHtml(st.desc || '')}</p>
+              ${btnHtml}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    this.el.modalBody.querySelectorAll('[data-style-room]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._selectedStyleRoomId = btn.dataset.styleRoom;
+        const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+        this.renderModalContent();
+        if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+      });
+    });
+
+    this.el.modalBody.querySelectorAll('[data-buy-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const styleId = btn.dataset.buyStyle;
+        const res = this.sim.buyRoomStyle?.(styleId);
+        const ok = res === true || Boolean(res && res.ok);
+        if (ok) {
+          this.sim.applyRoomStyle?.(targetRoomId, styleId);
+          const meta = styles.find((s) => s.id === styleId);
+          this.toast(`${meta?.icon || '🎨'} Stil „${meta?.name || styleId}“ für ${targetRoom.name} aktiviert!`, 'reward');
+          this.actions.onSelectView?.(targetRoomId);
+          this.refreshAll();
+        } else {
+          this.toast(formatFriendlyLockReason(res, 'Dieser Zimmer-Stil ist gerade noch nicht verfügbar.'));
+        }
+      });
+    });
+
+    this.el.modalBody.querySelectorAll('[data-apply-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const styleId = btn.dataset.applyStyle;
+        const res = this.sim.applyRoomStyle?.(targetRoomId, styleId);
+        if (res && res.ok === false) {
+          this.toast(formatFriendlyLockReason(res));
+          return;
+        }
+        const meta = styles.find((s) => s.id === styleId);
+        this.toast(`${meta?.icon || '🎨'} ${targetRoom.name} strahlt jetzt im Stil „${meta?.name || styleId}“!`, 'routine');
+        this.actions.onSelectView?.(targetRoomId);
+        this.refreshAll();
+      });
+    });
+  }
+
+  _renderQuestsTab() {
+    const prog = getHouseProgressData(this.sim);
+    const journey = getStoryChaptersData(this.sim);
+    const curCh = journey.currentChapter;
+    const quests = Array.isArray(this.sim.quests) ? this.sim.quests : [];
+
+    this.el.modalBody.innerHTML = `
+      <section class="book-level-banner">
+        <div class="blb-left">
+          <span class="blb-icon">${escapeHtml(prog.icon || '🏡')}</span>
+          <div>
+            <strong>Haus-Stufe ${prog.level} · ${escapeHtml(prog.title)}</strong>
+            <div class="blb-sub">${prog.levelPct}% bis zur nächsten Stufe${prog.nextMilestone?.title ? ` · Ziel: ${escapeHtml(prog.nextMilestone.title)}` : ''}</div>
+          </div>
+        </div>
+        <button type="button" class="small-pill-btn" id="book-open-progress">🗺️ Reise</button>
+      </section>
+
+      ${curCh ? `
+        <section class="book-chapter-box">
+          <div class="bcb-head">
+            <span>${escapeHtml(curCh.icon || '📖')} <strong>Kapitel ${curCh.num}: ${escapeHtml(curCh.title)}</strong></span>
+            <span class="bcb-pct">${curCh.doneCount}/${curCh.totalTasks || 1}</span>
+          </div>
+          <ul class="bcb-tasks">
+            ${(curCh.tasks || []).map((t) => `
+              <li class="${t.done ? 'done' : ''}">
+                <span>${t.done ? '✅' : '○'}</span>
+                <span>${escapeHtml(t.label)}</span>
+                ${t.progressText ? `<span class="bcb-task-prog">${escapeHtml(t.progressText)}</span>` : ''}
+              </li>
+            `).join('')}
+          </ul>
+        </section>
+      ` : ''}
+
+      <h3 class="book-section-heading">✨ Aktuelle Wusel-Wünsche</h3>
+      <div class="book-quests-list">
+        ${quests.length ? quests.map((q) => {
+          const pct = Math.min(100, Math.round(((q.progress || 0) / Math.max(1, q.target || 1)) * 100));
+          const reward = q.rewardBells > 0
+            ? `+${q.rewardCoins} ${coinIcon()} · +${q.rewardBells} 🔔`
+            : `+${q.rewardCoins} ${coinIcon()}`;
+          return `
+            <div class="book-quest-card">
+              <div class="bqc-top">
+                <span class="bqc-icon">${escapeHtml(q.icon || '✨')}</span>
+                <div class="bqc-meta">
+                  <strong>${escapeHtml(q.title || 'Wunsch')}</strong>
+                  <div class="bqc-hint">${escapeHtml(this._getQuestHint(q) || '')}</div>
+                </div>
+                <span class="bqc-reward">${reward}</span>
+              </div>
+              <div class="bqc-bar-row">
+                <div class="bqc-track"><div class="bqc-fill" style="width:${pct}%"></div></div>
+                <span class="bqc-count">${Math.min(q.progress || 0, q.target || 1)}/${q.target || 1}</span>
+              </div>
+            </div>
+          `;
+        }).join('') : `<p class="shop-tab-lead">Gerade sind alle Wusel-Wünsche erfüllt – genieße die Ruhe mit deinen Tieren!</p>`}
+      </div>
+    `;
+
+    this.el.modalBody.querySelector('#book-open-progress')?.addEventListener('click', () => {
+      this.openSheet('progress');
+    });
   }
 
   _renderStickersTab(stickerProgOverride = null) {
@@ -5002,8 +6328,14 @@ export class HudController {
     const reqId = room.requiresRoom || null;
     const reqRoom = reqId ? ROOMS[reqId] : null;
     const reqMet = !reqId || this.sim.unlockedRooms.has(reqId);
+    const minHouseLevel = Number.isFinite(room.minHouseLevel) ? room.minHouseLevel : 1;
+    const curHouseLevel = getHouseProgressData(this.sim).level || 1;
+    const levelMet = curHouseLevel >= minHouseLevel;
     const canAfford = coinsNow >= room.unlockCost;
     const missing = Math.max(0, room.unlockCost - coinsNow);
+    const blockReason = !isOpen && typeof this.sim.getRoomUnlockBlockReason === 'function'
+      ? this.sim.getRoomUnlockBlockReason(roomId)
+      : null;
     const floorLabel = roomId === 'kitchen'
       ? 'Erdgeschoss · Rechts'
       : roomId === 'garden'
@@ -5035,6 +6367,12 @@ export class HudController {
               <span>${reqMet ? 'Freigeschaltet' : 'Noch gesperrt'}</span>
             </div>
           ` : ''}
+          ${minHouseLevel > 1 ? `
+            <div class="urc-check-row ${levelMet ? 'ok' : 'locked'}">
+              <span>${levelMet ? '✅' : '⭐'} Haus-Stufe: <strong>Stufe ${minHouseLevel}</strong></span>
+              <span>${levelMet ? `Erreicht (St. ${curHouseLevel})` : `Aktuell St. ${curHouseLevel}`}</span>
+            </div>
+          ` : ''}
           <div class="urc-check-row ${canAfford ? 'ok' : 'locked'}">
             <span>${canAfford ? '✅' : '🪙'} Baukosten: <strong>${room.unlockCost} ${coinIcon()}</strong></span>
             <span>${canAfford ? `Du hast ${coinsNow} ${coinIcon()}` : `Noch ${missing} ${coinIcon()} nötig`}</span>
@@ -5046,6 +6384,10 @@ export class HudController {
             <button type="button" class="primary-btn sage" id="urc-visit-btn">${room.icon} Jetzt besuchen</button>
           ` : !reqMet && reqId ? `
             <button type="button" class="primary-btn" id="urc-req-btn">Zuerst ${reqRoom.icon} ${escapeHtml(reqRoom.name)} ansehen</button>
+          ` : !levelMet ? `
+            <button type="button" class="primary-btn" id="urc-unlock-btn" disabled>
+              🔒 Erst ab Haus-Stufe ${minHouseLevel}
+            </button>
           ` : `
             <button type="button" class="primary-btn" id="urc-unlock-btn" ${canAfford ? '' : 'disabled'}>
               ${canAfford ? `✨ Jetzt freischalten (${room.unlockCost} ${coinIcon()})` : `Noch ${missing} ${coinIcon()} sammeln`}
@@ -5053,6 +6395,7 @@ export class HudController {
           `}
           <button type="button" class="small-pill-btn" id="urc-all-rooms">🏡 Alle Räume &amp; Ausbauten</button>
         </div>
+        ${blockReason?.message && !canAfford ? '' : (blockReason?.message ? `<p style="margin:8px 0 0;font-size:0.78rem;color:#8c5338;text-align:center">${escapeHtml(blockReason.message)}</p>` : '')}
       </div>
     `;
 
@@ -5069,8 +6412,12 @@ export class HudController {
       if (res?.ok) {
         this.closeSheet();
         this.actions.onSelectView?.(roomId);
+      } else if (res?.message) {
+        this.toast(`🔒 ${res.message}`);
       } else if (res?.reason === 'requires_room') {
         this.toast(`🔒 Bitte schalte zuerst ${reqRoom?.name || 'den Dachboden'} frei!`);
+      } else if (res?.reason === 'house_level_too_low') {
+        this.toast(`🔒 Erst ab Haus-Stufe ${minHouseLevel} freischaltbar!`);
       } else if (res?.reason === 'insufficient_coins') {
         this.toast('Nicht genug Pfoten-Taler!');
       }
@@ -5080,8 +6427,10 @@ export class HudController {
     });
   }
 
-  _renderJukeboxModal() {
-    this.el.modalTitle.textContent = '🎵 Haus-Jukebox · Schallplatten & Melodien';
+  _renderJukeboxModal({ keepTitle = false } = {}) {
+    if (!keepTitle) {
+      this.el.modalTitle.textContent = '🎵 Haus-Jukebox · Schallplatten & Melodien';
+    }
 
     const state = this.actions.getMusicUiState?.() || {};
     const catalogTracks = Array.isArray(MUSIC_TRACKS) ? MUSIC_TRACKS : [];
@@ -5327,96 +6676,106 @@ export class HudController {
     };
   }
 
-  // Projiziert Gedankenblasen, Spieler-Aufforderungen & Nachbarschafts-Sprechblasen über 3D-Positionen
+  // Projiziert ruhige, klare & antippbare Wunsch-Blasen über 3D-Tieren (max. 1 Symbol pro Tier!)
   updateThoughtBubbles(projections, time, extraBubbles = []) {
     if (this.cozyMode) {
       for (const node of this.bubbleNodes.values()) node.style.display = 'none';
       return;
     }
 
+    const isCompactViewport = window.innerWidth <= 1024;
     const activeIds = new Set();
     const visibleBubbles = [];
+    let passiveCount = 0;
+    const maxPassiveBubbles = isCompactViewport ? 0 : 2;
+
+    const getRequestIcon = (req) => {
+      if (!req) return '💕';
+      if (req.icon) return req.icon;
+      const k = String(req.kind || req.type || '').toLowerCase();
+      if (k.includes('ball') || k.includes('play') || k.includes('ribbon')) return '🎾';
+      if (k.includes('brush') || k.includes('groom')) return '🪮';
+      if (k.includes('treat') || k.includes('feed') || k.includes('food')) return '🍽️';
+      if (k.includes('water') || k.includes('drink')) return '💧';
+      if (k.includes('gift')) return '🎁';
+      return '💕';
+    };
 
     for (const item of projections) {
       const { pet, x, y, visible } = item;
       const mischief = getActivePetMischief(pet, time);
       const req = !mischief && pet.playerRequest && pet.playerRequest.until > time ? pet.playerRequest : null;
-      const hasThought = pet.thought && pet.thought.until > time;
-      const statusBadge = !mischief && !req && !hasThought ? getPetUrgentStatusBadge(pet) : null;
-      if (!visible || (!mischief && !req && !hasThought && !statusBadge)) continue;
+      const statusBadge = !mischief && !req ? getPetUrgentStatusBadge(pet, time) : null;
+      // Ruhe-Prinzip: Ist das Tier glücklich & satt (kein Unfug, kein Wunsch, kein Bedürfnis), schwebt GAR NICHTS drüber!
+      if (!visible || (!mischief && !req && !statusBadge)) continue;
+
       activeIds.add(pet.id);
       let node = this.bubbleNodes.get(pet.id);
       if (!node) {
         node = document.createElement('button');
         node.type = 'button';
-        node.className = 'thought-bubble';
+        node.className = 'thought-bubble pet-status-pill pet-wish-bubble';
         node.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (node.dataset.isMischief === '1') {
+          const isM = node.dataset.isMischief === '1';
+          const isR = node.dataset.isRequest === '1';
+          const act = node.dataset.statusAction || '';
+          if (typeof this.actions.onTapPetWish === 'function') {
+            this.actions.onTapPetWish(pet.id, { isMischief: isM, isRequest: isR, statusAction: act });
+          } else if (isM) {
             this.actions.onScoldPet?.(pet.id);
-          } else if (node.dataset.isRequest === '1') {
+          } else if (isR) {
             this.actions.onAcceptRequest?.(pet.id);
-          } else if (node.dataset.isStatusPill === '1') {
-            if (node.dataset.statusAction === 'vet') {
-              this._executeGoalOrAlertAction('openPetVet', pet.id);
-            } else {
-              this.actions.onFocusPet?.(pet.id);
-            }
+          } else if (act === 'vet') {
+            this._executeGoalOrAlertAction('openPetVet', pet.id);
+          } else {
+            this.actions.onFocusPet?.(pet.id);
           }
         });
         this.el.overlay.appendChild(node);
         this.bubbleNodes.set(pet.id, node);
       }
+
       const isMischief = Boolean(mischief);
       const isReq = !isMischief && Boolean(req);
-      const isStatus = !isMischief && !isReq && !hasThought && Boolean(statusBadge);
-      let key;
-      let html;
-      let title = '';
-      if (isMischief) {
-        const btnText = String(mischief.buttonText || '☝️ Ermahnen!').trim();
-        const shortLabel = String(mischief.label || '').trim();
-        key = `MISCHIEF|${btnText}|${shortLabel}`;
-        title = shortLabel
-          ? `${shortLabel} – Klicken zum Reagieren!`
-          : `Klicken, um ${pet.name} sanft zu ermahnen!`;
-        html = shortLabel && shortLabel !== btnText
-          ? `<span class="mischief-label">${escapeHtml(shortLabel)}</span><span class="mischief-cta">${escapeHtml(btnText)}</span>`
-          : `<span class="mischief-cta">${escapeHtml(btnText)}</span>`;
-      } else if (isStatus) {
-        key = `STAT|${statusBadge.key}|${statusBadge.icon}|${statusBadge.tone}`;
-        title = statusBadge.title || '';
-        html = `<span class="psp-icon">${statusBadge.icon}</span>`;
-      } else {
-        const icon = isReq ? req.icon : pet.thought.icon;
-        const text = isReq ? req.label : (pet.thought.text || '');
-        key = `${isReq ? 'REQ' : 'TH'}|${icon}|${text}`;
-        title = isReq ? `Klicken, um ${pet.name}s Wunsch zu erfüllen!` : '';
-        html = `<span class="tb-icon">${icon}</span>${text ? `<span>${text}</span>` : ''}`;
-      }
+      const isStatus = !isMischief && !isReq && Boolean(statusBadge);
+      const tone = isMischief
+        ? 'urgent'
+        : isReq
+          ? 'wish'
+          : (statusBadge?.tone || 'wish');
+      const icon = isMischief
+        ? '☝️'
+        : isReq
+          ? getRequestIcon(req)
+          : (statusBadge?.icon || '💕');
+      const title = isMischief
+        ? `${pet.name}: ${mischief.label || 'Macht Unfug'} – Tippen zum Ermahnen!`
+        : isReq
+          ? `${pet.name}: ${req.label || 'Wunsch'} – Tippen zum Helfen!`
+          : (statusBadge?.title || `${pet.name} – Tippen zum Helfen!`);
+      const key = `${isMischief ? 'M' : isReq ? 'R' : 'S'}|${icon}|${tone}|${statusBadge?.action || ''}`;
+
       if (node.dataset.key !== key) {
         node.dataset.key = key;
         node.dataset.isMischief = isMischief ? '1' : '0';
         node.dataset.isRequest = isReq ? '1' : '0';
         node.dataset.isStatusPill = isStatus ? '1' : '0';
-        node.dataset.statusAction = isStatus ? statusBadge.action : '';
-        node.classList.toggle('mischief-bubble', isMischief);
-        node.classList.toggle('request', isReq);
-        node.classList.toggle('pet-status-pill', isStatus);
-        node.classList.toggle('psp-urgent', isStatus && statusBadge.tone === 'urgent');
-        node.classList.toggle('psp-warn', isStatus && statusBadge.tone === 'warn');
-        node.classList.toggle('psp-info', isStatus && statusBadge.tone === 'info');
-        node.classList.toggle('psp-sleep', isStatus && statusBadge.tone === 'sleep');
+        node.dataset.statusAction = isStatus ? (statusBadge?.action || '') : '';
+        node.className = `thought-bubble pet-status-pill pet-wish-bubble psp-${tone}${isMischief ? ' mischief-wish' : ''}`;
         node.title = title;
-        node.innerHTML = html;
+        node.setAttribute('aria-label', title);
+        node.innerHTML = `<span class="psp-icon" aria-hidden="true">${icon}</span>`;
       }
-      visibleBubbles.push({ id: pet.id, node, x, y: y - (isStatus ? 10 : 14) });
+      visibleBubbles.push({ id: pet.id, node, x, y: y - 12 });
     }
 
-    // Nachbarschafts-Sprechblasen (Kinder am Zaun, Opa Emil etc.) im warmen Dorf-Stil ohne Klick-Konflikt
-    if (Array.isArray(extraBubbles) && extraBubbles.length) {
+    // Nachbarschafts-Sprechblasen nur auf Desktop (auf Touch bleibt die Bühne ruhig & aufgeräumt)
+    if (!isCompactViewport && Array.isArray(extraBubbles) && extraBubbles.length) {
       for (const extra of extraBubbles) {
         if (!extra || !extra.visible || (!extra.icon && !extra.text)) continue;
+        if (passiveCount >= maxPassiveBubbles) continue;
+        passiveCount++;
         const bubbleId = `extra:${extra.id}`;
         activeIds.add(bubbleId);
         let node = this.bubbleNodes.get(bubbleId);
@@ -5439,7 +6798,7 @@ export class HudController {
         if (node.dataset.key !== key) {
           node.dataset.key = key;
           const iconHtml = icon ? `<span class="tb-icon">${escapeHtml(icon)}</span>` : '';
-          const textHtml = text ? `<span>${escapeHtml(text)}</span>` : '';
+          const textHtml = text ? `<span class="tb-text">${escapeHtml(text)}</span>` : '';
           node.innerHTML = `${iconHtml}${textHtml}`;
         }
         visibleBubbles.push({ id: bubbleId, node, x: extra.x, y: extra.y - 12 });
@@ -5448,7 +6807,7 @@ export class HudController {
 
     // Sprechblasen-Entzerrung: überlappende Blasen im Gedränge sanft nach oben versetzen
     if (visibleBubbles.length > 1) {
-      // Von unten nach oben sortieren, damit untere Blasen am Tier verankert bleiben
+      const sepX = isCompactViewport ? 56 : 92;
       visibleBubbles.sort((a, b) => b.y - a.y);
       for (let pass = 0; pass < 3; pass++) {
         let moved = false;
@@ -5456,8 +6815,8 @@ export class HudController {
           for (let j = i + 1; j < visibleBubbles.length; j++) {
             const lower = visibleBubbles[i];
             const upper = visibleBubbles[j];
-            if (Math.abs(upper.x - lower.x) < 130 && Math.abs(upper.y - lower.y) < 38) {
-              upper.y = Math.max(66, upper.y - 36);
+            if (Math.abs(upper.x - lower.x) < sepX && Math.abs(upper.y - lower.y) < 46) {
+              upper.y = Math.max(66, upper.y - 46);
               moved = true;
             }
           }
@@ -5466,9 +6825,10 @@ export class HudController {
       }
     }
 
+    const edgePadX = isCompactViewport ? 36 : 72;
     for (const b of visibleBubbles) {
-      const clampedX = Math.max(96, Math.min(window.innerWidth - 96, b.x));
-      const clampedY = Math.max(58, b.y);
+      const clampedX = Math.max(edgePadX, Math.min(window.innerWidth - edgePadX, b.x));
+      const clampedY = Math.max(62, b.y);
       b.node.style.display = 'flex';
       b.node.style.left = `${clampedX}px`;
       b.node.style.top = `${clampedY}px`;

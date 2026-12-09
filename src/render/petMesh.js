@@ -34,6 +34,860 @@ function disposeGroup(group) {
   for (const mat of materials) mat.dispose();
 }
 
+// --- 8 liebevolle 3D-Tier-Accessoires (+ Legacy-Halstücher) ---
+
+const SPECIES_ACCESSORY_FIT = {
+  cat: {
+    scale: 1.0,
+    bow: { pos: [-0.105, 0.172, 0.088], rot: [0.16, -0.32, 0.36], scale: 1.0 },
+    scarf: { radius: 0.146, tube: 0.036, y: 0.018, z: -0.056, endY: -0.068, endZ: 0.085, scale: 1.0 },
+    flowerCrown: { y: 0.0, z: 0.008, rotX: 0.08, radius: 0.112, scale: 1.0 },
+    sunglasses: { eyeX: 0.086, y: 0.022, z: 0.214, lensR: 0.052, templeLen: 0.125, earSpread: 0.162, scale: 1.0 },
+    partyHat: { x: 0.014, y: -0.006, z: 0.008, rotX: 0.08, rotZ: -0.18, scale: 1.0 },
+    crown: { y: -0.004, z: 0.008, rotX: 0.06, scale: 1.0 },
+    wizardHat: { y: -0.012, z: 0.005, rotX: 0.06, rotZ: -0.06, scale: 1.0 },
+    wings: { y: 0.012, z: -0.01, spreadX: 0.042, scale: 1.0 }
+  },
+  dog: {
+    scale: 1.14,
+    bow: { pos: [-0.132, 0.202, 0.095], rot: [0.14, -0.30, 0.32], scale: 1.12 },
+    scarf: { radius: 0.168, tube: 0.042, y: 0.02, z: -0.068, endY: -0.08, endZ: 0.102, scale: 1.14 },
+    flowerCrown: { y: 0.002, z: 0.01, rotX: 0.08, radius: 0.128, scale: 1.12 },
+    sunglasses: { eyeX: 0.092, y: 0.042, z: 0.228, lensR: 0.053, templeLen: 0.142, earSpread: 0.182, scale: 1.06 },
+    partyHat: { x: 0.016, y: -0.006, z: 0.01, rotX: 0.08, rotZ: -0.17, scale: 1.12 },
+    crown: { y: -0.004, z: 0.01, rotX: 0.06, scale: 1.12 },
+    wizardHat: { y: -0.014, z: 0.008, rotX: 0.05, rotZ: -0.05, scale: 1.12 },
+    wings: { y: 0.016, z: -0.012, spreadX: 0.048, scale: 1.15 }
+  },
+  rabbit: {
+    scale: 0.84,
+    // Bei Stehohren sitzen Kopf-Accessoires charmant leicht weiter vorn, sodass lange Ohren frei dahinter hochstehen!
+    bow: { pos: [-0.088, 0.146, 0.096], rot: [0.22, -0.38, 0.34], scale: 0.88 },
+    scarf: { radius: 0.124, tube: 0.031, y: 0.014, z: -0.044, endY: -0.056, endZ: 0.072, scale: 0.85 },
+    flowerCrown: { y: -0.012, z: 0.044, rotX: 0.24, radius: 0.092, scale: 0.86 },
+    sunglasses: { eyeX: 0.074, y: 0.024, z: 0.176, lensR: 0.043, templeLen: 0.105, earSpread: 0.138, scale: 0.86 },
+    partyHat: { x: 0.01, y: -0.012, z: 0.048, rotX: 0.22, rotZ: -0.16, scale: 0.84 },
+    crown: { y: -0.012, z: 0.044, rotX: 0.20, scale: 0.84 },
+    wizardHat: { y: -0.016, z: 0.046, rotX: 0.20, rotZ: -0.06, scale: 0.82 },
+    wings: { y: 0.01, z: -0.01, spreadX: 0.036, scale: 0.88 }
+  },
+  hamster: {
+    scale: 0.66,
+    bow: { pos: [-0.068, 0.118, 0.056], rot: [0.18, -0.3, 0.34], scale: 0.68 },
+    scarf: { radius: 0.102, tube: 0.025, y: 0.01, z: -0.038, endY: -0.042, endZ: 0.058, scale: 0.68 },
+    flowerCrown: { y: -0.004, z: 0.008, rotX: 0.10, radius: 0.074, scale: 0.68 },
+    sunglasses: { eyeX: 0.058, y: 0.025, z: 0.140, lensR: 0.035, templeLen: 0.082, earSpread: 0.108, scale: 0.68 },
+    partyHat: { x: 0.008, y: -0.005, z: 0.006, rotX: 0.08, rotZ: -0.18, scale: 0.68 },
+    crown: { y: -0.004, z: 0.006, rotX: 0.06, scale: 0.68 },
+    wizardHat: { y: -0.008, z: 0.004, rotX: 0.06, rotZ: -0.05, scale: 0.68 },
+    wings: { y: 0.008, z: -0.008, spreadX: 0.03, scale: 0.72 }
+  },
+  bird: {
+    scale: 0.62,
+    bow: { pos: [-0.056, 0.106, 0.048], rot: [0.16, -0.28, 0.32], scale: 0.62 },
+    scarf: { radius: 0.092, tube: 0.023, y: 0.008, z: -0.034, endY: -0.04, endZ: 0.052, scale: 0.62 },
+    flowerCrown: { y: -0.004, z: 0.006, rotX: 0.10, radius: 0.068, scale: 0.62 },
+    sunglasses: { eyeX: 0.064, y: 0.021, z: 0.118, lensR: 0.032, templeLen: 0.072, earSpread: 0.102, scale: 0.64 },
+    partyHat: { x: 0.008, y: -0.004, z: 0.006, rotX: 0.08, rotZ: -0.18, scale: 0.62 },
+    crown: { y: -0.004, z: 0.006, rotX: 0.06, scale: 0.62 },
+    wizardHat: { y: -0.008, z: 0.005, rotX: 0.06, rotZ: -0.05, scale: 0.62 },
+    wings: { y: 0.01, z: -0.012, spreadX: 0.032, scale: 0.68 }
+  }
+};
+
+function createStarShape(outerR, innerR, points = 5) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return shape;
+}
+
+function createFairyWingShape(upper = true) {
+  const shape = new THREE.Shape();
+  if (upper) {
+    shape.moveTo(0, 0);
+    shape.bezierCurveTo(0.055, 0.055, 0.165, 0.155, 0.235, 0.135);
+    shape.bezierCurveTo(0.285, 0.12, 0.285, 0.04, 0.235, -0.005);
+    shape.bezierCurveTo(0.185, -0.045, 0.085, -0.048, 0, -0.015);
+    shape.closePath();
+  } else {
+    shape.moveTo(0, -0.012);
+    shape.bezierCurveTo(0.065, -0.018, 0.165, -0.042, 0.182, -0.102);
+    shape.bezierCurveTo(0.194, -0.145, 0.135, -0.172, 0.082, -0.142);
+    shape.bezierCurveTo(0.038, -0.118, 0.012, -0.062, 0, -0.012);
+    shape.closePath();
+  }
+  return shape;
+}
+
+/**
+ * Erstellt alle 8 liebevollen 3D-Tier-Accessoires (+ Legacy-Halstücher) im Stop-Motion-Filz-Stil,
+ * perfekt abgestimmt auf die jeweilige Tierart (Katze, Hund, Kaninchen, Hamster, Vogel).
+ */
+export function createAccessoryMeshes(species = 'cat', options = {}) {
+  const sp = SPECIES_ACCESSORY_FIT[species] ? species : 'cat';
+  const fit = SPECIES_ACCESSORY_FIT[sp];
+  const isLop = Boolean(options?.isLop);
+  const bump = createFeltBumpMap();
+  const accessories = {};
+
+  // 1. 🎀 'bow' — Rosa Schleife (Doppelschleife + Knoten + weiche Bändchen seitlich am Ohr/Kopf)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_bow';
+    const s = fit.bow.scale;
+
+    const ribbonMat = new THREE.MeshPhysicalMaterial({
+      color: '#f58db2',
+      bumpMap: bump,
+      bumpScale: 0.022,
+      roughness: 0.72,
+      metalness: 0.02,
+      sheen: 0.75,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color('#ffd6e6')
+    });
+    const knotMat = new THREE.MeshPhysicalMaterial({
+      color: '#e0628f',
+      bumpMap: bump,
+      bumpScale: 0.02,
+      roughness: 0.68,
+      sheen: 0.65,
+      sheenColor: new THREE.Color('#ffc4da')
+    });
+
+    // Zwei flauschige Schleifen-Schlaufen (links & rechts leicht gekniffen)
+    const loopGeo = new THREE.SphereGeometry(0.046 * s, 14, 10);
+    for (const side of [-1, 1]) {
+      const loop = new THREE.Mesh(loopGeo, ribbonMat);
+      loop.scale.set(1.22, 0.86, 0.52);
+      loop.position.set(side * 0.048 * s, 0.008 * s, 0);
+      loop.rotation.z = side * -0.22;
+      loop.rotation.y = side * -0.18;
+      group.add(loop);
+
+      // Kleiner Innen-Falten-Akzent
+      const crease = new THREE.Mesh(new THREE.SphereGeometry(0.022 * s, 8, 8), knotMat);
+      crease.scale.set(1.2, 0.42, 0.58);
+      crease.position.set(side * 0.036 * s, 0.006 * s, 0.012 * s);
+      crease.rotation.z = side * -0.22;
+      group.add(crease);
+
+      // Zwei süße herabhängende Schleifen-Enden
+      const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.013 * s, 0.048 * s, 5, 8), ribbonMat);
+      tail.scale.set(1.15, 1.0, 0.42);
+      tail.position.set(side * 0.024 * s, -0.042 * s, 0.004 * s);
+      tail.rotation.z = side * 0.34;
+      group.add(tail);
+    }
+
+    // Plumper Mittelknoten
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.026 * s, 12, 10), knotMat);
+    knot.scale.set(0.95, 1.08, 0.82);
+    knot.position.set(0, 0.002 * s, 0.006 * s);
+    group.add(knot);
+
+    const [bx, by, bz] = fit.bow.pos;
+    const [rx, ry, rz] = fit.bow.rot;
+    group.position.set(bx, by, isLop && sp === 'rabbit' ? bz - 0.024 : bz);
+    group.rotation.set(rx, ry, rz);
+    group.visible = false;
+    group.userData.mount = 'headPivot';
+    accessories.bow = group;
+  }
+
+  // 2. 🧣 'scarf' — Kuschel-Schal (warmer roter Strick-Ring um den Hals + hängendes Ende mit Creme-Streifen & Fransen)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_scarf';
+    const sc = fit.scarf;
+    const s = sc.scale;
+
+    const scarfMat = new THREE.MeshPhysicalMaterial({
+      map: createFeltTexture('#d9464f', '#b5313b', false),
+      bumpMap: bump,
+      bumpScale: 0.034,
+      roughness: 0.92,
+      sheen: 0.65,
+      sheenRoughness: 0.8,
+      sheenColor: new THREE.Color('#ffd9d0')
+    });
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: '#fff2d8',
+      bumpMap: bump,
+      bumpScale: 0.022,
+      roughness: 0.9
+    });
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(sc.radius, sc.tube, 12, 24), scarfMat);
+    ring.rotation.x = Math.PI / 2 + 0.28;
+    ring.position.set(0, sc.y, sc.z);
+    group.add(ring);
+
+    // Kleiner kuscheliger Wickel-Knoten vorn seitlich
+    const wrapKnot = new THREE.Mesh(new THREE.SphereGeometry(0.036 * s, 10, 8), scarfMat);
+    wrapKnot.scale.set(1.22, 0.92, 0.88);
+    wrapKnot.position.set(0.038 * s, sc.y - 0.015 * s, sc.endZ - 0.006 * s);
+    group.add(wrapKnot);
+
+    // Herunterhängendes Schal-Ende vorn
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0.044 * s, sc.endY, sc.endZ);
+    tailGroup.rotation.set(-0.24, 0.16, 0.16);
+
+    const endBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.034 * s, 0.115 * s, 6, 10), scarfMat);
+    endBody.scale.set(1.28, 1.0, 0.44);
+    tailGroup.add(endBody);
+
+    const stripe1 = new THREE.Mesh(new THREE.BoxGeometry(0.088 * s, 0.016 * s, 0.033 * s), stripeMat);
+    stripe1.position.set(0, -0.028 * s, 0);
+    const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.086 * s, 0.012 * s, 0.032 * s), stripeMat);
+    stripe2.position.set(0, -0.056 * s, 0);
+    tailGroup.add(stripe1, stripe2);
+
+    // 3 kleine Creme-Fransen am Schal-Ende
+    const tasselGeo = new THREE.CapsuleGeometry(0.006 * s, 0.026 * s, 4, 6);
+    for (const tx of [-0.024, 0, 0.024]) {
+      const tassel = new THREE.Mesh(tasselGeo, stripeMat);
+      tassel.position.set(tx * s, -0.088 * s, 0);
+      tailGroup.add(tassel);
+    }
+
+    group.add(tailGroup);
+    group.visible = false;
+    group.userData.mount = 'neckMount';
+    accessories.scarf = group;
+  }
+
+  // 3. 🌸 'flowerCrown' — Blütenkranz (grüner Kranz-Torus + Blättchen + 5 pastellfarbene Blüten!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_flowerCrown';
+    const fc = fit.flowerCrown;
+    const s = fc.scale;
+    const r = fc.radius;
+
+    const vineMat = new THREE.MeshStandardMaterial({
+      color: '#5fa354',
+      bumpMap: bump,
+      bumpScale: 0.02,
+      roughness: 0.84
+    });
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: '#74b862',
+      roughness: 0.78
+    });
+    const centerMat = new THREE.MeshStandardMaterial({
+      color: '#f7c844',
+      emissive: '#805c0a',
+      emissiveIntensity: 0.14,
+      roughness: 0.5
+    });
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0145 * s, 10, 24), vineMat);
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+
+    // 5 pastellfarbene Blüten (Sakura-Rosa, Butterblume, Lavendel, Mint, Pfirsich)
+    const pastelHexes = ['#ffb3c9', '#ffe285', '#cbb7f7', '#a6e5d2', '#ffbfa0'];
+    const petalGeo = new THREE.SphereGeometry(0.0165 * s, 8, 6);
+    const coreGeo = new THREE.SphereGeometry(0.013 * s, 8, 6);
+    const leafGeo = new THREE.SphereGeometry(0.02 * s, 8, 6);
+
+    for (let i = 0; i < 5; i++) {
+      // Blüten schön vorn-rundherum verteilen (vordere Blüte zentriert auf der Stirn!)
+      const angle = (i / 5) * Math.PI * 2 + Math.PI * 0.5;
+      const fx = Math.cos(angle) * r;
+      const fz = Math.sin(angle) * r;
+
+      const bloomGroup = new THREE.Group();
+      bloomGroup.position.set(fx, 0.016 * s, fz);
+      bloomGroup.rotation.y = -angle;
+      bloomGroup.rotation.z = -0.22;
+
+      const petalMat = new THREE.MeshStandardMaterial({
+        color: pastelHexes[i],
+        bumpMap: bump,
+        bumpScale: 0.015,
+        roughness: 0.62
+      });
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, petalMat);
+        petal.scale.set(1.05, 0.48, 1.05);
+        petal.position.set(Math.cos(pa) * 0.017 * s, 0.002 * s, Math.sin(pa) * 0.017 * s);
+        bloomGroup.add(petal);
+      }
+      const core = new THREE.Mesh(coreGeo, centerMat);
+      core.scale.set(1.0, 0.65, 1.0);
+      core.position.y = 0.008 * s;
+      bloomGroup.add(core);
+      group.add(bloomGroup);
+
+      // Kleines Blättchen zwischen den Blüten
+      const leafAngle = angle + Math.PI / 5;
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.scale.set(1.25, 0.35, 0.65);
+      leaf.position.set(Math.cos(leafAngle) * (r + 0.01 * s), 0.006 * s, Math.sin(leafAngle) * (r + 0.01 * s));
+      leaf.rotation.y = -leafAngle;
+      leaf.rotation.z = 0.32;
+      group.add(leaf);
+    }
+
+    const useLopAdjust = isLop && sp === 'rabbit';
+    group.position.set(0, useLopAdjust ? 0.002 : fc.y, useLopAdjust ? 0.012 : fc.z);
+    group.rotation.x = useLopAdjust ? 0.08 : fc.rotX;
+    group.visible = false;
+    group.userData.mount = 'headMount';
+    accessories.flowerCrown = group;
+  }
+
+  // 4. 🕶️ 'sunglasses' — Coole Sonnenbrille (dunkle abgerundete Gläser + goldener Steg & Bügel, spezies-spezifisch!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_sunglasses';
+    const sg = fit.sunglasses;
+    const s = sg.scale;
+
+    const lensMat = new THREE.MeshPhysicalMaterial({
+      color: '#181c28',
+      emissive: '#0c1020',
+      emissiveIntensity: 0.12,
+      roughness: 0.06,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05
+    });
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: '#e8bc54',
+      roughness: 0.26,
+      metalness: 0.82
+    });
+    const glintMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.45
+    });
+
+    const lensGeo = new THREE.CylinderGeometry(sg.lensR, sg.lensR, 0.012 * s, 20);
+    lensGeo.rotateX(Math.PI / 2);
+    const rimGeo = new THREE.TorusGeometry(sg.lensR * 1.02, 0.0075 * s, 8, 22);
+
+    for (const side of [-1, 1]) {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * sg.eyeX, 0, 0);
+      // Leichte ergonomische Wölbung entlang der Kopfkontur
+      eyeGroup.rotation.y = side * (sp === 'bird' ? 0.34 : 0.16);
+
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.scale.set(1.06, 0.86, 1.0);
+      const rim = new THREE.Mesh(rimGeo, frameMat);
+      rim.scale.set(1.06, 0.86, 1.0);
+
+      // Cooler schräger Glanzstreifen auf dem Brillenglas
+      const glint = new THREE.Mesh(
+        new THREE.PlaneGeometry(sg.lensR * 0.55, sg.lensR * 0.18),
+        glintMat
+      );
+      glint.position.set(-sg.lensR * 0.2, sg.lensR * 0.22, 0.0075 * s);
+      glint.rotation.z = 0.62;
+
+      eyeGroup.add(lens, rim, glint);
+      group.add(eyeGroup);
+
+      // Dünner goldener Brillenbügel seitlich am Kopf entlang
+      const outerX = side * (sg.eyeX + sg.lensR * 0.96);
+      const temple = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0045 * s, 0.004 * s, sg.templeLen, 6),
+        frameMat
+      );
+      temple.rotation.x = Math.PI / 2;
+      temple.rotation.z = side * -0.14;
+      temple.position.set(
+        lerp(outerX, side * sg.earSpread, 0.5),
+        0.008 * s,
+        -sg.templeLen * 0.48
+      );
+      group.add(temple);
+    }
+
+    // Dünner goldener Nasensteg zwischen beiden Gläsern
+    const bridgeWidth = Math.max(0.018, (sg.eyeX - sg.lensR * 0.88) * 2);
+    const bridge = new THREE.Mesh(
+      new THREE.TorusGeometry(bridgeWidth * 0.52, 0.0055 * s, 6, 12, Math.PI),
+      frameMat
+    );
+    bridge.position.set(0, 0.008 * s, 0.004 * s);
+    group.add(bridge);
+
+    group.position.set(0, sg.y, sg.z);
+    group.visible = false;
+    group.userData.mount = 'headPivot';
+    accessories.sunglasses = group;
+  }
+
+  // 5. 🎉 'partyHat' — Party-Hut (bunter Kegel mit Punkten, Rüschenrand & flauschigem weißem Bommel, leicht schräg!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_partyHat';
+    const ph = fit.partyHat;
+    const s = ph.scale;
+
+    const coneMat = new THREE.MeshPhysicalMaterial({
+      color: '#4fc3d9',
+      bumpMap: bump,
+      bumpScale: 0.022,
+      roughness: 0.72,
+      sheen: 0.5,
+      sheenColor: new THREE.Color('#c9f6ff')
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: '#ffdf6b',
+      bumpMap: bump,
+      bumpScale: 0.02,
+      roughness: 0.72
+    });
+    const pomMat = new THREE.MeshPhysicalMaterial({
+      color: '#fffcf5',
+      bumpMap: bump,
+      bumpScale: 0.036,
+      roughness: 0.94,
+      sheen: 0.7,
+      sheenColor: new THREE.Color('#ffffff')
+    });
+
+    const coneR = 0.072 * s;
+    const coneH = 0.185 * s;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 18), coneMat);
+    cone.position.y = coneH * 0.5;
+    group.add(cone);
+
+    // Verspielter Rüschen-/Pommel-Saum am unteren Rand
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(coneR * 0.98, 0.013 * s, 8, 20), trimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.006 * s;
+    group.add(rim);
+
+    // Bunte Konfetti-Pünktchen rund um den Kegel
+    const dotColors = ['#ff85ab', '#ffe066', '#98e67e', '#b99cff', '#ffaa6b'];
+    const dotGeo = new THREE.SphereGeometry(0.0115 * s, 8, 6);
+    for (let row = 0; row < 2; row++) {
+      const frac = row === 0 ? 0.3 : 0.62;
+      const y = frac * coneH;
+      const rr = (1 - frac) * coneR + 0.004 * s;
+      const count = row === 0 ? 6 : 4;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + row * 0.55;
+        const dotMat = new THREE.MeshStandardMaterial({
+          color: dotColors[(i + row * 2) % dotColors.length],
+          roughness: 0.55
+        });
+        const dot = new THREE.Mesh(dotGeo, dotMat);
+        dot.position.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
+        group.add(dot);
+      }
+    }
+
+    // Großer flauschiger weißer Bommel ganz oben!
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032 * s, 12, 10), pomMat);
+    pom.position.y = coneH + 0.014 * s;
+    group.add(pom);
+
+    const useLopAdjust = isLop && sp === 'rabbit';
+    group.position.set(ph.x, useLopAdjust ? -0.004 : ph.y, useLopAdjust ? 0.01 : ph.z);
+    group.rotation.set(useLopAdjust ? 0.08 : ph.rotX, 0, ph.rotZ);
+    group.visible = false;
+    group.userData.mount = 'headMount';
+    accessories.partyHat = group;
+  }
+
+  // 6. 👑 'crown' — Goldkrone (glänzende goldene Zackenkrone + Samtkissen + bunte Mini-Edelsteine!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_crown';
+    const cr = fit.crown;
+    const s = cr.scale;
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#f5c542',
+      emissive: '#614306',
+      emissiveIntensity: 0.16,
+      roughness: 0.2,
+      metalness: 0.85
+    });
+    const velvetMat = new THREE.MeshPhysicalMaterial({
+      color: '#b02848',
+      bumpMap: bump,
+      bumpScale: 0.025,
+      roughness: 0.9,
+      sheen: 0.7,
+      sheenColor: new THREE.Color('#ff8ea8')
+    });
+
+    const r = 0.072 * s;
+    // Unterer Schmuckring
+    const baseRim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.96, 0.01 * s, 8, 20), goldMat);
+    baseRim.rotation.x = Math.PI / 2;
+    baseRim.position.y = 0.006 * s;
+    group.add(baseRim);
+
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 1.12, r * 0.94, 0.056 * s, 18),
+      goldMat
+    );
+    band.position.y = 0.032 * s;
+    group.add(band);
+
+    // Kleines königliches Samt-Innenkissen
+    const cushion = new THREE.Mesh(new THREE.SphereGeometry(r * 0.86, 12, 8), velvetMat);
+    cushion.scale.set(1, 0.52, 1);
+    cushion.position.y = 0.052 * s;
+    group.add(cushion);
+
+    // 5 goldene Zacken mit glänzenden Perlen + 5 bunte Mini-Edelsteine rundherum!
+    const gemColors = ['#f03c62', '#3d95f5', '#3ec97c', '#b76bf5', '#ffa834'];
+    const spikeGeo = new THREE.ConeGeometry(0.022 * s, 0.056 * s, 6);
+    const pearlGeo = new THREE.SphereGeometry(0.0125 * s, 8, 6);
+    const gemGeo = new THREE.OctahedronGeometry(0.0145 * s, 0);
+
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + Math.PI * 0.5;
+      const sx = Math.cos(a) * r * 1.02;
+      const sz = Math.sin(a) * r * 1.02;
+
+      const spike = new THREE.Mesh(spikeGeo, goldMat);
+      spike.position.set(sx, 0.074 * s, sz);
+      const pearl = new THREE.Mesh(pearlGeo, goldMat);
+      pearl.position.set(sx, 0.104 * s, sz);
+      group.add(spike, pearl);
+
+      const gemMat = new THREE.MeshStandardMaterial({
+        color: gemColors[i % gemColors.length],
+        emissive: gemColors[i % gemColors.length],
+        emissiveIntensity: 0.28,
+        roughness: 0.14,
+        metalness: 0.18
+      });
+      const gem = new THREE.Mesh(gemGeo, gemMat);
+      gem.position.set(Math.cos(a) * r * 1.08, 0.034 * s, Math.sin(a) * r * 1.08);
+      gem.rotation.y = -a;
+      group.add(gem);
+    }
+
+    const useLopAdjust = isLop && sp === 'rabbit';
+    group.position.set(0, useLopAdjust ? -0.002 : cr.y, useLopAdjust ? 0.01 : cr.z);
+    group.rotation.x = useLopAdjust ? 0.06 : cr.rotX;
+    group.visible = false;
+    group.userData.mount = 'headMount';
+    accessories.crown = group;
+  }
+
+  // 7. 🧙 'wizardHat' — Zauberhut (violetter Filz-Spitzhut mit Krempe, goldenem Band & leuchtendem Stern!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_wizardHat';
+    const wh = fit.wizardHat;
+    const s = wh.scale;
+
+    const feltMat = new THREE.MeshPhysicalMaterial({
+      color: '#5c389c',
+      bumpMap: bump,
+      bumpScale: 0.032,
+      roughness: 0.9,
+      sheen: 0.7,
+      sheenRoughness: 0.78,
+      sheenColor: new THREE.Color('#c2a3ff')
+    });
+    const bandMat = new THREE.MeshStandardMaterial({
+      color: '#f2c144',
+      emissive: '#6e4c05',
+      emissiveIntensity: 0.18,
+      roughness: 0.26,
+      metalness: 0.75
+    });
+    const starMat = new THREE.MeshStandardMaterial({
+      color: '#ffe26a',
+      emissive: '#d69918',
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.7
+    });
+
+    // Breite charmante Filz-Krempe
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.142 * s, 0.155 * s, 0.016 * s, 22), feltMat);
+    brim.position.y = 0.008 * s;
+    const brimEdge = new THREE.Mesh(new THREE.TorusGeometry(0.148 * s, 0.011 * s, 8, 24), feltMat);
+    brimEdge.rotation.x = Math.PI / 2;
+    brimEdge.position.y = 0.008 * s;
+    group.add(brim, brimEdge);
+
+    // Goldenes Hutband
+    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.082 * s, 0.092 * s, 0.034 * s, 18), bandMat);
+    hatBand.position.y = 0.032 * s;
+    group.add(hatBand);
+
+    // Unterer Spitzhut-Kegel
+    const lowerCone = new THREE.Mesh(new THREE.CylinderGeometry(0.044 * s, 0.084 * s, 0.115 * s, 18), feltMat);
+    lowerCone.position.y = 0.102 * s;
+    group.add(lowerCone);
+
+    // Verspielt leicht abgeknickte Zauberhut-Spitze
+    const tipGroup = new THREE.Group();
+    tipGroup.position.set(0, 0.152 * s, 0);
+    tipGroup.rotation.set(-0.34, 0, -0.26);
+    const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.046 * s, 0.125 * s, 16), feltMat);
+    tipCone.position.y = 0.056 * s;
+    tipGroup.add(tipCone);
+    group.add(tipGroup);
+
+    // Kleiner leuchtender 5-zackiger Gold-Stern vorn am Hut!
+    const starGeo = new THREE.ExtrudeGeometry(createStarShape(0.028 * s, 0.0125 * s, 5), {
+      depth: 0.009 * s,
+      bevelEnabled: true,
+      bevelThickness: 0.003 * s,
+      bevelSize: 0.0025 * s,
+      bevelSegments: 2
+    });
+    starGeo.center();
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(0, 0.088 * s, 0.074 * s);
+    star.rotation.x = -0.26;
+    group.add(star);
+
+    // Zwei winzige Funkel-Sternchen seitlich am Hut
+    const miniStarGeo = new THREE.OctahedronGeometry(0.0095 * s, 0);
+    for (const [mx, my, mz] of [[-0.052, 0.125, 0.042], [0.054, 0.11, 0.044]]) {
+      const ms = new THREE.Mesh(miniStarGeo, starMat);
+      ms.position.set(mx * s, my * s, mz * s);
+      group.add(ms);
+    }
+
+    const useLopAdjust = isLop && sp === 'rabbit';
+    group.position.set(0, useLopAdjust ? -0.008 : wh.y, useLopAdjust ? 0.008 : wh.z);
+    group.rotation.set(useLopAdjust ? 0.06 : wh.rotX, 0, wh.rotZ);
+    group.visible = false;
+    group.userData.mount = 'headMount';
+    accessories.wizardHat = group;
+  }
+
+  // 8. 🦋 'wings' — Feenflügel (schimmernde pastellblaue/irisierende Schmetterlingsflügel am Rücken, animiert flatternd!)
+  {
+    const group = new THREE.Group();
+    group.name = 'Accessory_wings';
+    const wg = fit.wings;
+    const s = wg.scale;
+
+    const wingMainMat = new THREE.MeshPhysicalMaterial({
+      color: '#a8e6ff',
+      emissive: '#6cc8ff',
+      emissiveIntensity: 0.28,
+      transparent: true,
+      opacity: 0.76,
+      roughness: 0.14,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      side: THREE.DoubleSide
+    });
+    const wingAccentMat = new THREE.MeshPhysicalMaterial({
+      color: '#e6c4ff',
+      emissive: '#c08cff',
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      side: THREE.DoubleSide
+    });
+    const claspMat = new THREE.MeshStandardMaterial({
+      color: '#fff4d6',
+      emissive: '#f5d27a',
+      emissiveIntensity: 0.25,
+      roughness: 0.25,
+      metalness: 0.55
+    });
+
+    // Kleiner perlmutterfarbener Rücken-Verschluss zwischen den Flügeln
+    const clasp = new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 10, 8), claspMat);
+    clasp.scale.set(1.0, 0.58, 1.35);
+    group.add(clasp);
+
+    const upperGeo = new THREE.ExtrudeGeometry(createFairyWingShape(true), {
+      depth: 0.006,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2
+    });
+    const lowerGeo = new THREE.ExtrudeGeometry(createFairyWingShape(false), {
+      depth: 0.005,
+      bevelEnabled: true,
+      bevelThickness: 0.0025,
+      bevelSize: 0.0025,
+      bevelSegments: 2
+    });
+
+    const wingPivots = { left: null, right: null };
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * wg.spreadX, wg.y, wg.z);
+      // Leicht nach oben und schräg nach hinten ausgerichtet
+      const baseRotY = side * -0.46;
+      const baseRotZ = side * 0.34;
+      pivot.rotation.set(0.18, baseRotY, baseRotZ);
+      pivot.userData.baseRotY = baseRotY;
+      pivot.userData.baseRotZ = baseRotZ;
+      pivot.userData.side = side;
+
+      const wingHolder = new THREE.Group();
+      wingHolder.scale.set(side * s, s, s);
+
+      const upperMesh = new THREE.Mesh(upperGeo, wingMainMat);
+      upperMesh.position.set(0, 0, -0.003);
+      const lowerMesh = new THREE.Mesh(lowerGeo, wingAccentMat);
+      lowerMesh.position.set(0, 0, -0.002);
+
+      // Zarte gold-irisierende Schimmer-Pünktchen auf dem Oberflügel
+      const spotA = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), claspMat);
+      spotA.scale.set(1.15, 0.85, 0.35);
+      spotA.position.set(0.165, 0.068, 0.003);
+      const spotB = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), claspMat);
+      spotB.scale.set(1.0, 0.9, 0.35);
+      spotB.position.set(0.115, -0.088, 0.003);
+
+      wingHolder.add(upperMesh, lowerMesh, spotA, spotB);
+      pivot.add(wingHolder);
+      group.add(pivot);
+
+      if (side < 0) wingPivots.left = pivot;
+      else wingPivots.right = pivot;
+    }
+
+    group.visible = false;
+    group.userData.mount = 'backMount';
+    group.userData.wingPivots = wingPivots;
+    accessories.wings = group;
+  }
+
+  // Legacy-Kompatibilität: 'bandanaRed' & 'bandanaMint' aus bestehenden Spielständen / Starter-Tieren!
+  for (const [id, hex] of [['bandanaRed', '#c9434b'], ['bandanaMint', '#5ca894']]) {
+    const group = new THREE.Group();
+    group.name = `Accessory_${id}`;
+    const s = fit.scale;
+    const mat = new THREE.MeshStandardMaterial({
+      map: createFeltTexture(hex, '#ffffff', false),
+      bumpMap: bump,
+      bumpScale: 0.025,
+      roughness: 0.88
+    });
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14 * s, 0.022 * s, 8, 18), mat);
+    collar.rotation.x = Math.PI / 2 + 0.3;
+    collar.position.set(0, 0.02 * s, -0.06 * s);
+
+    const triShape = new THREE.Shape();
+    const tw = 0.135 * s;
+    const th = 0.155 * s;
+    triShape.moveTo(-tw, 0);
+    triShape.lineTo(tw, 0);
+    triShape.lineTo(0, -th);
+    triShape.closePath();
+
+    const triGeo = new THREE.ExtrudeGeometry(triShape, {
+      depth: 0.018 * s,
+      bevelEnabled: true,
+      bevelThickness: 0.008 * s,
+      bevelSize: 0.008 * s,
+      bevelSegments: 2
+    });
+    const bib = new THREE.Mesh(triGeo, mat);
+    bib.position.set(0, 0.01 * s, 0.065 * s);
+    bib.rotation.x = -0.22;
+
+    group.add(collar, bib);
+    group.visible = false;
+    group.userData.mount = 'neckMount';
+    accessories[id] = group;
+  }
+
+  return accessories;
+}
+
+/**
+ * Wechselt das aktive 3D-Accessoire eines Tieres sauber und crash-frei.
+ * Unterstützt alle 8 Accessoires ('bow', 'scarf', 'flowerCrown', 'sunglasses',
+ * 'partyHat', 'crown', 'wizardHat', 'wings') sowie Legacy-IDs und `null` zum Abnehmen.
+ */
+export function setPetAccessory(petVisual, accessoryId) {
+  if (!petVisual || typeof petVisual !== 'object') return false;
+
+  let normalized = accessoryId ? String(accessoryId) : null;
+  if (normalized === 'none' || normalized === '') normalized = null;
+  // Alias für bestehende Shop-/Save-ID 'miniCrown' -> neue schicke Goldkrone 'crown'
+  const resolvedId = normalized === 'miniCrown' ? 'crown' : normalized;
+
+  // Lazy-Creation: erst erstellen, wenn tatsächlich ein Accessoire angezogen wird
+  if (!resolvedId) {
+    if (petVisual._accessoryCache) {
+      for (const accGroup of Object.values(petVisual._accessoryCache)) {
+        if (accGroup) accGroup.visible = false;
+      }
+    }
+    petVisual.currentAccessory = null;
+    petVisual.accessoryGroup = null;
+    petVisual._fairyWingPivots = null;
+    return true;
+  }
+
+  if (!petVisual._accessoryCache) {
+    const species = petVisual.species || petVisual.petData?.species || 'cat';
+    const cache = createAccessoryMeshes(species, { isLop: Boolean(petVisual._isLopRabbit) });
+
+    const headPivot = petVisual.headPivot || petVisual.headGroup || petVisual.head || petVisual.root || petVisual.group;
+    const headMount = petVisual.headAccessoryMount || headPivot;
+    const neckMount = petVisual.neckAccessoryMount || petVisual.spineChest || petVisual.bodyGroup || headPivot;
+    const backMount = petVisual.backAccessoryMount || petVisual.spineMid || petVisual.bodyGroup || petVisual.root || petVisual.group;
+
+    for (const accGroup of Object.values(cache)) {
+      const mountKey = accGroup.userData.mount;
+      const targetParent =
+        mountKey === 'headPivot'
+          ? headPivot
+          : mountKey === 'headMount'
+            ? headMount
+            : mountKey === 'neckMount'
+              ? neckMount
+              : backMount;
+      if (targetParent && typeof targetParent.add === 'function') {
+        targetParent.add(accGroup);
+      }
+      if (typeof petVisual._tagPetMeshes === 'function') {
+        petVisual._tagPetMeshes(accGroup);
+      }
+    }
+    petVisual._accessoryCache = cache;
+  }
+
+  let matchedGroup = null;
+  for (const [id, accGroup] of Object.entries(petVisual._accessoryCache)) {
+    const isActive = id === resolvedId;
+    accGroup.visible = isActive;
+    if (isActive) matchedGroup = accGroup;
+  }
+
+  petVisual.currentAccessory = matchedGroup ? normalized : null;
+  petVisual.accessoryGroup = matchedGroup;
+  petVisual._fairyWingPivots = matchedGroup?.userData?.wingPivots || null;
+  return Boolean(matchedGroup);
+}
+
 export class PetMesh {
   constructor(petData) {
     this.petData = petData || {};
@@ -63,6 +917,7 @@ export class PetMesh {
 
     // Kopf (am Brustsegment aufgehängt, folgt jeder Wirbelsäulenbewegung!)
     this.headPivot = new THREE.Group();
+    this.headGroup = this.headPivot;
     this.spineChest.add(this.headPivot);
 
     // Gelenk- & Ausdrucks-Referenzen
@@ -99,9 +954,13 @@ export class PetMesh {
     this.eyebrows = [];
     this.headAccessoryMount = new THREE.Group();
     this.neckAccessoryMount = new THREE.Group();
+    this.backAccessoryMount = new THREE.Group();
 
     this.currentAccessory = null;
     this.accessoryGroup = null;
+    this._accessoryCache = null;
+    this._fairyWingPivots = null;
+    this.setAccessory = (id) => setPetAccessory(this, id);
 
     // Animations-Zustände
     this._phase = Math.random() * Math.PI * 2;
@@ -661,6 +1520,8 @@ export class PetMesh {
     this.headPivot.add(this.headAccessoryMount);
     this.neckAccessoryMount.position.set(0, 0.05, 0.082);
     this.spineChest.add(this.neckAccessoryMount);
+    this.backAccessoryMount.position.set(0, 0.145, -0.02);
+    this.spineMid.add(this.backAccessoryMount);
 
     // 4 gelenkige Pfötchen mit hellen Söckchen, rosa Pfotenballen & 3 weißen einziehbaren Krallen!
     this.legs.fl = this._buildArticulatedLeg({
@@ -848,6 +1709,8 @@ export class PetMesh {
     this.headPivot.add(this.headAccessoryMount);
     this.neckAccessoryMount.position.set(0, 0.065, 0.115);
     this.spineChest.add(this.neckAccessoryMount);
+    this.backAccessoryMount.position.set(0, 0.172, -0.02);
+    this.spineMid.add(this.backAccessoryMount);
 
     // 4 gelenkige Beine mit süßen rosa Pfotenballen
     const shoulderY = legH - this._bodyBaseY - this._chestBasePos.y;
@@ -1003,6 +1866,8 @@ export class PetMesh {
     this.headPivot.add(this.headAccessoryMount);
     this.neckAccessoryMount.position.set(0, 0.04, 0.065);
     this.spineChest.add(this.neckAccessoryMount);
+    this.backAccessoryMount.position.set(0, 0.142, -0.02);
+    this.spineMid.add(this.backAccessoryMount);
 
     // Vorderpfötchen & große Hoppel-Hinterpfoten
     this.legs.fl = this._buildArticulatedLeg({
@@ -1136,6 +2001,8 @@ export class PetMesh {
     this.headPivot.add(this.headAccessoryMount);
     this.neckAccessoryMount.position.set(0, 0.005, 0.075);
     this.spineChest.add(this.neckAccessoryMount);
+    this.backAccessoryMount.position.set(0, 0.122, -0.015);
+    this.spineMid.add(this.backAccessoryMount);
 
     // Winzige gelenkige Pfötchen
     this.legs.fl = this._buildArticulatedLeg({
@@ -1233,6 +2100,8 @@ export class PetMesh {
     this.headPivot.add(this.headAccessoryMount);
     this.neckAccessoryMount.position.set(0, 0.025, 0.088);
     this.spineChest.add(this.neckAccessoryMount);
+    this.backAccessoryMount.position.set(0, 0.12, -0.04);
+    this.spineMid.add(this.backAccessoryMount);
 
     // 2-teilige artikulierte Flügel (Innenflügel + klappbare Flügelspitze!)
     const innerWingGeo = new THREE.SphereGeometry(0.088, 12, 10);
@@ -1749,124 +2618,7 @@ export class PetMesh {
   // --- Sichtbare 3D-Accessoires ---
 
   setAccessory(accId) {
-    const normalized = accId || null;
-    if (this.currentAccessory === normalized) return;
-
-    if (this.accessoryGroup) {
-      this.accessoryGroup.parent?.remove(this.accessoryGroup);
-      disposeGroup(this.accessoryGroup);
-      this.accessoryGroup = null;
-    }
-    this.currentAccessory = normalized;
-    if (!normalized) return;
-
-    const acc = new THREE.Group();
-    acc.name = `Accessory_${normalized}`;
-    const sizeScale = clamp((this.speciesMeta.size || 0.45) / 0.48, 0.58, 1.25);
-
-    if (normalized === 'bandanaRed' || normalized === 'bandanaMint') {
-      const hex = normalized === 'bandanaRed' ? '#c9434b' : '#5ca894';
-      const mat = new THREE.MeshStandardMaterial({
-        map: createFeltTexture(hex, '#ffffff', false),
-        bumpMap: createFeltBumpMap(),
-        bumpScale: 0.025,
-        roughness: 0.88
-      });
-
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14 * sizeScale, 0.022 * sizeScale, 8, 18), mat);
-      collar.rotation.x = Math.PI / 2 + 0.3;
-      collar.position.set(0, 0.02 * sizeScale, -0.06 * sizeScale);
-
-      const triShape = new THREE.Shape();
-      const tw = 0.135 * sizeScale;
-      const th = 0.155 * sizeScale;
-      triShape.moveTo(-tw, 0);
-      triShape.lineTo(tw, 0);
-      triShape.lineTo(0, -th);
-      triShape.closePath();
-
-      const triGeo = new THREE.ExtrudeGeometry(triShape, {
-        depth: 0.018 * sizeScale,
-        bevelEnabled: true,
-        bevelThickness: 0.008 * sizeScale,
-        bevelSize: 0.008 * sizeScale,
-        bevelSegments: 2
-      });
-      const bib = new THREE.Mesh(triGeo, mat);
-      bib.position.set(0, 0.01 * sizeScale, 0.065 * sizeScale);
-      bib.rotation.x = -0.22;
-
-      acc.add(collar, bib);
-      this.neckAccessoryMount.add(acc);
-    } else if (normalized === 'flowerCrown') {
-      const vineMat = new THREE.MeshStandardMaterial({ color: '#6ca859', roughness: 0.8 });
-      const petalMat = new THREE.MeshStandardMaterial({ color: '#fffcf2', roughness: 0.65 });
-      const centerMat = new THREE.MeshStandardMaterial({ color: '#f5c749', roughness: 0.55 });
-      const r = 0.105 * sizeScale;
-
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.014 * sizeScale, 8, 22), vineMat);
-      ring.rotation.x = Math.PI / 2;
-      acc.add(ring);
-
-      const flowerCount = 6;
-      const petalGeo = new THREE.SphereGeometry(0.028 * sizeScale, 8, 6);
-      const coreGeo = new THREE.SphereGeometry(0.015 * sizeScale, 6, 6);
-      for (let i = 0; i < flowerCount; i++) {
-        const a = (i / flowerCount) * Math.PI * 2;
-        const fx = Math.cos(a) * r;
-        const fz = Math.sin(a) * r;
-        const bloom = new THREE.Mesh(petalGeo, petalMat);
-        bloom.scale.set(1.1, 0.5, 1.1);
-        bloom.position.set(fx, 0.018 * sizeScale, fz);
-        const core = new THREE.Mesh(coreGeo, centerMat);
-        core.position.set(fx, 0.028 * sizeScale, fz);
-        acc.add(bloom, core);
-      }
-      this.headAccessoryMount.add(acc);
-    } else if (normalized === 'miniCrown') {
-      const goldMat = new THREE.MeshStandardMaterial({
-        color: '#f4c542',
-        roughness: 0.22,
-        metalness: 0.82
-      });
-      const gemMat = new THREE.MeshStandardMaterial({
-        color: '#e04f68',
-        emissive: '#7a1629',
-        emissiveIntensity: 0.35,
-        roughness: 0.18
-      });
-      const r = 0.068 * sizeScale;
-
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 1.12, r * 0.92, 0.055 * sizeScale, 14),
-        goldMat
-      );
-      band.position.y = 0.025 * sizeScale;
-      acc.add(band);
-
-      const spikeGeo = new THREE.ConeGeometry(0.022 * sizeScale, 0.055 * sizeScale, 6);
-      const pearlGeo = new THREE.SphereGeometry(0.012 * sizeScale, 6, 6);
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const sx = Math.cos(a) * r;
-        const sz = Math.sin(a) * r;
-        const spike = new THREE.Mesh(spikeGeo, goldMat);
-        spike.position.set(sx, 0.065 * sizeScale, sz);
-        const pearl = new THREE.Mesh(pearlGeo, goldMat);
-        pearl.position.set(sx, 0.095 * sizeScale, sz);
-        acc.add(spike, pearl);
-      }
-      const gem = new THREE.Mesh(new THREE.SphereGeometry(0.016 * sizeScale, 8, 6), gemMat);
-      gem.position.set(0, 0.03 * sizeScale, r * 1.05);
-      acc.add(gem);
-
-      this.headAccessoryMount.add(acc);
-    } else {
-      return;
-    }
-
-    this._tagPetMeshes(acc);
-    this.accessoryGroup = acc;
+    return setPetAccessory(this, accId);
   }
 
   // --- Zustands-Auflösung ---
@@ -4909,6 +5661,26 @@ export class PetMesh {
           const restEyeOpen = isUnwell && !isCarried ? 0.68 : 1.0;
           this.openEyesGroup.scale.y = lerp(this.openEyesGroup.scale.y, restEyeOpen, smooth);
         }
+      }
+    }
+
+    // Sanftes Feenflügel-Flattern im Takt von Atmung, Laufen & Freudesprüngen!
+    if (this._fairyWingPivots && this.accessoryGroup && this.accessoryGroup.visible) {
+      const { left, right } = this._fairyWingPivots;
+      const isMoving = speed > 0.12;
+      const isExcited = isBinky || isAnyTrick || jumpOffset > 0.04 || flyHeight > 0.05;
+      const flutterFreq = isSleep ? 1.4 : isExcited ? 16.0 : isMoving ? 10.5 : 3.4;
+      const flutterAmp = isSleep ? 0.06 : isExcited ? 0.44 : isMoving ? 0.28 : 0.14;
+      const wave = Math.sin(t * flutterFreq) * flutterAmp;
+      const sleepFold = isSleep ? 0.26 : 0;
+
+      for (const pivot of [left, right]) {
+        if (!pivot) continue;
+        const side = pivot.userData.side || 1;
+        const targetY = (pivot.userData.baseRotY || 0) + side * (wave * 0.72 - sleepFold);
+        const targetZ = (pivot.userData.baseRotZ || 0) + side * (wave * 0.85 - sleepFold * 0.65);
+        pivot.rotation.y = lerp(pivot.rotation.y, targetY, smooth);
+        pivot.rotation.z = lerp(pivot.rotation.z, targetZ, smooth);
       }
     }
   }

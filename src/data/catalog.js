@@ -8,6 +8,7 @@ export const ROOMS = {
     icon: '🛋️',
     unlockedByDefault: true,
     unlockCost: 0,
+    minHouseLevel: 1,
     floorY: 0,
     bounds: { minX: -9.3, maxX: -1.5, minZ: -2.7, maxZ: 2.8 },
     center: { x: -5.5, y: 1.3, z: 0 },
@@ -20,7 +21,8 @@ export const ROOMS = {
     icon: '🍲',
     unlockedByDefault: false,
     requiresRoom: 'living',
-    unlockCost: 45,
+    minHouseLevel: 1,
+    unlockCost: 110,
     floorY: 0,
     bounds: { minX: -0.4, maxX: 5.9, minZ: -2.7, maxZ: 2.8 },
     center: { x: 2.75, y: 1.3, z: 0 },
@@ -33,7 +35,8 @@ export const ROOMS = {
     icon: '🌿',
     unlockedByDefault: false,
     requiresRoom: 'kitchen',
-    unlockCost: 95,
+    minHouseLevel: 1,
+    unlockCost: 260,
     floorY: 0,
     bounds: { minX: 7.2, maxX: 16.8, minZ: -3.6, maxZ: 4.0 },
     center: { x: 12.0, y: 1.2, z: 0.2 },
@@ -46,7 +49,8 @@ export const ROOMS = {
     icon: '✨',
     unlockedByDefault: false,
     requiresRoom: 'garden',
-    unlockCost: 140,
+    minHouseLevel: 3,
+    unlockCost: 490,
     floorY: 4.35,
     bounds: { minX: -8.6, maxX: 4.8, minZ: -2.4, maxZ: 2.3 },
     center: { x: -1.8, y: 5.6, z: 0 },
@@ -59,7 +63,8 @@ export const ROOMS = {
     icon: '🛏️',
     unlockedByDefault: false,
     requiresRoom: 'loft',
-    unlockCost: 220,
+    minHouseLevel: 4,
+    unlockCost: 840,
     floorY: 8.35,
     bounds: { minX: -8.6, maxX: -1.3, minZ: -2.35, maxZ: 2.25 },
     center: { x: -4.95, y: 9.6, z: 0 },
@@ -71,8 +76,9 @@ export const ROOMS = {
     name: 'Seifenblasen-Atelier',
     icon: '🫧',
     unlockedByDefault: false,
-    requiresRoom: 'loft',
-    unlockCost: 280,
+    requiresRoom: 'bedroom',
+    minHouseLevel: 5,
+    unlockCost: 1280,
     floorY: 8.35,
     bounds: { minX: -0.1, maxX: 4.8, minZ: -2.35, maxZ: 2.25 },
     center: { x: 2.35, y: 9.6, z: 0 },
@@ -117,7 +123,8 @@ export const STAIR_SPINE_UPPER = [
 export const GARDEN_UPGRADE = {
   id: 'treehouse',
   name: 'Baumhaus & Teich-Pavillon',
-  cost: 260,
+  requiresRoom: 'garden',
+  cost: 520,
   description: 'Schaltet den leuchtenden Teich-Pavillon, Laternen und extra Garten-Schätze frei.'
 };
 
@@ -366,7 +373,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#241a15',
     earInner: '#f2b1a8',
     quirks: ['foodie', 'boxKing'],
-    cost: 65,
+    cost: 210,
     bio: 'Kugelrunder Goldhamster mit immer vollen Backen. Baut sich heimlich Vorratslager in jedem Winkel.'
   },
   {
@@ -379,7 +386,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#473026',
     earInner: '#f4b6b6',
     quirks: ['sunSeeker', 'butterflyHunter'],
-    cost: 85,
+    cost: 340,
     bio: 'Flauschiges Zwergkaninchen mit Samtohren. Macht vor Freude kleine Luftsprünge (Binkies!) im Gras.'
   },
   {
@@ -392,7 +399,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#1f2626',
     earInner: '#f7c96e',
     quirks: ['earlyBird', 'explorer'],
-    cost: 95,
+    cost: 480,
     bio: 'Fröhlicher Wellensittich, der morgens kleine Melodien pfeift und am liebsten von oben alles beobachtet.'
   },
   {
@@ -405,7 +412,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#5c7c99',
     earInner: '#f4b4b0',
     quirks: ['cuddleBug', 'sunSeeker'],
-    cost: 120,
+    cost: 640,
     bio: 'Sanfte Glückskatze mit weichem Filzfell. Schläft gern eingerollt neben anderen Tieren.'
   },
   {
@@ -418,7 +425,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#362315',
     earInner: '#c48660',
     quirks: ['peacekeeper', 'foodie'],
-    cost: 150,
+    cost: 820,
     bio: 'Kurzbeiniger Corgi-Wuschel mit riesigem Herz. Passt liebevoll auf alle kleineren Mitbewohner auf.'
   },
   {
@@ -431,7 +438,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#e8c44d',
     earInner: '#9e7d82',
     quirks: ['nightOwl', 'zoomieFan'],
-    cost: 170,
+    cost: 1020,
     bio: 'Geheimnisvolle Samtkatze mit goldenen Augen. Liebt Glühwürmchen und abendliche Flitzrunden.'
   },
   {
@@ -444,7 +451,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#33221a',
     earInner: '#e3a8a1',
     quirks: ['treasureDigger', 'explorer'],
-    cost: 190,
+    cost: 1240,
     bio: 'Neugieriges Widderkaninchen mit Schlappohren. Buddelt voller Begeisterung im Garten nach Talern.'
   },
   {
@@ -457,7 +464,7 @@ export const ADOPTION_POOL = [
     eyeColor: '#1f261e',
     earInner: '#f2b857',
     quirks: ['tvWatcher', 'cuddleBug'],
-    cost: 210,
+    cost: 1480,
     bio: 'Frecher grüner Sittich, der gern auf dem Kratzbaum landet und mit den Fischen im TV plaudert.'
   }
 ];
@@ -471,10 +478,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'box',
     icon: '📦',
-    price: 35,
+    price: 65,
     currency: 'coins',
     radius: 0.72,
-    allowedRooms: ['living', 'kitchen', 'loft'],
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
     desc: 'Mit Pfotenabdruck! Katzen & Hamster lieben es, hinein- und hinauszuspringen.'
   },
   {
@@ -483,10 +490,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'cushion',
     icon: '🛏️',
-    price: 55,
+    price: 130,
     currency: 'coins',
     radius: 0.85,
-    allowedRooms: ['living', 'kitchen', 'loft'],
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
     desc: 'Superweiches Filzkissen – regeneriert Energie 40 % schneller.'
   },
   {
@@ -495,10 +502,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'scratch',
     icon: '🪵',
-    price: 85,
+    price: 245,
     currency: 'coins',
     radius: 0.85,
-    allowedRooms: ['living', 'loft'],
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
     desc: 'Sisalstamm mit Aussichtsplattform. Ideal für Katzen und Vögel.'
   },
   {
@@ -507,10 +514,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'box',
     icon: '🌀',
-    price: 70,
+    price: 190,
     currency: 'coins',
     radius: 0.8,
-    allowedRooms: ['living', 'loft', 'garden'],
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Katzen, Kaninchen und Hamster lieben es, hindurchzuflitzen!'
   },
   {
@@ -519,10 +526,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'wheel',
     icon: '🎡',
-    price: 60,
+    price: 155,
     currency: 'coins',
     radius: 0.55,
-    allowedRooms: ['living', 'loft'],
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
     desc: 'Speziell für Hamster (z. B. Keks im Tierheim 🐾) – dreht sich flüsterleise beim Sprinten!'
   },
   {
@@ -531,10 +538,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'perch',
     icon: '🌿',
-    price: 65,
+    price: 165,
     currency: 'coins',
     radius: 0.65,
-    allowedRooms: ['living', 'loft', 'garden'],
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Gemütlicher Naturast mit Glöckchen – Lieblingsplatz für Vögel.'
   },
   {
@@ -543,10 +550,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'sun',
     icon: '🪴',
-    price: 45,
+    price: 85,
     currency: 'coins',
     radius: 0.55,
-    allowedRooms: ['living', 'kitchen', 'loft', 'garden'],
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Duftet herrlich! Hebt die Stimmung aller Tiere im Raum.'
   },
   {
@@ -555,10 +562,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'sun',
     icon: '🌼',
-    price: 95,
+    price: 295,
     currency: 'coins',
     radius: 0.9,
-    allowedRooms: ['garden', 'loft'],
+    allowedRooms: ['garden', 'loft', 'bedroom', 'atelier'],
     desc: 'Gemütliche Garten-Liege zum Sonnenbaden und Schmetterlinge beobachten.'
   },
   {
@@ -567,10 +574,10 @@ export const SHOP_ITEMS = [
     category: 'furniture',
     topic: 'cushion',
     icon: '🌟',
-    price: 3,
+    price: 6,
     currency: 'bells',
     radius: 0.9,
-    allowedRooms: ['living', 'loft'],
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
     desc: 'Edles Samtkissen mit Goldquasten – beschert süße Sternenträume.'
   },
   // Tier-Accessoires (direkt in 3D tragbar!)
@@ -579,7 +586,7 @@ export const SHOP_ITEMS = [
     name: 'Rotes Halstuch',
     category: 'accessory',
     icon: '🧣',
-    price: 40,
+    price: 90,
     currency: 'coins',
     color: '#c9434b',
     desc: 'Klassisches kleines Abenteurer-Halstuch.'
@@ -589,7 +596,7 @@ export const SHOP_ITEMS = [
     name: 'Minzgrünes Halstuch',
     category: 'accessory',
     icon: '🎀',
-    price: 40,
+    price: 95,
     currency: 'coins',
     color: '#5ca894',
     desc: 'Frisches Pastell-Halstuch für echte Naturfreunde.'
@@ -599,7 +606,7 @@ export const SHOP_ITEMS = [
     name: 'Gänseblümchen-Kranz',
     category: 'accessory',
     icon: '🌸',
-    price: 80,
+    price: 220,
     currency: 'coins',
     color: '#f5c76b',
     desc: 'Handgeflochtener Blütenkranz für den Kopf.'
@@ -609,7 +616,7 @@ export const SHOP_ITEMS = [
     name: 'Kleine Goldkrone',
     category: 'accessory',
     icon: '👑',
-    price: 4,
+    price: 8,
     currency: 'bells',
     color: '#f4c542',
     desc: 'Für den unbestrittenen Chef des Hauses.'
@@ -633,7 +640,7 @@ export const QUEST_TEMPLATES = [
     title: 'Streichle ein Tier, bis es schnurrt',
     icon: '💕',
     target: 3,
-    rewardCoins: 22,
+    rewardCoins: 12,
     rewardBells: 0,
     event: 'pet',
     hint: 'Wähle unten „🤚 Streicheln“ und fahre sanft über ein Tier, bis Herzchen & Schnurren erscheinen.'
@@ -643,7 +650,7 @@ export const QUEST_TEMPLATES = [
     title: 'Fülle den Futternapf in der Küche',
     icon: '🍲',
     target: 1,
-    rewardCoins: 20,
+    rewardCoins: 12,
     rewardBells: 0,
     event: 'feed',
     hint: 'Klicke unten auf „🥣 Näpfe füllen“ oder direkt auf die Näpfe in der Küche, sobald Futter oder Wasser fehlt.'
@@ -653,7 +660,7 @@ export const QUEST_TEMPLATES = [
     title: 'Spiele mit Band, Ball oder Laser',
     icon: '🧶',
     target: 4,
-    rewardCoins: 26,
+    rewardCoins: 14,
     rewardBells: 0,
     event: 'play',
     hint: 'Wähle unten „🎀 Rotes Band“, „🎾 Hüpfball“ oder „🔴 Lichtpunkt“ und spiele aktiv mit deinen Tieren.'
@@ -663,8 +670,8 @@ export const QUEST_TEMPLATES = [
     title: 'Knipse ein Polaroid fürs Album',
     icon: '📸',
     target: 1,
-    rewardCoins: 28,
-    rewardBells: 1,
+    rewardCoins: 12,
+    rewardBells: 0,
     event: 'photo',
     hint: 'Tippe oben rechts auf das Kamera-Symbol „📸“, um ein Erinnerungsfoto für dein Polaroid-Album zu knipsen.'
   },
@@ -673,7 +680,7 @@ export const QUEST_TEMPLATES = [
     title: 'Wirf 2 knusprige Leckerlis',
     icon: '🍤',
     target: 2,
-    rewardCoins: 22,
+    rewardCoins: 12,
     rewardBells: 0,
     event: 'treat',
     hint: 'Wähle unten „🍤 Leckerli“ und tippe auf den Boden neben ein hungriges Tier, bis es das Leckerli aufknuspert.'
@@ -683,7 +690,7 @@ export const QUEST_TEMPLATES = [
     title: 'Tauche in den 3D-Raum-Modus ein',
     icon: '🏠',
     target: 1,
-    rewardCoins: 20,
+    rewardCoins: 12,
     rewardBells: 0,
     event: 'enter3d',
     hint: 'Klicke oben auf einen Raum-Tab („🛋️ Wohnzimmer“, „🍲 Küche“, „🌿 Garten“ oder „✨ Dachboden“) oder doppelt auf ein Tier.'
@@ -693,8 +700,8 @@ export const QUEST_TEMPLATES = [
     title: 'Stelle ein neues Möbelstück auf',
     icon: '🪑',
     target: 1,
-    rewardCoins: 30,
-    rewardBells: 1,
+    rewardCoins: 16,
+    rewardBells: 0,
     event: 'decorate',
     hint: 'Öffne unten „🛋️ Einrichten“, wähle ein Möbelstück und tippe dann in den passenden Raum, um es aufzustellen.'
   },
@@ -703,8 +710,8 @@ export const QUEST_TEMPLATES = [
     title: 'Adoptiere ein weiteres Haustier',
     icon: '🐾',
     target: 1,
-    rewardCoins: 35,
-    rewardBells: 2,
+    rewardCoins: 22,
+    rewardBells: 1,
     event: 'adopt',
     hint: 'Öffne unten „🐾 Adoptieren“ und hole dir einen neuen tierischen Mitbewohner aus dem Tierheim.'
   },
@@ -713,7 +720,7 @@ export const QUEST_TEMPLATES = [
     title: 'Räume kurz das Haus / die Schätze auf',
     icon: '✨',
     target: 2,
-    rewardCoins: 24,
+    rewardCoins: 13,
     rewardBells: 0,
     event: 'collect',
     hint: 'Sammle funkelnde Garten-Schätze per Klick ein oder reinige das „🧹 Katzenklo“ in der Küche.'
@@ -727,7 +734,7 @@ export const MOMENT_BADGES = [
     icon: '📦',
     name: 'Karton-König',
     desc: 'Wenn ich passe, sitze ich!',
-    rewardCoins: 25,
+    rewardCoins: 15,
     rewardBells: 0
   },
   {
@@ -735,7 +742,7 @@ export const MOMENT_BADGES = [
     icon: '🐈',
     name: 'Großer Katzenbuckel',
     desc: 'Einen echten Katzenbuckel beobachtet',
-    rewardCoins: 25,
+    rewardCoins: 15,
     rewardBells: 0
   },
   {
@@ -743,7 +750,7 @@ export const MOMENT_BADGES = [
     icon: '🐾',
     name: 'Milchtritt-Meister',
     desc: 'Seliges Treteln mit Schnurren',
-    rewardCoins: 25,
+    rewardCoins: 15,
     rewardBells: 0
   },
   {
@@ -751,7 +758,7 @@ export const MOMENT_BADGES = [
     icon: '💛',
     name: 'Bauch-Vertrauen',
     desc: 'Ein Tier hat dir vertrauensvoll den Bauch gezeigt',
-    rewardCoins: 30,
+    rewardCoins: 20,
     rewardBells: 1
   },
   {
@@ -759,7 +766,7 @@ export const MOMENT_BADGES = [
     icon: '👯',
     name: 'Echte Freundschaft',
     desc: 'Zwei Tiere beim Kuscheln oder gegenseitigen Putzen',
-    rewardCoins: 30,
+    rewardCoins: 20,
     rewardBells: 0
   },
   {
@@ -767,7 +774,7 @@ export const MOMENT_BADGES = [
     icon: '🌀',
     name: 'Schwanz-Wirbelwind',
     desc: 'Übermütiges Im-Kreis-Wirbeln',
-    rewardCoins: 20,
+    rewardCoins: 14,
     rewardBells: 0
   },
   {
@@ -775,7 +782,7 @@ export const MOMENT_BADGES = [
     icon: '🪙',
     name: 'Schatzfinder',
     desc: 'Einen ausgebuddelten Garten-Schatz gesammelt',
-    rewardCoins: 25,
+    rewardCoins: 16,
     rewardBells: 0
   },
   {
@@ -783,15 +790,15 @@ export const MOMENT_BADGES = [
     icon: '📸',
     name: 'Erinnerungs-Sammler',
     desc: 'Erstes Polaroid-Foto geknipst',
-    rewardCoins: 25,
-    rewardBells: 1
+    rewardCoins: 16,
+    rewardBells: 0
   },
   {
     id: 'rainy_cozy',
     icon: '🌧️',
     name: 'Regen-Gemütlichkeit',
     desc: 'Tiere suchen bei Regen gemütlich drinnen Schutz',
-    rewardCoins: 25,
+    rewardCoins: 16,
     rewardBells: 0
   },
   {
@@ -799,8 +806,8 @@ export const MOMENT_BADGES = [
     icon: '✨',
     name: 'Dachboden-Pionier',
     desc: 'Den Kuschel-Dachboden freigeschaltet',
-    rewardCoins: 40,
-    rewardBells: 2
+    rewardCoins: 30,
+    rewardBells: 1
   }
 ];
 
@@ -866,13 +873,13 @@ export const CARRY_ITEMS = [
 
 // Haus-Stufen & Fortschrittspfad für spürbare Motivation & klare nächste Ziele
 export const HOUSE_LEVELS = [
-  { level: 1, xp: 0, title: 'Gemütlicher Einzug', icon: '🏡', rewardHint: 'Wohnzimmer, Küche, Garten & 2 Jukebox-Stücke' },
-  { level: 2, xp: 60, title: 'Pfoten-Freund', icon: '🐾', rewardHint: 'Erste Wusel-Wünsche & Garten-Walzer freispielen' },
-  { level: 3, xp: 145, title: 'Haus-Flüsterer', icon: '💛', rewardHint: 'Dachboden (140 🪙) & Samtpfoten Lo-Fi im Blick' },
-  { level: 4, xp: 260, title: 'Wusel-Architekt', icon: '🛋️', rewardHint: 'Neues Tier adoptieren & Regen-Café freischalten' },
-  { level: 5, xp: 400, title: '2.-Stock-Entdecker', icon: '🛏️', rewardHint: 'Traum-Schlafzimmer & Geheimer Socken-Schrank!' },
-  { level: 6, xp: 580, title: 'Seifenblasen-Meister', icon: '🫧', rewardHint: 'Wintergarten-Atelier, Teleskop & Baumhaus-Pavillon' },
-  { level: 7, xp: 800, title: 'Großes Tierparadies', icon: '🌟', rewardHint: 'Alle 8 Musikstücke, gesunde Impf-Truppe & volle Etagen!' }
+  { level: 1, xp: 0, title: 'Gemütlicher Einzug', icon: '🏡', rewardHint: 'Wohnzimmer & Küche (110 🪙), erste Wünsche & 2 Jukebox-Stücke' },
+  { level: 2, xp: 120, title: 'Pfoten-Freund', icon: '🐾', rewardHint: 'Sonnengarten (260 🪙), 2. Tier adoptieren & Garten-Walzer' },
+  { level: 3, xp: 320, title: 'Haus-Flüsterer', icon: '💛', rewardHint: 'Kuschel-Dachboden (490 🪙) & erste Smart-Helfer-Maschinen St. 1!' },
+  { level: 4, xp: 620, title: 'Wusel-Architekt', icon: '🛋️', rewardHint: 'Traum-Schlafzimmer (840 🪙), Wellness-Bar & Smart-Helfer St. 2!' },
+  { level: 5, xp: 1050, title: '2.-Stock-Entdecker', icon: '🛏️', rewardHint: 'Wintergarten-Atelier (1280 🪙), Smart-Helfer St. 3 & Socken-Schrank!' },
+  { level: 6, xp: 1650, title: 'Seifenblasen-Meister', icon: '🫧', rewardHint: 'Baumhaus-Pavillon (520 🪙), Teleskop & Luxus-Upgrades' },
+  { level: 7, xp: 2450, title: 'Großes Tierparadies', icon: '🌟', rewardHint: 'Alle 8 Musikstücke, große Tierfamilie & 3-Etagen-Traumhaus!' }
 ];
 
 // 6 freischaltbare & 3-stufig upgradebare Haus-Helfer-Maschinen für Routine-Aufgaben & Fortschritt
@@ -885,12 +892,12 @@ export const SMART_MACHINES = [
     room: 'kitchen',
     x: 2.3,
     z: -2.0,
-    minHouseLevel: 1,
+    minHouseLevel: 3,
     desc: 'Füllt Futter- und Wassernapf automatisch nach – nie wieder hungrige Blicke vor leeren Schüsseln!',
     tiers: [
-      { level: 1, name: 'Basis-Spender', costCoins: 170, costBells: 0, perk: 'Füllt Näpfe automatisch bei < 45 % auf' },
-      { level: 2, name: 'Gourmet-Brunnen', costCoins: 250, costBells: 1, perk: 'Hält Näpfe ≥ 75 % & sättigt 20 % länger' },
-      { level: 3, name: 'Smart-Chef-Station', costCoins: 350, costBells: 2, perk: 'Immer frisch (≥ 90 %), kaum Krümel-Chaos & extra Freude' }
+      { level: 1, minHouseLevel: 3, name: 'Basis-Spender', costCoins: 420, costBells: 0, perk: 'Füllt Näpfe automatisch bei < 45 % auf' },
+      { level: 2, minHouseLevel: 4, name: 'Gourmet-Brunnen', costCoins: 760, costBells: 2, perk: 'Hält Näpfe ≥ 75 % & sättigt 20 % länger' },
+      { level: 3, minHouseLevel: 5, name: 'Smart-Chef-Station', costCoins: 1250, costBells: 4, perk: 'Immer frisch (≥ 90 %), kaum Krümel-Chaos & extra Freude' }
     ]
   },
   {
@@ -901,12 +908,12 @@ export const SMART_MACHINES = [
     room: 'kitchen',
     x: 5.1,
     z: -2.05,
-    minHouseLevel: 2,
+    minHouseLevel: 3,
     desc: 'Verwandelt das Katzenklo in ein selbstreinigendes Smart-Kistl mit Aktivkohle- & Lavendel-Frische.',
     tiers: [
-      { level: 1, name: 'Auto-Rechen', costCoins: 195, costBells: 0, perk: 'Reinigt sich ab 45 % Schmutz ganz von selbst' },
-      { level: 2, name: 'Aktivkohle-Kuppel', costCoins: 280, costBells: 1, perk: 'Immer < 20 % Schmutz – keine Müffel-Wolken mehr' },
-      { level: 3, name: 'Spa-Kastenkistl', costCoins: 380, costBells: 2, perk: 'Sofortige Reinigung + Lavendel-Entspannung für Katzen' }
+      { level: 1, minHouseLevel: 3, name: 'Auto-Rechen', costCoins: 480, costBells: 0, perk: 'Reinigt sich ab 45 % Schmutz ganz von selbst' },
+      { level: 2, minHouseLevel: 4, name: 'Aktivkohle-Kuppel', costCoins: 840, costBells: 2, perk: 'Immer < 20 % Schmutz – keine Müffel-Wolken mehr' },
+      { level: 3, minHouseLevel: 5, name: 'Spa-Kastenkistl', costCoins: 1380, costBells: 4, perk: 'Sofortige Reinigung + Lavendel-Entspannung für Katzen' }
     ]
   },
   {
@@ -917,12 +924,12 @@ export const SMART_MACHINES = [
     room: 'kitchen',
     x: 1.15,
     z: 0.65,
-    minHouseLevel: 2,
+    minHouseLevel: 3,
     desc: 'Fährt selbstständig durch Wohnzimmer & Küche, saugt Krümel & wischt Matschpfoten – und Katzen lieben es, auf ihm mitzufahren!',
     tiers: [
-      { level: 1, name: 'Küchen-Sauger', costCoins: 220, costBells: 0, perk: 'Patrouilliert in der Küche & saugt Krümel/Matsch auf' },
-      { level: 2, name: 'Turbo-Wischmopp', costCoins: 310, costBells: 1, perk: 'Reinigt Wohnzimmer & Küche 60 % schneller (+3 🪙 Bonus)' },
-      { level: 3, name: 'Katzen-Taxi Deluxe', costCoins: 420, costBells: 2, perk: 'Flüsterleise, blitzschnell & Lieblings-Taxi für Katzen!' }
+      { level: 1, minHouseLevel: 3, name: 'Küchen-Sauger', costCoins: 540, costBells: 1, perk: 'Patrouilliert in der Küche & saugt Krümel/Matsch auf' },
+      { level: 2, minHouseLevel: 4, name: 'Turbo-Wischmopp', costCoins: 960, costBells: 3, perk: 'Reinigt Wohnzimmer & Küche 60 % schneller (+2 🪙 Bonus)' },
+      { level: 3, minHouseLevel: 5, name: 'Katzen-Taxi Deluxe', costCoins: 1560, costBells: 5, perk: 'Flüsterleise, blitzschnell & Lieblings-Taxi für Katzen!' }
     ]
   },
   {
@@ -936,9 +943,9 @@ export const SMART_MACHINES = [
     minHouseLevel: 3,
     desc: 'Tiere mit zerzaustem Fell schlendern selbst durch den weichen Bürstenbogen und schnurren sich ihr Fell wieder glänzend!',
     tiers: [
-      { level: 1, name: 'Kuschel-Borsten', costCoins: 210, costBells: 0, perk: 'Tiere bürsten sich selbstständig ab < 55 % Fellpflege' },
-      { level: 2, name: 'Glanz-Massage', costCoins: 290, costBells: 1, perk: 'Doppelt so effektive Fellpflege + sanfte Entspannung' },
-      { level: 3, name: 'Aroma-Wellness-Bogen', costCoins: 390, costBells: 2, perk: 'Dauerhaft glänzendes Fell & extra Freude bei jedem Durchgang' }
+      { level: 1, minHouseLevel: 3, name: 'Kuschel-Borsten', costCoins: 500, costBells: 1, perk: 'Tiere bürsten sich selbstständig ab < 55 % Fellpflege' },
+      { level: 2, minHouseLevel: 4, name: 'Glanz-Massage', costCoins: 880, costBells: 2, perk: 'Doppelt so effektive Fellpflege + sanfte Entspannung' },
+      { level: 3, minHouseLevel: 5, name: 'Aroma-Wellness-Bogen', costCoins: 1420, costBells: 4, perk: 'Dauerhaft glänzendes Fell & extra Freude bei jedem Durchgang' }
     ]
   },
   {
@@ -952,9 +959,9 @@ export const SMART_MACHINES = [
     minHouseLevel: 3,
     desc: 'Schießt im Sonnengarten automatisch Spielbälle für Hunde & flitzige Tiere – endlose Apportier- & Spielrunden!',
     tiers: [
-      { level: 1, name: 'Wiesen-Werfer', costCoins: 240, costBells: 0, perk: 'Startet automatisch Ballrunden für spiellustige Gartentiere' },
-      { level: 2, name: 'Doppel-Turbo', costCoins: 330, costBells: 1, perk: 'Häufigere Würfe + extra Spiellust & +4 🪙 Apportier-Bonus' },
-      { level: 3, name: 'Konfetti-Champion', costCoins: 440, costBells: 2, perk: 'Hält Gartentiere rundum ausgelastet & top-gelaunt!' }
+      { level: 1, minHouseLevel: 3, name: 'Wiesen-Werfer', costCoins: 580, costBells: 1, perk: 'Startet automatisch Ballrunden für spiellustige Gartentiere' },
+      { level: 2, minHouseLevel: 4, name: 'Doppel-Turbo', costCoins: 1040, costBells: 3, perk: 'Häufigere Würfe + extra Spiellust & +2 🪙 Apportier-Bonus' },
+      { level: 3, minHouseLevel: 5, name: 'Konfetti-Champion', costCoins: 1680, costBells: 5, perk: 'Hält Gartentiere rundum ausgelastet & top-gelaunt!' }
     ]
   },
   {
@@ -968,9 +975,9 @@ export const SMART_MACHINES = [
     minHouseLevel: 4,
     desc: 'Verströmt warmes Kräuter-Aroma und stärkt die Abwehrkräfte aller Mitbewohner im Haus!',
     tiers: [
-      { level: 1, name: 'Kräuter-Diffusor', costCoins: 270, costBells: 1, perk: 'Regeneriert Abwehrkräfte aller Tiere sanft im Alltag' },
-      { level: 2, name: 'Vitamin-Quelle', costCoins: 360, costBells: 1, perk: 'Halbiert Erkältungs- & Bauchgrummeln-Risiko spürbar' },
-      { level: 3, name: 'Dr.-Sonnenschein-Aura', costCoins: 480, costBells: 2, perk: 'Maximale Vitalität & heilt leichte Wehwehchen sanft von selbst' }
+      { level: 1, minHouseLevel: 4, name: 'Kräuter-Diffusor', costCoins: 660, costBells: 2, perk: 'Regeneriert Abwehrkräfte aller Tiere sanft im Alltag' },
+      { level: 2, minHouseLevel: 5, name: 'Vitamin-Quelle', costCoins: 1140, costBells: 3, perk: 'Halbiert Erkältungs- & Bauchgrummeln-Risiko spürbar' },
+      { level: 3, minHouseLevel: 6, name: 'Dr.-Sonnenschein-Aura', costCoins: 1840, costBells: 6, perk: 'Maximale Vitalität & heilt leichte Wehwehchen sanft von selbst' }
     ]
   }
 ];
@@ -984,7 +991,7 @@ export const TRICKS = [
     animState: 'trickSit',
     difficulty: 1,
     minBond: 1,
-    rewardCoins: 14,
+    rewardCoins: 6,
     desc: 'Setzt sich blitzschnell aufrecht hin und strahlt voller Stolz.',
     speciesNote: 'Alle Tierarten meistern diesen Grund-Trick besonders schnell.'
   },
@@ -995,7 +1002,7 @@ export const TRICKS = [
     animState: 'trickPaw',
     difficulty: 1,
     minBond: 1,
-    rewardCoins: 16,
+    rewardCoins: 7,
     desc: 'Hebt galant das Vorderpfötchen zum freundlichen Gruß.',
     speciesNote: 'Hunde & Katzen lieben diesen Charme-Trick!'
   },
@@ -1006,7 +1013,7 @@ export const TRICKS = [
     animState: 'trickSpin',
     difficulty: 2,
     minBond: 2,
-    rewardCoins: 20,
+    rewardCoins: 9,
     desc: 'Dreht eine schwungvolle 360°-Pirouette voller Lebensfreude.',
     speciesNote: 'Besonders beliebt bei Zaungästen und im Fotomodus!'
   },
@@ -1017,7 +1024,7 @@ export const TRICKS = [
     animState: 'trickBow',
     difficulty: 2,
     minBond: 2,
-    rewardCoins: 22,
+    rewardCoins: 10,
     desc: 'Macht eine tiefe, elegante Theater-Verbeugung wie ein echter Star.',
     speciesNote: 'Bringt besonders viele Punkte in der Talent-Show!'
   },
@@ -1028,7 +1035,7 @@ export const TRICKS = [
     animState: 'trickJump',
     difficulty: 3,
     minBond: 3,
-    rewardCoins: 26,
+    rewardCoins: 12,
     desc: 'Springt federleicht hoch in die Luft mit akrobatischem Schwung.',
     speciesNote: 'Spektakulär für Katzen, Kaninchen, Vögel & sportliche Hunde!'
   },
@@ -1039,7 +1046,7 @@ export const TRICKS = [
     animState: 'trickRoll',
     difficulty: 3,
     minBond: 3,
-    rewardCoins: 30,
+    rewardCoins: 14,
     desc: 'Kullert sich fröhlich einmal komplett über den kuscheligen Rücken!',
     speciesNote: 'Der Königs-Trick für 5-Sterne-Siege bei der Talent-Show!'
   }
@@ -1056,24 +1063,24 @@ export const RELATIONSHIP_TIERS = [
 
 // 18 sammelbare Entdecker-Sticker für das Wusel-Stickeralbum
 export const STICKERS = [
-  { id: 'first_trick', category: 'tricks', icon: '🎓', title: 'Erster Trick-Star', hint: 'Bringe einem Tier seinen ersten Trick bei.', rewardCoins: 25, rewardBells: 1 },
-  { id: 'trick_master', category: 'tricks', icon: '🌟', title: 'Zirkus-Direktor', hint: 'Meistere einen Trick auf Stufe 3 oder lerne 4 Tricks.', rewardCoins: 45, rewardBells: 1 },
-  { id: 'talent_winner', category: 'tricks', icon: '🏆', title: 'Show-Liebling', hint: 'Gewinne mind. 3 Sterne in der Nachbarschafts-Talent-Show.', rewardCoins: 50, rewardBells: 2 },
-  { id: 'best_friends', category: 'social', icon: '💕', title: 'Beste Freunde', hint: 'Zwei deiner Tiere erreichen die Stufe „Beste Freunde“.', rewardCoins: 35, rewardBells: 1 },
-  { id: 'cuddle_nap', category: 'social', icon: '😴', title: 'Kuschel-Duo', hint: 'Erlebe zwei befreundete Tiere beim gemeinsamen Kuscheln oder Putzen.', rewardCoins: 30, rewardBells: 1 },
-  { id: 'fence_darling', category: 'social', icon: '🥰', title: 'Zaun-Liebling', hint: 'Ein Tier lässt sich von einem Nachbarschafts-Gast am Zaun streicheln.', rewardCoins: 25, rewardBells: 0 },
-  { id: 'brummi_taxi', category: 'house', icon: '🚕', title: 'Brummi-Taxi-Kapitän', hint: 'Eine Katze dreht eine Runde auf Saugroboter „Brummi“.', rewardCoins: 40, rewardBells: 1 },
-  { id: 'smart_home', category: 'house', icon: '🤖', title: 'Smart-Home-Profi', hint: 'Schalte 3 verschiedene Smart-Helfer-Maschinen frei.', rewardCoins: 50, rewardBells: 2 },
-  { id: 'canopy_napper', category: 'house', icon: '🛏️', title: 'Himmelbett-Träumer', hint: 'Ein Tier schlummert oder landet auf dem Traum-Himmelbett im 2. OG.', rewardCoins: 35, rewardBells: 1 },
-  { id: 'bubble_hunter', category: 'house', icon: '🫧', title: 'Seifenblasen-Zauber', hint: 'Starte die magische Seifenblasen-Maschine im Wintergarten-Atelier.', rewardCoins: 30, rewardBells: 1 },
-  { id: 'all_floors', category: 'house', icon: '🏡', title: '3-Etagen-Palast', hint: 'Schalte Dachboden, Traum-Schlafzimmer und Atelier frei.', rewardCoins: 60, rewardBells: 2 },
-  { id: 'dr_sonnenschein', category: 'care', icon: '🩺', title: 'Gesundheits-Held', hint: 'Lasse ein Tier bei Dr. Sonnenschein impfen oder behandeln.', rewardCoins: 30, rewardBells: 1 },
-  { id: 'master_manners', category: 'care', icon: '🎩', title: 'Vorbildliche Manieren', hint: 'Ermahne sanft bei Unfug oder erreiche 85 % Manieren bei einem Tier.', rewardCoins: 30, rewardBells: 1 },
-  { id: 'scruff_pilot', category: 'care', icon: '🫳', title: 'Sanfter Schwebeflug', hint: 'Hebe ein Tier hoch und setze es auf einem Möbelstück ab.', rewardCoins: 20, rewardBells: 0 },
-  { id: 'storm_brave', category: 'world', icon: '⚡', title: 'Gewitter-Erlebnis', hint: 'Erlebe ein echtes Gewitter mit deinen Tieren.', rewardCoins: 30, rewardBells: 1 },
-  { id: 'four_seasons', category: 'world', icon: '🌸', title: 'Jahreszeiten-Sammler', hint: 'Erlebe alle 4 Jahreszeiten (Frühling, Sommer, Herbst, Winter).', rewardCoins: 45, rewardBells: 2 },
-  { id: 'mystery_parcel', category: 'world', icon: '📦', title: 'Überraschungs-Post', hint: 'Öffne ein geheimnisvolles Paket vor deiner Haustür.', rewardCoins: 35, rewardBells: 1 },
-  { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 40, rewardBells: 2 }
+  { id: 'first_trick', category: 'tricks', icon: '🎓', title: 'Erster Trick-Star', hint: 'Bringe einem Tier seinen ersten Trick bei.', rewardCoins: 16, rewardBells: 0 },
+  { id: 'trick_master', category: 'tricks', icon: '🌟', title: 'Zirkus-Direktor', hint: 'Meistere einen Trick auf Stufe 3 oder lerne 4 Tricks.', rewardCoins: 28, rewardBells: 1 },
+  { id: 'talent_winner', category: 'tricks', icon: '🏆', title: 'Show-Liebling', hint: 'Gewinne mind. 3 Sterne in der Nachbarschafts-Talent-Show.', rewardCoins: 30, rewardBells: 1 },
+  { id: 'best_friends', category: 'social', icon: '💕', title: 'Beste Freunde', hint: 'Zwei deiner Tiere erreichen die Stufe „Beste Freunde“.', rewardCoins: 24, rewardBells: 1 },
+  { id: 'cuddle_nap', category: 'social', icon: '😴', title: 'Kuschel-Duo', hint: 'Erlebe zwei befreundete Tiere beim gemeinsamen Kuscheln oder Putzen.', rewardCoins: 18, rewardBells: 0 },
+  { id: 'fence_darling', category: 'social', icon: '🥰', title: 'Zaun-Liebling', hint: 'Ein Tier lässt sich von einem Nachbarschafts-Gast am Zaun streicheln.', rewardCoins: 16, rewardBells: 0 },
+  { id: 'brummi_taxi', category: 'house', icon: '🚕', title: 'Brummi-Taxi-Kapitän', hint: 'Eine Katze dreht eine Runde auf Saugroboter „Brummi“.', rewardCoins: 25, rewardBells: 1 },
+  { id: 'smart_home', category: 'house', icon: '🤖', title: 'Smart-Home-Profi', hint: 'Schalte 3 verschiedene Smart-Helfer-Maschinen frei.', rewardCoins: 32, rewardBells: 1 },
+  { id: 'canopy_napper', category: 'house', icon: '🛏️', title: 'Himmelbett-Träumer', hint: 'Ein Tier schlummert oder landet auf dem Traum-Himmelbett im 2. OG.', rewardCoins: 22, rewardBells: 0 },
+  { id: 'bubble_hunter', category: 'house', icon: '🫧', title: 'Seifenblasen-Zauber', hint: 'Starte die magische Seifenblasen-Maschine im Wintergarten-Atelier.', rewardCoins: 22, rewardBells: 0 },
+  { id: 'all_floors', category: 'house', icon: '🏡', title: '3-Etagen-Palast', hint: 'Schalte Dachboden, Traum-Schlafzimmer und Atelier frei.', rewardCoins: 35, rewardBells: 2 },
+  { id: 'dr_sonnenschein', category: 'care', icon: '🩺', title: 'Gesundheits-Held', hint: 'Lasse ein Tier bei Dr. Sonnenschein impfen oder behandeln.', rewardCoins: 18, rewardBells: 0 },
+  { id: 'master_manners', category: 'care', icon: '🎩', title: 'Vorbildliche Manieren', hint: 'Ermahne sanft bei Unfug oder erreiche 85 % Manieren bei einem Tier.', rewardCoins: 18, rewardBells: 0 },
+  { id: 'scruff_pilot', category: 'care', icon: '🫳', title: 'Sanfter Schwebeflug', hint: 'Hebe ein Tier hoch und setze es auf einem Möbelstück ab.', rewardCoins: 15, rewardBells: 0 },
+  { id: 'storm_brave', category: 'world', icon: '⚡', title: 'Gewitter-Erlebnis', hint: 'Erlebe ein echtes Gewitter mit deinen Tieren.', rewardCoins: 18, rewardBells: 0 },
+  { id: 'four_seasons', category: 'world', icon: '🌸', title: 'Jahreszeiten-Sammler', hint: 'Erlebe alle 4 Jahreszeiten (Frühling, Sommer, Herbst, Winter).', rewardCoins: 28, rewardBells: 1 },
+  { id: 'mystery_parcel', category: 'world', icon: '📦', title: 'Überraschungs-Post', hint: 'Öffne ein geheimnisvolles Paket vor deiner Haustür.', rewardCoins: 20, rewardBells: 0 },
+  { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 24, rewardBells: 1 }
 ];
 
 // 4 dynamische Überraschungs-Events im Haus & Garten
@@ -1171,7 +1178,7 @@ export const ONBOARDING_STEPS = [
     hint: 'Wähle 🖐️ Streicheln und streiche sanft über deinen neuen Mitbewohner.',
     actionLabel: 'Zum Wohnzimmer',
     actionType: 'focusStarter',
-    rewardCoins: 25,
+    rewardCoins: 22,
     rewardBells: 0
   },
   {
@@ -1182,7 +1189,7 @@ export const ONBOARDING_STEPS = [
     hint: 'Wähle 🎾 Hüpfball unten in der Leiste und tippe irgendwo ins Wohnzimmer.',
     actionLabel: 'Hüpfball wählen',
     actionType: 'selectBall',
-    rewardCoins: 25,
+    rewardCoins: 28,
     rewardBells: 0
   },
   {
@@ -1190,10 +1197,10 @@ export const ONBOARDING_STEPS = [
     step: 3,
     icon: '🍲',
     title: 'Öffne die Küche & Futterbar!',
-    hint: 'Du hast genug Taler! Klicke auf 🔒 Küche (45 🪙) oben oder auf die Holztür rechts.',
-    actionLabel: 'Küche öffnen (45 🪙)',
+    hint: 'Spare bis 110 🪙 (durch Kraulen, Spielen & Wünsche) und klicke auf 🔒 Küche (110 🪙) oben oder die Holztür rechts.',
+    actionLabel: 'Küche öffnen (110 🪙)',
     actionType: 'unlockKitchen',
-    rewardCoins: 35,
+    rewardCoins: 20,
     rewardBells: 0
   },
   {
@@ -1204,18 +1211,18 @@ export const ONBOARDING_STEPS = [
     hint: 'Wirf ein 🍤 Leckerli in der Küche ODER öffne 🐱 Tiere → 🎓 Tricks für das 3-Takt-Minispiel!',
     actionLabel: 'Trick-Schule öffnen',
     actionType: 'openTricks',
-    rewardCoins: 45,
-    rewardBells: 1
+    rewardCoins: 22,
+    rewardBells: 0
   },
   {
     id: 'unlock_garden',
     step: 5,
     icon: '🌿',
     title: 'Öffne die Tür zum Sonnengarten!',
-    hint: 'Klicke auf 🔒 Garten (95 🪙) oder die Gartentür in der Küche – draußen wartet eine ganze Welt!',
-    actionLabel: 'Garten öffnen (95 🪙)',
+    hint: 'Sammle 260 🪙 mit Pflege, Wünschen & Tricks und klicke auf 🔒 Garten (260 🪙) oder die Gartentür in der Küche!',
+    actionLabel: 'Garten öffnen (260 🪙)',
     actionType: 'unlockGarden',
-    rewardCoins: 50,
+    rewardCoins: 28,
     rewardBells: 1
   }
 ];
@@ -1228,7 +1235,7 @@ export const STORY_CHAPTERS = [
     icon: '🏡',
     title: 'Kapitel 1 · Der Einzug',
     subtitle: 'Wohnzimmer, Küche & Gartentür öffnen',
-    rewardCoins: 50,
+    rewardCoins: 35,
     rewardBells: 1,
     goalSummary: 'Schließe das Einzugs-Onboarding ab & öffne Küche + Sonnengarten.'
   },
@@ -1238,7 +1245,7 @@ export const STORY_CHAPTERS = [
     icon: '🐾',
     title: 'Kapitel 2 · Neue Freunde & Gartenleben',
     subtitle: '2. Tier adoptieren, pflegen & Musik entdecken',
-    rewardCoins: 75,
+    rewardCoins: 50,
     rewardBells: 1,
     goalSummary: 'Adoptiere ein 2. Tier, erledige 1 Wusel-Wunsch & besuche Dr. Sonnenschein.'
   },
@@ -1248,8 +1255,8 @@ export const STORY_CHAPTERS = [
     icon: '✨',
     title: 'Kapitel 3 · Hoch hinaus in den Dachboden',
     subtitle: '1. Stock ausbauen, 1. Helfer-Maschine & Talent-Show',
-    rewardCoins: 95,
-    rewardBells: 2,
+    rewardCoins: 75,
+    rewardBells: 1,
     goalSummary: 'Schalte den ✨ Dachboden frei, baue 1 Smart-Helfer & tritt bei der Talent-Show auf.'
   },
   {
@@ -1258,7 +1265,7 @@ export const STORY_CHAPTERS = [
     icon: '🛏️',
     title: 'Kapitel 4 · Das Traum-Schlafzimmer',
     subtitle: '2. Stock eröffnen, Sticker sammeln & 2 Helfer ausbauen',
-    rewardCoins: 120,
+    rewardCoins: 95,
     rewardBells: 2,
     goalSummary: 'Schalte das 🛏️ Traum-Schlafzimmer frei, sammle 5 Sticker & nutze 2 Smart-Helfer.'
   },
@@ -1268,7 +1275,7 @@ export const STORY_CHAPTERS = [
     icon: '🫧',
     title: 'Kapitel 5 · Magisches Seifenblasen-Atelier',
     subtitle: 'Glas-Wintergarten, Seifenblasen & Baumhaus-Pavillon',
-    rewardCoins: 150,
+    rewardCoins: 120,
     rewardBells: 2,
     goalSummary: 'Schalte das 🫧 Atelier frei & starte die Seifenblasen-Maschine oder den Teich-Pavillon.'
   },
@@ -1278,7 +1285,7 @@ export const STORY_CHAPTERS = [
     icon: '🌟',
     title: 'Kapitel 6 · Großes Tierparadies',
     subtitle: 'Meister-Zuhause mit 3 Etagen, Musik & besten Freunden',
-    rewardCoins: 200,
+    rewardCoins: 160,
     rewardBells: 3,
     goalSummary: 'Erreiche 4+ Tiere, 3★+ Talent-Show & sammle 10+ Entdecker-Sticker!'
   }
@@ -1389,5 +1396,148 @@ export const MUSIC_TRACKS = [
     unlockHint: 'Sammle 3 Besondere Momente im Album ODER 5 Tiere im Haus',
     unlockRule: { type: 'momentsOrPets', targetMoments: 3, targetPets: 5 },
     accent: '#5b72bd'
+  }
+];
+
+// 8 echte 3D-Tier-Accessoires zum Sammeln & Anziehen
+export const PET_ACCESSORIES = [
+  {
+    id: 'bow',
+    name: 'Rosa Schleife',
+    icon: '🎀',
+    price: 75,
+    currency: 'coins',
+    minHouseLevel: 1,
+    color: 0xf27ca3,
+    desc: 'Zuckersüße rosa Schleife, die charmant zwischen den Ohren sitzt.'
+  },
+  {
+    id: 'scarf',
+    name: 'Kuschel-Schal',
+    icon: '🧣',
+    price: 95,
+    currency: 'coins',
+    minHouseLevel: 1,
+    color: 0xe85d52,
+    desc: 'Weicher roter Strickschal für gemütliche Spaziergänge im Garten.'
+  },
+  {
+    id: 'flowerCrown',
+    name: 'Blütenkranz',
+    icon: '🌸',
+    price: 120,
+    currency: 'coins',
+    minHouseLevel: 1,
+    color: 0xf7b2d9,
+    desc: 'Handgeflochtener Frühlingskranz aus zarten Pastellblüten.'
+  },
+  {
+    id: 'sunglasses',
+    name: 'Coole Brille',
+    icon: '🕶️',
+    price: 145,
+    currency: 'coins',
+    minHouseLevel: 2,
+    color: 0x222634,
+    desc: 'Lässige Sonnenbrille für echte Garten- & Laufsteg-Stars!'
+  },
+  {
+    id: 'partyHat',
+    name: 'Party-Hut',
+    icon: '🎉',
+    price: 165,
+    currency: 'coins',
+    minHouseLevel: 2,
+    color: 0xff9f43,
+    desc: 'Bunter Feier-Hut mit Bommel – perfekt für Geburtstage & Talent-Shows.'
+  },
+  {
+    id: 'crown',
+    name: 'Goldkrone',
+    icon: '👑',
+    price: 220,
+    currency: 'coins',
+    minHouseLevel: 3,
+    color: 0xf6c945,
+    desc: 'Funkelnde kleine Goldkrone für den unbestrittenen Liebling des Hauses.'
+  },
+  {
+    id: 'wizardHat',
+    name: 'Zauberhut',
+    icon: '🧙',
+    price: 250,
+    currency: 'coins',
+    minHouseLevel: 3,
+    color: 0x5b4bc4,
+    desc: 'Magischer Sternen-Zauberhut für geheimnisvolle Schnurr-Abenteuer.'
+  },
+  {
+    id: 'wings',
+    name: 'Feenflügel',
+    icon: '🦋',
+    price: 310,
+    currency: 'coins',
+    minHouseLevel: 4,
+    color: 0x9be7ff,
+    desc: 'Schimmernde kleine Feenflügel, die im Sonnenlicht sanft glitzern.'
+  }
+];
+
+// 5 wählbare Zimmer-Stile (Wände, Akzente & Böden für jeden Raum)
+export const ROOM_STYLES = [
+  {
+    id: 'classic',
+    name: 'Gemütlich',
+    icon: '🏡',
+    price: 0,
+    currency: 'coins',
+    wallHex: 0xf5eadb,
+    accentHex: 0xe6d3ba,
+    floorHex: 0xcfa67b,
+    desc: 'Warme Creme-Töne und klassisches Honigholz für echtes Puppenhaus-Flair.'
+  },
+  {
+    id: 'pastel',
+    name: 'Pastell-Blüte',
+    icon: '🌸',
+    price: 140,
+    currency: 'coins',
+    wallHex: 0xfce8f1,
+    accentHex: 0xf5cde0,
+    floorHex: 0xe3c7b4,
+    desc: 'Zartes Rosé, Blütenzauber und heller Birkenboden zum Träumen.'
+  },
+  {
+    id: 'woodland',
+    name: 'Waldhütte',
+    icon: '🌲',
+    price: 170,
+    currency: 'coins',
+    wallHex: 0xe6efe2,
+    accentHex: 0xc4d9bd,
+    floorHex: 0xb5885c,
+    desc: 'Sanftes Salbeigrün und uriges Naturholz wie in einer kuscheligen Waldhütte.'
+  },
+  {
+    id: 'starry',
+    name: 'Sternennacht',
+    icon: '🌙',
+    price: 195,
+    currency: 'coins',
+    wallHex: 0xdce5f7,
+    accentHex: 0xb8c8eb,
+    floorHex: 0x8c7b96,
+    desc: 'Verträumtes Mondlicht-Blau mit samtigen Abendtönen für ruhige Stunden.'
+  },
+  {
+    id: 'ocean',
+    name: 'Meeresbrise',
+    icon: '🌊',
+    price: 225,
+    currency: 'coins',
+    wallHex: 0xe0f3f5,
+    accentHex: 0xb5e2e8,
+    floorHex: 0xd9c7a6,
+    desc: 'Frisches Küsten-Türkis und heller Sandholzboden wie im Sommerurlaub.'
   }
 ];

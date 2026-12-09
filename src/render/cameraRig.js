@@ -47,12 +47,12 @@ const PITCH_MAX = 0.95;
 
 // Hochformat-Anpassung (Portrait Framing Adaptation):
 // Ab aspect >= 1.15 bleiben Desktop & iPad Landscape zu 100 % unverändert (FOV 38°, Dist-Faktor 1.0).
-// Im Hochformat (< 1.15) öffnen wir das vertikale FOV moderat (geclampt <= 55° – kein Fischauge,
-// da die diagonale FOV unter Desktop-Niveau bleibt!) und ziehen den Ziel-Abstand sanft auf.
+// Im Hochformat (< 1.15) öffnen wir das vertikale FOV moderat (geclampt <= 51° – warm, herzlich,
+// ohne riesigen leeren Himmel/Straße!) und halten Raum-Presets angenehm nah am Geschehen.
 const BASE_FOV = 38;
 const PORTRAIT_ASPECT_START = 1.15;
 const PORTRAIT_ASPECT_MIN = 0.45;
-const PORTRAIT_MAX_FOV = 55;
+const PORTRAIT_MAX_FOV = 51;
 
 // Sanfte Wegpunkte für den kinematischen Cozy-Zuschau-Modus
 const COZY_KEYFRAMES = [
@@ -120,7 +120,12 @@ export class CameraRig {
 
     this.aspect = aspect;
     this._viewportHeight = typeof height === 'number' && Number.isFinite(height) && height > 0 ? height : 800;
-    // Basis-FOV 38° auf Desktop/Landscape, im Hochformat sanft erweitert (<= 55°) ohne Fischaugen-Verzerrung
+    this._viewportWidth =
+      typeof height === 'number' && Number.isFinite(height) && height > 0 &&
+      typeof widthOrAspect === 'number' && Number.isFinite(widthOrAspect) && widthOrAspect > 0
+        ? widthOrAspect
+        : (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : Math.round(aspect * this._viewportHeight));
+    // Basis-FOV 38° auf Desktop/Landscape, im Hochformat sanft erweitert (<= 51°) ohne Fischaugen-Verzerrung
     this.camera = new THREE.PerspectiveCamera(this._getPortraitFov(aspect), aspect, 0.15, 220);
 
     this._mode = 'overview';
@@ -129,6 +134,11 @@ export class CameraRig {
     this._focusPetId = null;
     this._upperFloorVisible = false;
     this._lastTime = 0;
+
+    // Sanftes Pan-Auslaufen (Inertia/Momentum) beim Finger-Wischen & Dragging
+    this._panVel = new THREE.Vector3(0, 0, 0);
+    this._panActiveThisFrame = false;
+    this._panLastStamp = 0;
 
     // Aktuelle & angestrebte Weltkoordinaten für exponentielle Dämpfung
     this.currentPos = OVERVIEW_BASE_POS.clone();
@@ -170,6 +180,11 @@ export class CameraRig {
     this._tmpTarget = new THREE.Vector3();
     this._tmpPetPos = new THREE.Vector3();
 
+    // Auf Mobile / Hochformat (<= 900px oder aspect < 1.0) direkt nah & herzlich im Wohnzimmer starten!
+    if (this._viewportWidth <= 900 || this.aspect < 1.0) {
+      this.focusRoom('living');
+    }
+
     // Sofort auf passende Startposition setzen (inkl. Aspect-Anpassung)
     this._computeDesired(0.016, 0, null);
     this.currentPos.copy(this.desiredPos);
@@ -205,6 +220,7 @@ export class CameraRig {
    */
   setIntroView(active) {
     const next = Boolean(active);
+    this._panVel.set(0, 0, 0);
     if (next) {
       if (this._mode !== 'intro') {
         this._prevNonCozyMode = this._mode === 'cozy' ? this._prevNonCozyMode : this._mode;
@@ -220,6 +236,22 @@ export class CameraRig {
         this.focusRoom('living');
       }
     }
+  }
+
+  /**
+   * Einheitlicher Preset-Wechsel ('house'/'overview', 'living', 'kitchen', 'garden',
+   * 'loft', 'bedroom', 'atelier', 'cozy').
+   */
+  setPreset(presetId) {
+    if (!presetId || presetId === 'house' || presetId === 'overview') {
+      this.setOverview();
+      return;
+    }
+    if (presetId === 'cozy') {
+      this.setCozyMode(true);
+      return;
+    }
+    this.focusRoom(presetId);
   }
 
   /**
@@ -258,6 +290,7 @@ export class CameraRig {
     if (typeof hasUpper === 'boolean') {
       this._upperFloorVisible = hasUpper;
     }
+    this._panVel.set(0, 0, 0);
     this._introActive = false;
     this._mode = 'overview';
     this._prevNonCozyMode = 'overview';
@@ -281,6 +314,7 @@ export class CameraRig {
       return;
     }
 
+    this._panVel.set(0, 0, 0);
     this._introActive = false;
     this._mode = 'room';
     this._prevNonCozyMode = 'room';
@@ -346,6 +380,7 @@ export class CameraRig {
       this.setOverview();
       return;
     }
+    this._panVel.set(0, 0, 0);
     this._introActive = false;
     this._mode = 'pet';
     this._prevNonCozyMode = 'pet';
@@ -377,6 +412,7 @@ export class CameraRig {
    */
   releaseFollow() {
     if (this._mode !== 'pet') return false;
+    this._panVel.set(0, 0, 0);
 
     const roomId = this._activeRoom && ROOMS[this._activeRoom]
       ? this._activeRoom
@@ -417,6 +453,7 @@ export class CameraRig {
    * Setzt Orbit, Zoom & Pan im aktuellen Modus sanft auf den optimalen Ausgangswinkel zurück.
    */
   resetView() {
+    this._panVel.set(0, 0, 0);
     if (this._mode === 'overview') {
       const base = this._getActiveOverviewBase();
       this._overviewYaw = 0;
@@ -445,6 +482,7 @@ export class CameraRig {
    * Gemütlicher kinematischer Zuschau-Modus durch Puppenhaus & Garten.
    */
   setCozyMode(enabled) {
+    this._panVel.set(0, 0, 0);
     if (enabled) {
       this._introActive = false;
       if (this._mode !== 'cozy') {
@@ -470,6 +508,7 @@ export class CameraRig {
    * Ziehen nach unten kippt sanft nach oben (Pitch sauber begrenzt 0.10..0.95).
    */
   orbit(dx, dy) {
+    this._panVel.set(0, 0, 0);
     const sens = 0.0058;
     const dYaw = THREE.MathUtils.clamp(-(dx || 0) * sens, -0.28, 0.28);
     const dPitch = THREE.MathUtils.clamp((dy || 0) * sens, -0.22, 0.22);
@@ -509,6 +548,7 @@ export class CameraRig {
    */
   zoom(delta) {
     if (!delta || !Number.isFinite(delta)) return;
+    this._panVel.set(0, 0, 0);
     const rawSteps = Math.abs(delta) > 5 ? delta / 100 : delta;
     const steps = THREE.MathUtils.clamp(rawSteps, -3.5, 3.5);
 
@@ -552,9 +592,13 @@ export class CameraRig {
   }
 
   /**
-   * Intuitives Rechtsklick-/Shift-Drag-Schwenken relativ zur aktuellen Kamera-Blickrichtung.
-   * Funktioniert in 'overview', 'room' und wechselt aus 'pet' sanft ins freie Schwenken im selben Raum.
+   * Intuitives Touch-Wischen & Rechtsklick-/Shift-Drag-Schwenken relativ zur aktuellen Kamera-Blickrichtung
+   * inkl. sanftem Auslaufen (Inertia/Momentum) innerhalb aller 3 Stockwerke & des Gartens.
    */
+  panByScreenDelta(dxPx, dyPx) {
+    return this.panScreen(dxPx, dyPx);
+  }
+
   panScreen(dxPx, dyPx) {
     if (!dxPx && !dyPx) return;
     if (this._mode === 'cozy' || this._mode === 'intro') return;
@@ -604,6 +648,26 @@ export class CameraRig {
       this._roomPan.z += deltaZ;
       this._clampPanForBase(this._roomBaseTarget, this._roomPan);
     }
+
+    // Momentane Wisch-Geschwindigkeit weich für natürliches Finger-Auslaufen mitschneiden
+    const nowMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+    const dtSec = this._panLastStamp > 0
+      ? THREE.MathUtils.clamp((nowMs - this._panLastStamp) / 1000, 0.008, 0.055)
+      : 0.016;
+    this._panLastStamp = nowMs;
+    this._panActiveThisFrame = true;
+
+    const maxSpeed = isOverview ? 20.0 : 14.5;
+    const vx = THREE.MathUtils.clamp(deltaX / dtSec, -maxSpeed, maxSpeed);
+    const vy = THREE.MathUtils.clamp(deltaY / dtSec, -maxSpeed, maxSpeed);
+    const vz = THREE.MathUtils.clamp(deltaZ / dtSec, -maxSpeed, maxSpeed);
+    this._panVel.set(
+      THREE.MathUtils.lerp(this._panVel.x, vx, 0.45),
+      THREE.MathUtils.lerp(this._panVel.y, vy, 0.45),
+      THREE.MathUtils.lerp(this._panVel.z, vz, 0.45)
+    );
   }
 
   /**
@@ -663,8 +727,9 @@ export class CameraRig {
     ) {
       return;
     }
+    this._viewportWidth = Math.max(1, width);
     this._viewportHeight = Math.max(1, height);
-    this.aspect = width / this._viewportHeight;
+    this.aspect = this._viewportWidth / this._viewportHeight;
     this._applyProjectionForAspect();
     // Zielposition sofort für das neue Seitenverhältnis (z. B. iPad Portrait <-> Landscape) nachführen
     this._computeDesired(0, this._lastTime, null);
@@ -733,9 +798,14 @@ export class CameraRig {
   }
 
   _getCurrentRoomTarget(out = new THREE.Vector3()) {
+    // Im Hochformat Blickziel sanft leicht anheben, damit der Raum + Tier mittig zwischen Top-HUD und Bottom-Bar sitzen!
+    const p = this._getPortraitFactor(this.aspect);
+    const portraitYOffset = p > 0
+      ? (this._roomBaseTarget.y < 2.5 ? 0.24 * p : 0.14 * p)
+      : 0;
     return out.set(
       THREE.MathUtils.clamp(this._roomBaseTarget.x + this._roomPan.x, WORLD_TARGET_BOUNDS.minX, WORLD_TARGET_BOUNDS.maxX),
-      THREE.MathUtils.clamp(this._roomBaseTarget.y + this._roomPan.y, WORLD_TARGET_BOUNDS.minY, WORLD_TARGET_BOUNDS.maxY),
+      THREE.MathUtils.clamp(this._roomBaseTarget.y + portraitYOffset + this._roomPan.y, WORLD_TARGET_BOUNDS.minY, WORLD_TARGET_BOUNDS.maxY),
       THREE.MathUtils.clamp(this._roomBaseTarget.z + this._roomPan.z, WORLD_TARGET_BOUNDS.minZ, WORLD_TARGET_BOUNDS.maxZ)
     );
   }
@@ -928,19 +998,19 @@ export class CameraRig {
   }
 
   _getOverviewAspectScale() {
-    // Auf 16:9 (~1.78) genau Faktor ~1.0; auf schmalen Screens sanft weiter herauszoomen,
-    // auf Ultrawide leicht kompakter füllen. Bei aspect >= 1.15 exakt unverändert.
+    // Auf 16:9 (~1.78) genau Faktor ~1.0; auf schmalen Screens das ganze Haus schön füllend zeigen
+    // (ohne winziges Mini-Haus zwischen 35 % leerem Himmel & 35 % Straße!).
     const p = this._getPortraitFactor(this.aspect);
     if (this.aspect < 1.65) {
-      const baseScale = THREE.MathUtils.clamp(
-        Math.pow(1.65 / Math.max(this.aspect, 0.48), 0.72),
-        1.0,
-        2.15
-      );
-      if (p <= 0) return baseScale;
-      // Moderat vergrößerter Ziel-Abstand im schmalen Hochformat (Nebelgrenze im Blick behalten)
-      const portraitDistScale = 1 + 0.06 * p * p;
-      return THREE.MathUtils.clamp(baseScale * portraitDistScale, 1.0, 2.30);
+      if (p <= 0) {
+        return THREE.MathUtils.clamp(
+          Math.pow(1.65 / Math.max(this.aspect, 0.48), 0.72),
+          1.0,
+          1.35
+        );
+      }
+      // Hochformat: von ~1.30 (bei aspect=1.15) sanft bis 1.78 (iPhone Portrait) – ganzes Haus groß & präsent!
+      return THREE.MathUtils.clamp(1.30 + 0.48 * p, 1.0, 1.78);
     }
     if (this.aspect > 2.1) {
       return THREE.MathUtils.clamp(2.1 / this.aspect, 0.86, 1.0);
@@ -950,19 +1020,20 @@ export class CameraRig {
 
   _getRoomAspectScale() {
     // Desktop & iPad Landscape (aspect >= 1.15) exakt unverändert;
-    // im Hochformat moderater Abstandszuschlag zusätzlich zur sanften FOV-Erweiterung.
-    const baseScale = this.aspect < 1.35
-      ? THREE.MathUtils.clamp(1 + (1.35 - this.aspect) * 0.35, 1.0, 1.38)
-      : 1.0;
+    // im Hochformat (iPhone & iPad Portrait) DEUTLICH NÄHER am Raum (max ~1.22 statt 1.68!),
+    // damit 1 bis ~1,4 Zimmer die Breite füllen und das Tier groß & leicht antippbar im Fokus steht!
     const p = this._getPortraitFactor(this.aspect);
-    if (p <= 0) return baseScale;
-    const portraitDistScale = 1 + 0.26 * p;
-    return THREE.MathUtils.clamp(baseScale * portraitDistScale, 1.0, 1.68);
+    if (p <= 0) {
+      return this.aspect < 1.35
+        ? THREE.MathUtils.clamp(1 + (1.35 - this.aspect) * 0.35, 1.0, 1.12)
+        : 1.0;
+    }
+    return THREE.MathUtils.clamp(1.07 + 0.15 * p, 1.0, 1.22);
   }
 
   _getPetAspectScale() {
     const p = this._getPortraitFactor(this.aspect);
-    return p > 0 ? 1 + 0.12 * p : 1.0;
+    return p > 0 ? 1 + 0.04 * p : 1.0;
   }
 
   _sphericalOffset(dist, yaw, pitch, out = new THREE.Vector3()) {
@@ -1117,13 +1188,59 @@ export class CameraRig {
 
     // Aspect-Anpassung auch im Cozy-Modus für schmale Screens (bei aspect >= 1.15 unverändert)
     if (this.aspect < 1.45) {
-      const baseScale = THREE.MathUtils.clamp(1 + (1.45 - this.aspect) * 0.35, 1.0, 1.45);
       const p = this._getPortraitFactor(this.aspect);
       const scale = p > 0
-        ? THREE.MathUtils.clamp(baseScale * (1 + 0.16 * p), 1.0, 1.68)
-        : baseScale;
+        ? THREE.MathUtils.clamp(1.10 + 0.18 * p, 1.0, 1.28)
+        : THREE.MathUtils.clamp(1 + (1.45 - this.aspect) * 0.35, 1.0, 1.18);
       offset.copy(this.desiredPos).sub(this.desiredTarget).multiplyScalar(scale);
       this.desiredPos.copy(this.desiredTarget).add(offset);
+    }
+  }
+
+  _stepPanInertia(dt) {
+    if (this._panActiveThisFrame) {
+      this._panActiveThisFrame = false;
+      return;
+    }
+    if (this._mode !== 'overview' && this._mode !== 'room') {
+      this._panVel.set(0, 0, 0);
+      return;
+    }
+    const speedSq = this._panVel.lengthSq();
+    if (speedSq < 1e-4) {
+      this._panVel.set(0, 0, 0);
+      return;
+    }
+
+    const stepX = this._panVel.x * dt;
+    const stepY = this._panVel.y * dt;
+    const stepZ = this._panVel.z * dt;
+
+    if (this._mode === 'overview') {
+      const nextX = this._overviewPan.x + stepX;
+      const nextY = this._overviewPan.y + stepY;
+      const nextZ = this._overviewPan.z + stepZ;
+      this._overviewPan.set(nextX, nextY, nextZ);
+      this._clampOverviewPan();
+      if (Math.abs(this._overviewPan.x - nextX) > 1e-4) this._panVel.x = 0;
+      if (Math.abs(this._overviewPan.y - nextY) > 1e-4) this._panVel.y = 0;
+      if (Math.abs(this._overviewPan.z - nextZ) > 1e-4) this._panVel.z = 0;
+    } else if (this._mode === 'room') {
+      const nextX = this._roomPan.x + stepX;
+      const nextY = this._roomPan.y + stepY;
+      const nextZ = this._roomPan.z + stepZ;
+      this._roomPan.set(nextX, nextY, nextZ);
+      this._clampPanForBase(this._roomBaseTarget, this._roomPan);
+      if (Math.abs(this._roomPan.x - nextX) > 1e-4) this._panVel.x = 0;
+      if (Math.abs(this._roomPan.y - nextY) > 1e-4) this._panVel.y = 0;
+      if (Math.abs(this._roomPan.z - nextZ) > 1e-4) this._panVel.z = 0;
+    }
+
+    // Sanftes exponentielles Ausgleiten (~0.35s)
+    const decay = Math.exp(-dt * 6.5);
+    this._panVel.multiplyScalar(decay);
+    if (this._panVel.lengthSq() < 1e-4) {
+      this._panVel.set(0, 0, 0);
     }
   }
 
@@ -1133,6 +1250,7 @@ export class CameraRig {
   update(dt, time = 0, petsMap = null) {
     const clampedDt = Math.min(Math.max(dt || 0.016, 0.001), 0.1);
     this._lastTime = Number.isFinite(time) ? time : this._lastTime;
+    this._stepPanInertia(clampedDt);
     this._computeDesired(clampedDt, this._lastTime, petsMap);
 
     // Exponentielle Dämpfung: besonders geschmeidig im Cozy-/Intro-Modus, direkt & weich in Raum/Tier

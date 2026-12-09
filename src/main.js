@@ -190,6 +190,7 @@ function projectToScreen(x, y, z) {
 // 4. Interaktions-Zustand
 let activeTool = 'pet';
 let placingItemId = null;
+let movingFurnitureUid = null;
 let placingValid = false;
 let placingPos = null;
 let ribbonActive = false;
@@ -207,6 +208,36 @@ let strokeCursorTimer = null;
 let lastPetDropSpot = null;
 let lastSyncedWeather = sim.weather || 'sunny';
 let suppressNextSeasonToast = false;
+
+function isItemAllowedInRoom(item, roomId) {
+  if (!item || !roomId || !ROOMS[roomId]) return false;
+  if (!sim.unlockedRooms.has(roomId)) return false;
+  if (!Array.isArray(item.allowedRooms)) return true;
+  if (item.allowedRooms.includes(roomId)) return true;
+  if ((roomId === 'bedroom' || roomId === 'atelier') && item.allowedRooms.includes('loft')) {
+    return true;
+  }
+  return false;
+}
+
+function getAllowedRoomNames(item) {
+  const base = Array.isArray(item?.allowedRooms) ? [...item.allowedRooms] : [];
+  if (base.includes('loft')) {
+    if (sim.unlockedRooms.has('bedroom') && !base.includes('bedroom')) base.push('bedroom');
+    if (sim.unlockedRooms.has('atelier') && !base.includes('atelier')) base.push('atelier');
+  }
+  return base.map((r) => ROOMS[r]?.name).filter(Boolean);
+}
+
+function checkFurniturePlacement(item, roomId, x, z) {
+  const clamped = sim.clampToRoom(roomId, x, z, 0.75);
+  const roomAllowed = isItemAllowedInRoom(item, roomId);
+  const spotCheck = typeof sim.isFurnitureSpotClear === 'function'
+    ? sim.isFurnitureSpotClear(roomId, clamped.x, clamped.z)
+    : { ok: true };
+  const valid = Boolean(roomAllowed && spotCheck?.ok);
+  return { clamped, roomAllowed, spotCheck: spotCheck || { ok: true }, valid };
+}
 
 function updateCanvasCursor() {
   canvas.className = '';
@@ -278,6 +309,7 @@ function startCarryPet(petId) {
     return false;
   }
   placingItemId = null;
+  movingFurnitureUid = null;
   house.setPlacementPreview(null);
   activeTool = 'pickup';
   hud.activeTool = 'pickup';
@@ -456,8 +488,9 @@ const hud = new HudController(sim, {
       if (placingItemId) {
         const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
         const roomCenter = ROOMS[viewId].center;
-        const valid = Boolean(item && item.allowedRooms.includes(viewId));
-        const clamped = sim.clampToRoom(viewId, roomCenter.x, roomCenter.z, 0.75);
+        const { clamped, valid } = checkFurniturePlacement(item, viewId, roomCenter.x, roomCenter.z);
+        placingValid = valid;
+        placingPos = { room: viewId, x: clamped.x, z: clamped.z };
         house.setPlacementPreview(placingItemId, viewId, clamped.x, clamped.z, valid);
       }
     }
@@ -512,6 +545,7 @@ const hud = new HudController(sim, {
       dropCarriedPetInPlace();
     }
     activeTool = toolId;
+    movingFurnitureUid = null;
     placingItemId = null;
     house.setPlacementPreview(null);
     if (!sim.carriedPetId) {
@@ -535,12 +569,70 @@ const hud = new HudController(sim, {
     }
     const item = SHOP_ITEMS.find((i) => i.id === itemId);
     if (!item) return;
+    movingFurnitureUid = null;
     placingItemId = itemId;
     isHoverInspecting = false;
     isStrokingCanvas = false;
     hud.hideHoverTooltip(true);
-    hud.showContextBanner(`${item.icon} Tippe in einen Raum oder Garten, um „${item.name}“ zu platzieren`);
+    hud.showContextBanner(`${item.icon} Tippe in einen Raum oder Garten, um „${item.name}“ zu platzieren (Treppen & Durchgänge bleiben frei!)`);
     updateCanvasCursor();
+  },
+  onStartMoveFurniture(furnUid) {
+    sound.unlock();
+    sound.playPop();
+    if (sim.carriedPetId) {
+      dropCarriedPetInPlace();
+    }
+    const furn = sim.getFurnitureByUid?.(furnUid);
+    if (!furn) return;
+    const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+    if (!item) return;
+    hud.closeSheet();
+    if (furn.room && ROOMS[furn.room]) {
+      cameraRig.focusRoom(furn.room);
+      sim.notifyPlayerRoomChange?.(furn.room);
+      hud.setActiveViewPill(furn.room);
+      hud.setActivePetIndicator(null);
+    }
+    movingFurnitureUid = furn.uid;
+    placingItemId = furn.itemId;
+    isHoverInspecting = false;
+    isStrokingCanvas = false;
+    hud.hideHoverTooltip(true);
+    const { clamped, valid } = checkFurniturePlacement(item, furn.room, furn.x, furn.z);
+    placingValid = valid;
+    placingPos = { room: furn.room, x: clamped.x, z: clamped.z };
+    house.setPlacementPreview(placingItemId, furn.room, clamped.x, clamped.z, valid);
+    hud.showContextBanner(`📍 „${item.name}“ verschieben: Tippe auf einen freien Platz (Treppen & Durchgänge bleiben frei!)`);
+    updateCanvasCursor();
+  },
+  onRemoveFurniture(furnUid) {
+    sound.unlock();
+    const furn = sim.getFurnitureByUid?.(furnUid);
+    if (!furn) return;
+    const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+    if (movingFurnitureUid === furnUid) {
+      movingFurnitureUid = null;
+      placingItemId = null;
+      house.setPlacementPreview(null);
+      hud.showContextBanner(null);
+      updateCanvasCursor();
+    }
+    const res = sim.removeFurniture?.(furnUid);
+    if (!res || !res.ok) return;
+    house.syncFurniture(sim.furniture);
+    sound.playPop();
+    if (ROOMS[furn.room]) {
+      effects.spawnSparkles([furn.x, (ROOMS[furn.room].floorY ?? 0) + 0.45, furn.z], 10, '#ffd966');
+    }
+    const refundSuffix = res.refunded > 0
+      ? ` (+${res.refunded} ${res.currency === 'bells' ? '🔔' : '🪙'} zurück)`
+      : '';
+    if (res.refunded > 0) {
+      hud.bumpCurrency?.(res.currency === 'bells' ? 'bells' : 'coins');
+    }
+    hud.toast(`🗑️ „${item?.name || 'Möbelstück'}“ entfernt${refundSuffix}`, res.refunded > 0 ? 'reward' : 'normal');
+    hud.refreshAll();
   },
   onCancelPlace() {
     if (sim.carriedPetId) {
@@ -549,6 +641,7 @@ const hud = new HudController(sim, {
     }
     lastPetDropSpot = null;
     house.setPetDropZone?.(null);
+    movingFurnitureUid = null;
     placingItemId = null;
     house.setPlacementPreview(null);
     hud.showContextBanner(null);
@@ -2911,6 +3004,7 @@ function selectToolQuick(toolId) {
   hud.activeTool = toolId;
   hud.renderToolBar();
   placingItemId = null;
+  movingFurnitureUid = null;
   house.setPlacementPreview(null);
   if (!sim.carriedPetId) {
     hud.showContextBanner(null);
@@ -3078,22 +3172,66 @@ canvas.addEventListener('pointerdown', (e) => {
     const floorHit = pickFloor(e.clientX, e.clientY);
     if (floorHit) {
       const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
-      const allowed = item && item.allowedRooms.includes(floorHit.room);
-      if (allowed) {
-        const clamped = sim.clampToRoom(floorHit.room, floorHit.point.x, floorHit.point.z, 0.75);
-        const placed = sim.buyAndPlaceFurniture(placingItemId, floorHit.room, clamped.x, clamped.z);
-        if (placed) {
-          sound.playPop();
-          effects.spawnSparkles([clamped.x, ROOMS[floorHit.room].floorY + 0.5, clamped.z], 12, '#ffd966');
-          hud.toast(`🛋️ „${item.name}“ aufgestellt! Deine Tiere schauen gleich mal nach.`, 'reward');
-          placingItemId = null;
-          house.setPlacementPreview(null);
-          hud.showContextBanner(null);
-          updateCanvasCursor();
-          hud.refreshAll();
+      const { clamped, roomAllowed, spotCheck, valid } = checkFurniturePlacement(
+        item,
+        floorHit.room,
+        floorHit.point.x,
+        floorHit.point.z
+      );
+      placingValid = valid;
+      placingPos = { room: floorHit.room, x: clamped.x, z: clamped.z };
+      if (placingValid) {
+        if (movingFurnitureUid) {
+          const moved = sim.moveFurniture?.(movingFurnitureUid, floorHit.room, clamped.x, clamped.z);
+          if (moved?.ok) {
+            house.syncFurniture(sim.furniture);
+            sound.playPop();
+            effects.spawnSparkles([clamped.x, (ROOMS[floorHit.room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
+            hud.toast(`📍 „${item?.name || 'Möbelstück'}“ wurde umgestellt!`, 'reward');
+            movingFurnitureUid = null;
+            placingItemId = null;
+            house.setPlacementPreview(null);
+            hud.showContextBanner(null);
+            updateCanvasCursor();
+            hud.refreshAll();
+          } else if (moved?.reason === 'stairs_blocked' || moved?.reason === 'doorway_blocked') {
+            sound.playPop();
+            house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
+            hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+          } else {
+            sound.playPop();
+            hud.toast('Hier konnte das Möbelstück leider nicht abgestellt werden.');
+          }
+        } else {
+          const placed = sim.buyAndPlaceFurniture(placingItemId, floorHit.room, clamped.x, clamped.z);
+          if (placed?.ok) {
+            house.syncFurniture(sim.furniture);
+            sound.playPop();
+            effects.spawnSparkles([clamped.x, (ROOMS[floorHit.room]?.floorY ?? 0) + 0.5, clamped.z], 12, '#ffd966');
+            hud.toast(`🛋️ „${item?.name || 'Möbelstück'}“ aufgestellt! Deine Tiere schauen gleich mal nach.`, 'reward');
+            movingFurnitureUid = null;
+            placingItemId = null;
+            house.setPlacementPreview(null);
+            hud.showContextBanner(null);
+            updateCanvasCursor();
+            hud.refreshAll();
+          } else if (placed?.reason === 'stairs_blocked' || placed?.reason === 'doorway_blocked') {
+            sound.playPop();
+            house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
+            hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
+          } else if (placed?.reason === 'insufficient_coins' || placed?.reason === 'insufficient_bells') {
+            sound.playPop();
+            hud.toast(placed.reason === 'insufficient_bells' ? '🔔 Nicht genug goldene Glöckchen!' : '🪙 Nicht genug Pfoten-Taler!');
+          }
         }
-      } else {
-        hud.toast(`Dieses Möbelstück passt besser in: ${(item?.allowedRooms || []).map((r) => ROOMS[r]?.name).join(', ')}`);
+      } else if (!roomAllowed) {
+        sound.playPop();
+        house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
+        hud.toast(`Dieses Möbelstück passt besser in: ${getAllowedRoomNames(item).join(', ')}`);
+      } else if (!spotCheck.ok) {
+        sound.playPop();
+        house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, false);
+        hud.toast('🚫 Treppen & Durchgänge müssen für deine Tiere frei bleiben!');
       }
     }
     hideTouchRing();
@@ -3155,11 +3293,17 @@ canvas.addEventListener('pointermove', (e) => {
     const floorHit = pickFloor(e.clientX, e.clientY);
     if (floorHit) {
       const item = SHOP_ITEMS.find((i) => i.id === placingItemId);
-      placingValid = Boolean(item && item.allowedRooms.includes(floorHit.room));
-      const clamped = sim.clampToRoom(floorHit.room, floorHit.point.x, floorHit.point.z, 0.75);
+      const { clamped, valid } = checkFurniturePlacement(
+        item,
+        floorHit.room,
+        floorHit.point.x,
+        floorHit.point.z
+      );
+      placingValid = valid;
       placingPos = { room: floorHit.room, x: clamped.x, z: clamped.z };
       house.setPlacementPreview(placingItemId, floorHit.room, clamped.x, clamped.z, placingValid);
     } else {
+      placingValid = false;
       house.setPlacementPreview(null);
     }
     return;

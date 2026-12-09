@@ -1692,6 +1692,192 @@ button {
   flex: 1;
 }
 
+.placed-furniture-section {
+  margin-bottom: 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf8, #f9efe0);
+  border: 1.5px solid #dec7a8;
+  box-shadow: 0 4px 14px rgba(72, 46, 26, 0.08);
+  overflow: hidden;
+}
+.placed-furn-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  background: linear-gradient(180deg, #fdf4e4, #f4e3c7);
+  border-bottom: 1px solid transparent;
+  color: var(--wood-dark);
+  text-align: left;
+  transition: background 0.14s ease;
+}
+.placed-furniture-section.is-open .placed-furn-header {
+  border-bottom-color: #e4cfa9;
+}
+.placed-furn-header:hover {
+  background: linear-gradient(180deg, #fff8ec, #f7e6ca);
+}
+.placed-furn-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--wood-dark);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.placed-furn-count {
+  color: var(--amber-deep);
+  font-weight: 850;
+}
+.placed-furn-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.placed-furn-hint {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--wood-mid);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 251, 243, 0.78);
+  border: 1px solid #e2cca8;
+}
+.placed-furn-chevron {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--wood-mid);
+  width: 18px;
+  text-align: center;
+}
+.placed-furn-body {
+  padding: 10px 12px 12px;
+}
+.placed-furn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 8px;
+  max-height: 248px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.placed-furn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fffdf9;
+  border: 1.5px solid #e6d3b8;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  min-width: 0;
+}
+.placed-furn-row:hover {
+  border-color: #d6b180;
+  box-shadow: 0 3px 10px rgba(72, 46, 26, 0.08);
+}
+.placed-furn-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.placed-furn-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--parchment);
+  border: 1px solid #e2c9a6;
+  display: grid;
+  place-items: center;
+  font-size: 1.12rem;
+  flex: 0 0 auto;
+}
+.placed-furn-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.placed-furn-name {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--wood-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.placed-furn-room {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--wood-mid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.placed-furn-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.placed-furn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 9px;
+  min-height: 32px;
+  border-radius: var(--radius-pill);
+  font-size: 0.73rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 0.12s ease, filter 0.12s ease, background 0.12s ease;
+}
+.placed-furn-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+.placed-furn-btn:active {
+  transform: scale(0.97);
+}
+.placed-furn-btn.move {
+  background: linear-gradient(180deg, #eff8f2, #daefe2);
+  border: 1.3px solid #9dcab1;
+  color: #2c5e48;
+}
+.placed-furn-btn.remove {
+  background: linear-gradient(180deg, #fff2f3, #fbe0e2);
+  border: 1.3px solid #e3a7ae;
+  color: #9e2d3b;
+}
+.placed-furn-empty {
+  padding: 8px 6px;
+  font-size: 0.8rem;
+  color: var(--wood-mid);
+  text-align: center;
+}
+.furn-shop-divider {
+  margin: 2px 0 12px;
+}
+.furn-shop-heading {
+  margin: 0 0 4px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--wood-dark);
+}
+.furn-shop-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--wood-mid);
+  line-height: 1.38;
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
@@ -6447,6 +6633,8 @@ button {
     gap: 9px;
   }
   .shop-card,
+  .placed-furniture-section,
+  .placed-furn-row,
   .machine-card,
   .milestone-card,
   .trick-card,
@@ -6615,6 +6803,37 @@ button {
     width: 100%;
     min-width: 0;
     max-width: 300px;
+  }
+
+  .placed-furn-header {
+    padding: 10px 11px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .placed-furn-hint {
+    display: none;
+  }
+  .placed-furn-body {
+    padding: 8px;
+  }
+  .placed-furn-grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 220px;
+  }
+  .placed-furn-row {
+    flex-wrap: wrap;
+    padding: 8px 9px;
+  }
+  .placed-furn-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .placed-furn-btn {
+    flex: 1 1 0;
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 0.74rem;
   }
 }
 

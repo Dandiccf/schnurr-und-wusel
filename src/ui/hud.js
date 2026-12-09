@@ -1448,13 +1448,14 @@ export function createPetAvatarSvg(pet) {
 export class HudController {
   constructor(sim, actions) {
     this.sim = sim;
-    this.actions = actions; // { onSelectView, onFocusPet, onSelectTool, onStartPlace, onCancelPlace, onTakePhoto, onToggleCozy, onToggleAudio, onSetMusic, onSetSfx, onRefillBowls, onWeatherChange, onTimeChange, onReset }
+    this.actions = actions; // { onSelectView, onFocusPet, onSelectTool, onStartPlace, onStartMoveFurniture, onRemoveFurniture, onCancelPlace, onTakePhoto, onToggleCozy, onToggleAudio, onSetMusic, onSetSfx, onRefillBowls, onWeatherChange, onTimeChange, onReset }
     this.activeTool = 'pet';
     this.activeTab = 'play';
     this.selectedPetId = sim.pets[0]?.id || null;
     this.currentModal = null;
     this.modalSubTab = null;
     this.questsCollapsed = true;
+    this.placedFurnitureExpanded = true;
     this.cozyMode = false;
     this._toastTimer = null;
     this._tickerHideTimer = null;
@@ -3517,10 +3518,66 @@ export class HudController {
         this._renderMachinesTab();
       } else if (this.modalSubTab === 'furniture') {
         const items = SHOP_ITEMS.filter((i) => i.category === 'furniture');
+        const roomOrder = ['living', 'kitchen', 'garden', 'loft', 'bedroom', 'atelier'];
+        const placedList = (Array.isArray(this.sim.furniture) ? [...this.sim.furniture] : []).sort((a, b) => {
+          const ia = roomOrder.indexOf(a.room);
+          const ib = roomOrder.indexOf(b.room);
+          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+        const expanded = this.placedFurnitureExpanded !== false;
+        const placedRowsHtml = placedList.length
+          ? `<div class="placed-furn-grid">
+              ${placedList.map((furn) => {
+                const item = SHOP_ITEMS.find((i) => i.id === furn.itemId);
+                const roomMeta = ROOMS[furn.room];
+                const roomLabel = `${roomMeta?.icon || '🏠'} ${escapeHtml(roomMeta?.name || furn.room || 'Haus')}`;
+                const itemName = escapeHtml(item?.name || furn.itemId || 'Möbelstück');
+                const itemIcon = item?.icon || '🛋️';
+                const isBells = item?.currency === 'bells';
+                const refundAmt = item
+                  ? (isBells ? Math.max(1, Math.floor(item.price * 0.5)) : Math.max(10, Math.floor(item.price * 0.5)))
+                  : 0;
+                const refundHint = refundAmt > 0 ? ` (+${refundAmt} ${isBells ? '🔔' : '🪙'} zurück)` : '';
+                return `
+                  <div class="placed-furn-row">
+                    <div class="placed-furn-info">
+                      <span class="placed-furn-icon" aria-hidden="true">${itemIcon}</span>
+                      <div class="placed-furn-meta">
+                        <strong class="placed-furn-name">${itemName}</strong>
+                        <span class="placed-furn-room">${roomLabel}</span>
+                      </div>
+                    </div>
+                    <div class="placed-furn-actions">
+                      <button type="button" class="placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Im 3D-Haus an einen neuen Platz verschieben">
+                        📍 Verschieben
+                      </button>
+                      <button type="button" class="placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück entfernen${refundHint}">
+                        🗑️ Entfernen
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`
+          : `<div class="placed-furn-empty">Noch keine Möbel aufgestellt – wähle unten dein erstes Stück aus!</div>`;
+
         this.el.modalBody.innerHTML = `
-          <p style="margin:0 0 12px;font-size:0.84rem;color:#7d553d">
-            Wähle ein Möbelstück oder Spielzeug und platziere es direkt im 3D-Haus oder Garten – deine Tiere entdecken es sofort selbstständig!
-          </p>
+          <section class="placed-furniture-section ${expanded ? 'is-open' : 'is-collapsed'}" aria-label="Deine aufgestellten Möbel">
+            <button type="button" class="placed-furn-header" id="toggle-placed-furn" aria-expanded="${expanded ? 'true' : 'false'}">
+              <span class="placed-furn-title">🏡 Deine aufgestellten Möbel <span class="placed-furn-count">(${placedList.length})</span></span>
+              <span class="placed-furn-header-right">
+                <span class="placed-furn-hint">Umstellen · 50 % Erstattung</span>
+                <span class="placed-furn-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+              </span>
+            </button>
+            ${expanded ? `<div class="placed-furn-body">${placedRowsHtml}</div>` : ''}
+          </section>
+          <div class="furn-shop-divider">
+            <h3 class="furn-shop-heading">🛍️ Neue Möbel &amp; Spielzeug</h3>
+            <p class="furn-shop-sub">
+              Wähle ein Möbelstück oder Spielzeug und platziere es direkt im 3D-Haus oder Garten – Treppen &amp; Durchgänge bleiben dabei automatisch frei!
+            </p>
+          </div>
           <div class="card-grid">
             ${items.map((item) => {
               const isBells = item.currency === 'bells';
@@ -3544,6 +3601,27 @@ export class HudController {
             }).join('')}
           </div>
         `;
+        this.el.modalBody.querySelector('#toggle-placed-furn')?.addEventListener('click', () => {
+          this.placedFurnitureExpanded = !expanded;
+          const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+          this.renderModalContent();
+          if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+        });
+        this.el.modalBody.querySelectorAll('[data-move-furn]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const furnUid = btn.dataset.moveFurn;
+            if (!furnUid) return;
+            this.closeSheet();
+            this.actions.onStartMoveFurniture?.(furnUid);
+          });
+        });
+        this.el.modalBody.querySelectorAll('[data-remove-furn]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const furnUid = btn.dataset.removeFurn;
+            if (!furnUid) return;
+            this.actions.onRemoveFurniture?.(furnUid);
+          });
+        });
         this.el.modalBody.querySelectorAll('[data-place-item]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const itemId = btn.dataset.placeItem;

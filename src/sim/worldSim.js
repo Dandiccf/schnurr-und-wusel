@@ -15113,6 +15113,63 @@ export class WorldSim {
     return { ok: true, pet: newPet, cost: def.cost };
   }
 
+  isFurnitureSpotClear(room, x, z) {
+    if (!room || !Number.isFinite(x) || !Number.isFinite(z)) {
+      return { ok: false, reason: 'invalid_pos' };
+    }
+    // Schutz-Zonen für Treppen-Ein-/Ausstiege & Türdurchgänge, damit Tiere niemals ausgesperrt werden!
+    const zones = {
+      living: [
+        { minX: -3.25, maxX: -1.15, minZ: -2.65, maxZ: -0.05, reason: 'stairs_blocked' },
+        { minX: -1.65, maxX: -0.15, minZ: -0.65, maxZ: 1.05, reason: 'doorway_blocked' }
+      ],
+      kitchen: [
+        { minX: -0.65, maxX: 0.55, minZ: -0.65, maxZ: 1.05, reason: 'doorway_blocked' },
+        { minX: 5.25, maxX: 6.45, minZ: -0.60, maxZ: 1.15, reason: 'doorway_blocked' }
+      ],
+      loft: [
+        { minX: -3.95, maxX: -1.25, minZ: -3.15, maxZ: -0.40, reason: 'stairs_blocked' },
+        { minX: -1.55, maxX: 0.45, minZ: -3.05, maxZ: -0.25, reason: 'stairs_blocked' }
+      ],
+      bedroom: [
+        { minX: -1.75, maxX: 0.25, minZ: -3.05, maxZ: 0.95, reason: 'stairs_blocked' }
+      ],
+      atelier: [
+        { minX: -0.85, maxX: 0.75, minZ: -3.05, maxZ: 0.95, reason: 'stairs_blocked' }
+      ]
+    };
+    const roomZones = zones[room] || [];
+    for (const zBox of roomZones) {
+      if (x >= zBox.minX && x <= zBox.maxX && z >= zBox.minZ && z <= zBox.maxZ) {
+        return { ok: false, reason: zBox.reason };
+      }
+    }
+    return { ok: true, reason: null };
+  }
+
+  _nudgeFurnitureOutOfKeepClear(room, x, z) {
+    const base = this.clampToRoom(room, x, z, 0.55);
+    if (this.isFurnitureSpotClear(room, base.x, base.z).ok) {
+      return base;
+    }
+    // Suche spiralförmig nach dem nächstgelegenen freien Platz im selben Raum
+    for (let r = 0.8; r <= 4.2; r += 0.65) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const cand = this.clampToRoom(room, base.x + Math.cos(a) * r, base.z + Math.sin(a) * r, 0.55);
+        if (this.isFurnitureSpotClear(room, cand.x, cand.z).ok) {
+          return cand;
+        }
+      }
+    }
+    const center = ROOMS[room]?.center;
+    if (center) {
+      const cPos = this.clampToRoom(room, center.x, center.z + 0.8, 0.55);
+      if (this.isFurnitureSpotClear(room, cPos.x, cPos.z).ok) return cPos;
+    }
+    return base;
+  }
+
   buyAndPlaceFurniture(itemId, room, x, z, rot = 0) {
     const item = SHOP_ITEM_MAP.get(itemId);
     if (!item || item.category !== 'furniture') {
@@ -15129,6 +15186,12 @@ export class WorldSim {
       return { ok: false, reason: 'room_not_allowed' };
     }
 
+    const pos = this.clampToRoom(room, x, z, 0.55);
+    const spotCheck = this.isFurnitureSpotClear(room, pos.x, pos.z);
+    if (!spotCheck.ok) {
+      return { ok: false, reason: spotCheck.reason };
+    }
+
     const currency = item.currency === 'bells' ? 'bells' : 'coins';
     if (currency === 'bells' && this.bells < item.price) {
       return { ok: false, reason: 'insufficient_bells' };
@@ -15140,7 +15203,6 @@ export class WorldSim {
     if (currency === 'bells') this.bells -= item.price;
     else this.coins -= item.price;
 
-    const pos = this.clampToRoom(room, x, z, 0.55);
     const furn = {
       uid: uid('furn'),
       itemId,
@@ -15205,6 +15267,10 @@ export class WorldSim {
     }
 
     const pos = this.clampToRoom(targetRoom, x, z, 0.55);
+    const spotCheck = this.isFurnitureSpotClear(targetRoom, pos.x, pos.z);
+    if (!spotCheck.ok) {
+      return { ok: false, reason: spotCheck.reason };
+    }
     furn.room = targetRoom;
     furn.x = pos.x;
     furn.z = pos.z;
@@ -19432,7 +19498,8 @@ export class WorldSim {
             fz = -1.95;
           }
           if (!this.unlockedRooms.has(fRoom)) return null;
-          const pos = this.clampToRoom(fRoom, fx, fz, 0.45);
+          // Auto-Rettung: Möbel, die versehentlich eine Treppe oder Tür blockieren, sanft 1 Schritt beiseite rücken!
+          const pos = this._nudgeFurnitureOutOfKeepClear(fRoom, fx, fz);
           return {
             uid: f.uid || uid('furn'),
             itemId: f.itemId,

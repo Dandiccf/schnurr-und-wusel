@@ -1536,10 +1536,12 @@ export class WorldSim {
   }
 
   _setThought(pet, icon, text, duration = 4.2) {
+    // Kinderfreundliche Lesedauer für Gedankenblasen (mind. 5,5 s)
+    const kidDuration = Math.max(5.5, (Number.isFinite(duration) ? duration : 4.2) * 1.45);
     pet.thought = {
       icon,
       text,
-      until: this.time + duration
+      until: this.time + kidDuration
     };
   }
 

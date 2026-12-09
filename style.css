@@ -1839,15 +1839,20 @@ button {
   display: inline-block;
   max-width: min(520px, calc(100vw - 28px));
   text-align: center;
-  line-height: 1.35;
-  padding: 9px 16px;
+  line-height: 1.4;
+  padding: 10px 18px;
   border-radius: var(--radius-pill);
-  background: rgba(66, 44, 31, 0.92);
+  background: rgba(66, 44, 31, 0.93);
   color: #fff9ee;
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   font-weight: 750;
   box-shadow: 0 8px 22px rgba(45, 25, 12, 0.28);
-  animation: toastIn 0.25s ease, toastOut 0.35s ease 2.9s forwards;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: toastIn 0.28s ease, toastOut 0.45s ease var(--toast-fade-delay, 6.4s) forwards;
+}
+.toast.leaving {
+  animation: toastOut 0.22s ease forwards !important;
 }
 .toast.reward {
   background: linear-gradient(135deg, #4b826a, #376551);

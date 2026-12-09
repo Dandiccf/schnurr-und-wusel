@@ -1838,20 +1838,48 @@ export class HudController {
   }
 
   toast(message, kind = 'normal') {
-    if (this._toastTimer) {
-      clearTimeout(this._toastTimer);
-      this._toastTimer = null;
+    if (!this.el.toastStack || !message) return;
+    const msgStr = String(message);
+    const plainLen = msgStr.replace(/<[^>]*>/g, '').trim().length;
+    // Kinderfreundliche Lesezeit: mind. 6,4 s, bei längeren Nachrichten bis zu 9,8 s
+    const durationMs = Math.max(6400, Math.min(9800, 4400 + plainLen * 65));
+    const fadeDelaySec = Math.max(5.8, (durationMs - 450) / 1000).toFixed(2);
+
+    // Doppelten identischen Toast nicht stapeln
+    const existing = [...this.el.toastStack.children].find((el) => el.dataset.toastMsg === msgStr);
+    if (existing) {
+      existing.remove();
     }
-    // Maximal 1 Toast gleichzeitig – vorherigen Toast sanft entfernen
-    this.el.toastStack.innerHTML = '';
+    // Maximal 2 Toasts gleichzeitig sichtbar, damit ältere nicht sofort mitten im Lesen verschwinden
+    while (this.el.toastStack.children.length >= 2) {
+      const oldest = this.el.toastStack.firstElementChild;
+      if (oldest?._toastTimer) clearTimeout(oldest._toastTimer);
+      oldest?.remove();
+    }
+
     const node = document.createElement('div');
     node.className = `toast ${kind}`;
-    node.innerHTML = formatWithCoins(message);
+    node.dataset.toastMsg = msgStr;
+    node.title = 'Antippen zum Schließen';
+    node.style.setProperty('--toast-fade-delay', `${fadeDelaySec}s`);
+    node.innerHTML = formatWithCoins(msgStr);
+
+    const dismiss = () => {
+      if (node._toastTimer) {
+        clearTimeout(node._toastTimer);
+        node._toastTimer = null;
+      }
+      if (!node.isConnected) return;
+      node.classList.add('leaving');
+      setTimeout(() => node.remove(), 220);
+    };
+    node.addEventListener('click', dismiss);
+
     this.el.toastStack.appendChild(node);
-    this._toastTimer = setTimeout(() => {
+    node._toastTimer = setTimeout(() => {
+      node._toastTimer = null;
       node.remove();
-      this._toastTimer = null;
-    }, 3300);
+    }, durationMs);
   }
 
   showTicker(icon, text) {

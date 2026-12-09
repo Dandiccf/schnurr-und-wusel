@@ -718,9 +718,200 @@ function clampPct(v) {
 }
 
 function trafficTone(pct) {
-  if (pct < 35) return 'low';
+  if (pct < 30) return 'low';
   if (pct < 60) return 'warn';
   return 'good';
+}
+
+function getWarmBondBadge(bondVal) {
+  const b = Math.max(0, Number(bondVal) || 0);
+  if (b >= 250) return { icon: '✨', label: 'Herzensfreund', tone: 'gold' };
+  if (b >= 150) return { icon: '💖', label: 'Seelenverwandt', tone: 'rose' };
+  if (b >= 90) return { icon: '🧡', label: 'Beste Freunde', tone: 'warm' };
+  if (b >= 45) return { icon: '💛', label: 'Gute Freunde', tone: 'warm' };
+  if (b >= 15) return { icon: '🐾', label: 'Vertraut', tone: 'soft' };
+  return { icon: '🌱', label: 'Kennenlernen', tone: 'soft' };
+}
+
+function getPetAccessoryMeta(accId) {
+  if (!accId) return null;
+  return getPetAccessoriesCatalog().find((a) => a.id === accId) || null;
+}
+
+function normalizeTraitKey(raw) {
+  return String(raw || '')
+    .replace(/^[^\p{L}\p{N}]+/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9äöüß]+/g, '');
+}
+
+function getUniquePetTraits(pet, max = 3) {
+  const seen = new Set();
+  const out = [];
+  const pushTrait = (icon, label, desc = '') => {
+    const cleanLabel = String(label || '').trim();
+    const key = normalizeTraitKey(cleanLabel);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ icon: icon || '✨', label: cleanLabel, desc });
+  };
+
+  const quirks = Array.isArray(pet?.mind?.quirks) ? pet.mind.quirks : [];
+  for (const qId of quirks) {
+    const qm = getQuirkMeta(qId);
+    pushTrait(qm.icon, qm.name, qm.desc || '');
+    if (out.length >= max) return out;
+  }
+
+  const spTraits = getSpeciesTraitBadges(pet);
+  for (const raw of spTraits) {
+    const str = String(raw || '').trim();
+    if (!str) continue;
+    const match = str.match(/^(\S+)\s+(.+)$/);
+    if (match && !/[a-zA-ZäöüÄÖÜ0-9]/.test(match[1])) {
+      pushTrait(match[1], match[2]);
+    } else {
+      pushTrait('🐾', str);
+    }
+    if (out.length >= max) return out;
+  }
+  return out;
+}
+
+function getPetPrimaryHighlight(sim, pet, care) {
+  if (!pet || !care) return null;
+  const hInfo = care.healthInfo || getPetHealthInfo(pet);
+  const activeMischief = getActivePetMischief(pet, sim?.time);
+  const byId = Object.fromEntries([...(care.core || []), ...(care.wellbeing || [])].map((n) => [n.id, n.pct]));
+  const satiety = byId.satiety ?? 100;
+  const hydration = byId.hydration ?? 100;
+  const bladder = byId.bladder ?? 100;
+  const energy = byId.energy ?? 100;
+  const grooming = byId.grooming ?? 100;
+
+  if (hInfo.isAilment) {
+    return {
+      severity: 'urgent',
+      icon: hInfo.conditionMeta?.icon || '🩺',
+      text: hInfo.conditionMeta?.shortLabel || 'Braucht Arzt',
+      actionLabel: 'Zum Arzt',
+      action: 'open-care'
+    };
+  }
+  if (activeMischief) {
+    return {
+      severity: 'urgent',
+      icon: '☝️',
+      text: 'Macht gerade Unfug',
+      actionLabel: 'Ermahnen',
+      action: 'scold'
+    };
+  }
+  if (satiety < 38) {
+    return {
+      severity: satiety < 25 ? 'urgent' : 'warn',
+      icon: '🍽️',
+      text: satiety < 25 ? 'Sehr hungrig' : 'Hungrig',
+      actionLabel: 'Füttern',
+      action: 'feed'
+    };
+  }
+  if (hydration < 38) {
+    return {
+      severity: hydration < 25 ? 'urgent' : 'warn',
+      icon: '💧',
+      text: hydration < 25 ? 'Sehr durstig' : 'Durstig',
+      actionLabel: 'Wasser',
+      action: 'water'
+    };
+  }
+  if (bladder < 32) {
+    return {
+      severity: 'warn',
+      icon: '🚽',
+      text: 'Kistl säubern',
+      actionLabel: 'Säubern',
+      action: 'litter'
+    };
+  }
+  if (grooming < 38) {
+    return {
+      severity: 'warn',
+      icon: '🪮',
+      text: 'Fell bürsten',
+      actionLabel: 'Bürsten',
+      action: 'brush'
+    };
+  }
+  if (!hInfo.vaccinated) {
+    return {
+      severity: 'warn',
+      icon: '💉',
+      text: 'Impfung fällig',
+      actionLabel: 'Zum Tierarzt',
+      action: 'open-care'
+    };
+  }
+  if (hInfo.condition === 'checkupDue') {
+    return {
+      severity: 'warn',
+      icon: '🩺',
+      text: 'Check-up fällig',
+      actionLabel: 'Zum Arzt',
+      action: 'open-care'
+    };
+  }
+  if (energy < 28) {
+    return {
+      severity: 'info',
+      icon: '😴',
+      text: 'Sehr müde',
+      actionLabel: 'Zeigen',
+      action: 'focus'
+    };
+  }
+  return null;
+}
+
+const SHOP_TOPIC_TAGS = {
+  cushion: 'Zum Kuscheln',
+  box: 'Versteck & Spiel',
+  scratch: 'Kratzen & Klettern',
+  wheel: 'Für Hamster',
+  perch: 'Für Vögel',
+  sun: 'Sonnenplatz',
+  toy: 'Spielspaß',
+  bowl: 'Futter & Wasser',
+  litter: 'Hygiene',
+  tv: 'Entspannung'
+};
+
+function getShortShopTag(item) {
+  if (!item) return '';
+  if (item.shortTag) return item.shortTag;
+  if (item.topic && SHOP_TOPIC_TAGS[item.topic]) return SHOP_TOPIC_TAGS[item.topic];
+  const raw = String(item.desc || '').trim();
+  if (!raw) return '';
+  const firstClause = raw.split(/[–—.!]/)[0].trim();
+  if (firstClause.length <= 34) return firstClause;
+  return `${firstClause.slice(0, 32).trim()}…`;
+}
+
+function normalizePetDetailTab(tab) {
+  const t = String(tab || '').toLowerCase();
+  if (t === 'health' || t === 'care' || t === 'vet') return 'care';
+  if (t === 'nature' || t === 'tricks' || t === 'traits') return 'tricks';
+  if (t === 'diary' || t === 'moments' || t === 'log') return 'moments';
+  return 'care';
+}
+
+function normalizeAlbumSubTab(subTab) {
+  const t = String(subTab || '').toLowerCase();
+  if (t === 'quests' || t === 'goals' || t === 'ziele') return 'quests';
+  if (t === 'stickers' || t === 'moments' || t === 'sticker') return 'stickers';
+  if (t === 'music' || t === 'jukebox' || t === 'musik') return 'music';
+  if (t === 'photos' || t === 'journal' || t === 'galerie' || t === 'gallery') return 'photos';
+  return null;
 }
 
 function getPetCareSummaryData(sim, pet) {
@@ -1671,10 +1862,13 @@ export class HudController {
     this.activeTool = 'pet';
     this.activeTab = 'play';
     this.selectedPetId = sim.pets[0]?.id || null;
+    this.petDetailId = null;
+    this.petDetailTab = 'care';
+    this._preservePetDetailOnOpen = false;
     this.currentModal = null;
     this.modalSubTab = null;
     this.questsCollapsed = true;
-    this.placedFurnitureExpanded = true;
+    this.placedFurnitureExpanded = false;
     this.cozyMode = false;
     this._toastTimer = null;
     this._tickerHideTimer = null;
@@ -2029,19 +2223,14 @@ export class HudController {
   }
 
   openPetProfile(petId, tab = null) {
-    if (petId) {
-      this.selectedPetId = petId;
-      if (tab) {
-        this.petCardTabs.set(petId, tab);
-      }
+    const resolvedId = petId || this.selectedPetId || this.sim.pets[0]?.id || null;
+    if (resolvedId) {
+      this.selectedPetId = resolvedId;
+      this.petDetailId = resolvedId;
+      this.petDetailTab = tab ? normalizePetDetailTab(tab) : 'care';
+      this._preservePetDetailOnOpen = true;
     }
-    this.openSheet('pets');
-    if (petId) {
-      requestAnimationFrame(() => {
-        const card = this.el.modalBody?.querySelector(`[data-pet-card="${petId}"]`);
-        card?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      });
-    }
+    this.openSheet('pets', 'roster');
   }
 
   _ensureFocusBannerControls() {
@@ -2339,7 +2528,11 @@ export class HudController {
     });
 
     this.el.pfbProfileBtn?.addEventListener('click', () => {
-      this.openSheet('pets');
+      if (this.selectedPetId) {
+        this.openPetProfile(this.selectedPetId, 'care');
+      } else {
+        this.openSheet('pets', 'roster');
+      }
     });
     this.el.pfbReleaseBtn?.addEventListener('click', () => {
       this.actions.onReleaseFollow?.();
@@ -3731,15 +3924,9 @@ export class HudController {
     if (act === 'openpetvet' || act === 'vet') {
       const petId = target || this.sim.pets.find((p) => getPetHealthInfo(p).isAilment)?.id || this.sim.pets[0]?.id;
       if (petId) {
-        this.selectedPetId = petId;
-        this.petCardTabs.set(petId, 'health');
-      }
-      this.openSheet('pets');
-      if (petId) {
-        requestAnimationFrame(() => {
-          const card = this.el.modalBody?.querySelector(`[data-pet-card="${petId}"]`);
-          card?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        });
+        this.openPetProfile(petId, 'care');
+      } else {
+        this.openSheet('pets', 'roster');
       }
       return;
     }
@@ -4035,346 +4222,465 @@ export class HudController {
   }
 
   _getPetCardTab(pet) {
-    if (!pet) return 'nature';
+    if (!pet) return 'care';
     const saved = this.petCardTabs.get(pet.id);
-    if (saved) return saved;
-    const hInfo = getPetHealthInfo(pet);
-    return hInfo.isAilment || hInfo.condition === 'checkupDue' ? 'health' : 'nature';
+    if (saved) return normalizePetDetailTab(saved);
+    return 'care';
   }
 
-  _buildPetCardHtml(pet, { isDrawer = false } = {}) {
-    const mind = pet.mind;
+  _buildPetSummaryCardHtml(pet, { isDrawer = false } = {}) {
+    const mind = pet.mind || {};
     const care = getPetCareSummaryData(this.sim, pet);
     const healthSum = care.healthInfo;
-    const emo = mind.getEmotionState ? mind.getEmotionState(pet.state, this.sim.hour) : mind.getMoodSummary();
-    const bondVal = Math.max(0, Number(mind.bond) || 0);
-    const level = 1 + Math.floor(bondVal / 15);
-    const bondInLevel = Math.floor(bondVal % 15);
-    const bondPct = clampPct((bondInLevel / 15) * 100);
-    const activeTab = this._getPetCardTab(pet);
-    const mannersInfo = getPetMannersInfo(pet);
-    const activeMischief = getActivePetMischief(pet, this.sim.time);
-    const axes = mind.getPersonalityAxes ? mind.getPersonalityAxes() : [];
-    const speciesTraits = getSpeciesTraitBadges(pet);
-    const likes = mind.getTopLikes ? mind.getTopLikes() : [];
-    const relationships = getPetRelationshipsData(this.sim, pet);
-    const trickStats = getPetLearnedTrickStats(pet);
-    const logs = (pet.personalLog || []).slice(0, 6);
-    const ownedAccs = getPetAccessoriesCatalog().filter(
-      (i) => this.sim.ownedAccessories?.has?.(i.id)
-    );
+    const bondBadge = getWarmBondBadge(mind.bond);
+    const accMeta = getPetAccessoryMeta(pet.accessory);
+    const highlight = getPetPrimaryHighlight(this.sim, pet, care);
+    const speciesLabel = SPECIES[pet.species]?.label || pet.species;
+    const roomName = ROOMS[pet.room]?.name || pet.room || 'Haus';
+    const needsVetBtn = healthSum.isAilment || !healthSum.vaccinated;
 
-    const healthToneCls = healthSum.healthPct < 55 ? 'health-low' : healthSum.healthPct < 80 ? 'health-warn' : 'health-good';
-    const healthIcon = healthSum.healthPct < 55 ? '❤️‍🩹' : healthSum.healthPct < 80 ? '💛' : '💚';
-    const checkupWord = healthSum.vetCheckups === 1 ? 'Kontrolle' : 'Kontrollen';
+    const byId = Object.fromEntries([...(care.core || []), ...(care.wellbeing || [])].map((n) => [n.id, n]));
+    const fourBars = [
+      { icon: '🍗', label: 'Satt', pct: byId.satiety?.pct ?? 80 },
+      { icon: '💧', label: 'Wasser', pct: byId.hydration?.pct ?? 80 },
+      { icon: '⚡', label: 'Energie', pct: byId.energy?.pct ?? 80 },
+      { icon: '💛', label: 'Laune', pct: byId.joy?.pct ?? 80 }
+    ];
+
+    const statusStripHtml = highlight
+      ? `
+        <div class="pet-lite-alert sev-${escapeHtml(highlight.severity)}">
+          <div class="pla-copy">
+            <span class="pla-icon" aria-hidden="true">${escapeHtml(highlight.icon)}</span>
+            <span class="pla-text">${escapeHtml(highlight.text)}</span>
+          </div>
+          <button type="button" class="pla-action-btn" data-pet-quick-help="${escapeHtml(pet.id)}" data-help-action="${escapeHtml(highlight.action)}">
+            ${escapeHtml(highlight.actionLabel)}
+          </button>
+        </div>
+      `
+      : `
+        <div class="pet-lite-ok-row">
+          <span class="pet-lite-ok-chip">✨ Rundum glücklich</span>
+        </div>
+      `;
+
+    return `
+      <article class="pet-lite-card${isDrawer ? ' in-drawer' : ''}${highlight?.severity === 'urgent' ? ' is-urgent' : ''}" data-pet-card="${escapeHtml(pet.id)}">
+        <header class="pet-lite-head">
+          <div class="pet-lite-avatar" style="border-color:${escapeHtml(pet.coat || '#e8d8c3')}">
+            ${createPetAvatarSvg(pet)}
+            ${accMeta ? `<span class="pet-lite-acc" title="${escapeHtml(accMeta.name)}" aria-label="Trägt ${escapeHtml(accMeta.name)}">${escapeHtml(accMeta.icon)}</span>` : ''}
+          </div>
+          <div class="pet-lite-id">
+            <h3 class="pet-lite-name">${escapeHtml(pet.name)}</h3>
+            <div class="pet-lite-sub">${escapeHtml(speciesLabel)} · ${escapeHtml(roomName)}</div>
+          </div>
+          <span class="pet-bond-badge tone-${bondBadge.tone}">${bondBadge.icon} ${escapeHtml(bondBadge.label)}</span>
+        </header>
+
+        ${statusStripHtml}
+
+        <div class="pet-lite-bars" aria-label="Bedürfnisse von ${escapeHtml(pet.name)}">
+          ${fourBars.map((b) => {
+            const tone = trafficTone(b.pct);
+            return `
+              <div class="plb-item tone-${tone}" title="${b.label}: ${b.pct}%">
+                <div class="plb-top">
+                  <span class="plb-icon" aria-hidden="true">${b.icon}</span>
+                  <span class="plb-pct">${b.pct}%</span>
+                </div>
+                <div class="plb-track"><div class="plb-fill tone-${tone}" style="width:${b.pct}%"></div></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <footer class="pet-lite-actions">
+          <button type="button" class="sheet-btn btn-soft" data-pet-show="${escapeHtml(pet.id)}">👁️ Zeigen</button>
+          ${needsVetBtn
+            ? `<button type="button" class="sheet-btn btn-coral" data-pet-vet="${escapeHtml(pet.id)}">🩺 Arzt</button>`
+            : `<button type="button" class="sheet-btn btn-gold-soft" data-pet-style="${escapeHtml(pet.id)}">👑 Stylen</button>`}
+          <button type="button" class="sheet-btn btn-soft-accent" data-pet-details="${escapeHtml(pet.id)}">Details ›</button>
+        </footer>
+      </article>
+    `;
+  }
+
+  _buildPetCardHtml(pet, opts = {}) {
+    return this._buildPetSummaryCardHtml(pet, opts);
+  }
+
+  _buildPetDetailViewHtml(pet) {
+    const mind = pet.mind || {};
+    const care = getPetCareSummaryData(this.sim, pet);
+    const healthSum = care.healthInfo;
+    const bondBadge = getWarmBondBadge(mind.bond);
+    const accMeta = getPetAccessoryMeta(pet.accessory);
+    const speciesLabel = SPECIES[pet.species]?.label || pet.species;
+    const roomName = ROOMS[pet.room]?.name || pet.room || 'Haus';
+    const activeTab = normalizePetDetailTab(this.petDetailTab || 'care');
+    this.petDetailTab = activeTab;
+
     const condMeta = healthSum.conditionMeta;
     const treatCost = condMeta?.treatCost ?? 20;
     const treatLabel = condMeta?.treatLabel || 'Behandeln';
     const checkupDue = healthSum.condition === 'checkupDue';
     const coinsNow = Math.floor(this.sim.coins || 0);
+    const careDot = healthSum.isAilment
+      ? '<span class="pdp-dot urgent" aria-hidden="true"></span>'
+      : (!healthSum.vaccinated || checkupDue ? '<span class="pdp-dot warn" aria-hidden="true"></span>' : '');
 
-    const warningsHtml = care.warnings.length
-      ? `<div class="pet-warn-strip">${care.warnings.map((w) => `
-          <span class="pet-warn-pill sev-${w.severity}">${escapeHtml(w.icon)} ${escapeHtml(w.label)}</span>
-        `).join('')}</div>`
-      : '';
+    let panelHtml = '';
+    if (activeTab === 'care') {
+      const statusText = condMeta
+        ? `${condMeta.icon} ${condMeta.label}${condMeta.desc ? ` – ${condMeta.desc}` : ''}`
+        : !healthSum.vaccinated
+          ? `💉 ${pet.name} freut sich auf die Schutzimpfung bei Dr. Sonnenschein.`
+          : `💚 Pudelwohl! ${pet.name} ist topfit und gesund.`;
+      const ownedAccs = getPetAccessoriesCatalog().filter((i) => this.sim.ownedAccessories?.has?.(i.id));
 
-    const coreGridHtml = `
-      <section class="pet-zone" aria-label="Grundversorgung">
-        <div class="pet-zone-title">Grundversorgung</div>
-        <div class="core-needs-grid">
-          ${care.core.map((n) => `
-            <div class="core-need-tile tone-${n.tone}">
-              <div class="cnt-head">
-                <span class="cnt-name">${n.icon} ${n.label}</span>
-                <span class="cnt-val">${n.pct}%</span>
-              </div>
-              <div class="cnt-track"><div class="cnt-fill tone-${n.tone}" style="width:${n.pct}%"></div></div>
+      panelHtml = `
+        <section class="detail-flat-card">
+          <div class="dfc-head">
+            <h4>🩺 Dr. Sonnenschein</h4>
+            <div class="dfc-pills">
+              <span class="dfc-pill ${healthSum.healthPct < 60 ? 'warn' : 'good'}">💚 ${healthSum.healthPct}%</span>
+              <span class="dfc-pill ${healthSum.vaccinated ? 'good' : 'warn'}">${healthSum.vaccinated ? '🛡️ Geimpft' : '💉 Offen'}</span>
             </div>
-          `).join('')}
-        </div>
-      </section>
-    `;
-
-    const wellbeingHtml = `
-      <section class="pet-zone" aria-label="Wohlbefinden">
-        <div class="pet-zone-title">Wohlbefinden</div>
-        <div class="wellbeing-chips">
-          ${care.wellbeing.map((w) => `
-            <div class="wb-chip tone-${w.tone}" title="${w.label}: ${w.pct}%">
-              <div class="wb-top"><span>${w.icon}</span><span class="wb-pct">${w.pct}%</span></div>
-              <div class="wb-label">${w.label}</div>
-              <div class="wb-mini-bar"><div class="wb-mini-fill tone-${w.tone}" style="width:${w.pct}%"></div></div>
-            </div>
-          `).join('')}
-        </div>
-      </section>
-    `;
-
-    let tabBodyHtml = '';
-    if (activeTab === 'health') {
-      tabBodyHtml = `
-        <div class="pet-tab-panel">
-          <section class="vet-pass-box${healthSum.isAilment ? ' has-ailment' : checkupDue ? ' checkup-due' : ''}" aria-label="Gesundheitspass von ${escapeHtml(pet.name)}">
-            <div class="vet-pass-header">
-              <span class="vet-pass-title">🩺 Dr. Sonnenschein · Gesundheitspass</span>
-            </div>
-            <div class="vet-status-row">
-              <span class="vet-stat-pill ${healthToneCls}">${healthIcon} Gesundheit ${healthSum.healthPct}%</span>
-              <span class="vet-stat-pill ${healthSum.vaccinated ? 'vax-yes' : 'vax-no'}">${healthSum.vaccinated ? '🛡️ Geimpft' : '💉 Impfung offen'}</span>
-              <span class="vet-stat-pill checkups">📋 ${healthSum.vetCheckups} ${checkupWord}</span>
-            </div>
-            ${condMeta ? `
-              <div class="vet-condition-banner ${healthSum.isAilment ? 'ailment' : 'checkup'}">
-                <span class="vet-cond-icon">${escapeHtml(condMeta.icon)}</span>
-                <span><strong>${escapeHtml(condMeta.label)}</strong>${condMeta.desc ? ` – ${escapeHtml(condMeta.desc)}` : ''}</span>
-              </div>
-            ` : care.isSluggish ? `
-              <div class="vet-condition-banner ailment">
-                <span class="vet-cond-icon">😴</span>
-                <span><strong>Etwas träge</strong> – Ein Nickerchen, frisches Futter oder ein kurzer Checkup wecken neue Energie.</span>
-              </div>
-            ` : `
-              <div class="vet-condition-banner checkup">
-                <span class="vet-cond-icon">💚</span>
-                <span><strong>Pudelwohl!</strong> ${escapeHtml(pet.name)} zeigt aktuell keine Beschwerden.</span>
-              </div>
-            `}
-            <div class="vet-actions">
-              ${healthSum.isAilment ? `
-                <button type="button" class="vet-btn treat${coinsNow < treatCost ? ' cant-afford' : ''}" data-vet-pet="${pet.id}" data-vet-service="treat">
-                  🩹 ${escapeHtml(treatLabel)} (${treatCost} ${coinIcon()})
-                </button>
-              ` : ''}
-              ${!healthSum.vaccinated ? `
-                <button type="button" class="vet-btn vaccinate${coinsNow < 25 ? ' cant-afford' : ''}" data-vet-pet="${pet.id}" data-vet-service="vaccinate">
-                  💉 Impfen (25 ${coinIcon()})
-                </button>
-              ` : ''}
-              <button type="button" class="vet-btn checkup${checkupDue ? ' due' : ''}${coinsNow < 15 ? ' cant-afford' : ''}" data-vet-pet="${pet.id}" data-vet-service="checkup">
-                🩺 Kontrolle (15 ${coinIcon()})
+          </div>
+          <p class="dfc-note">${escapeHtml(statusText)}</p>
+          <div class="dfc-btn-stack">
+            ${healthSum.isAilment ? `
+              <button type="button" class="sheet-btn btn-coral full" data-vet-pet="${escapeHtml(pet.id)}" data-vet-service="treat" ${coinsNow < treatCost ? 'disabled' : ''}>
+                🩹 ${escapeHtml(treatLabel)} · ${treatCost} ${coinIcon()}
               </button>
-            </div>
-          </section>
-        </div>
-      `;
-    } else if (activeTab === 'nature') {
-      tabBodyHtml = `
-        <div class="pet-tab-panel">
-          <div class="body-lang-box">
-            <div><strong>Gerade:</strong> ${escapeHtml(pet.actionLabel || 'Erkundet das Haus')}${pet.reason ? ` · <em>${escapeHtml(pet.reason)}</em>` : ''}</div>
-            <div style="margin-top:2px"><strong>Körpersprache:</strong> ${escapeHtml(pet.bodyLanguage || emo.bodyLanguage || 'Entspannte Haltung')}</div>
+            ` : ''}
+            ${!healthSum.vaccinated ? `
+              <button type="button" class="sheet-btn btn-gold full" data-vet-pet="${escapeHtml(pet.id)}" data-vet-service="vaccinate" ${coinsNow < 25 ? 'disabled' : ''}>
+                💉 Impfen · 25 ${coinIcon()}
+              </button>
+            ` : ''}
+            <button type="button" class="sheet-btn ${checkupDue ? 'btn-gold' : 'btn-soft'} full" data-vet-pet="${escapeHtml(pet.id)}" data-vet-service="checkup" ${coinsNow < 15 ? 'disabled' : ''}>
+              🩺 Check-up · 15 ${coinIcon()}
+            </button>
           </div>
-          <div class="manners-box">
-            <div class="manners-row">
-              <span class="manners-pill ${mannersInfo.tone}">🎓 Manieren: ${mannersInfo.mannersPct}% · ${escapeHtml(mannersInfo.mannersLabel)}</span>
-              ${activeMischief ? `<button type="button" class="scold-pill-btn" data-scold-pet="${pet.id}" title="${escapeHtml(activeMischief.label || 'Sanft ermahnen')}">☝️ Sanft ermahnen</button>` : ''}
-            </div>
-            <div class="manners-bar"><div class="manners-fill ${mannersInfo.tone}" style="width:${mannersInfo.mannersPct}%"></div></div>
+        </section>
+
+        <section class="detail-flat-card">
+          <div class="dfc-head">
+            <h4>✨ Pflege &amp; Nähe</h4>
           </div>
-          <div class="species-traits-row" aria-label="Art-Talente">
-            <span class="species-traits-label">Art</span>
-            ${speciesTraits.map((trait) => `<span class="species-trait-pill">${escapeHtml(trait)}</span>`).join('')}
+          <div class="dfc-btn-grid">
+            <button type="button" class="sheet-btn btn-soft" data-detail-brush="${escapeHtml(pet.id)}">🪮 Fell bürsten</button>
+            <button type="button" class="sheet-btn btn-soft" data-detail-pickup="${escapeHtml(pet.id)}">🫳 Tragen</button>
+            <button type="button" class="sheet-btn btn-soft" data-detail-style="${escapeHtml(pet.id)}">👑 Stylen</button>
+            <button type="button" class="sheet-btn btn-soft" data-detail-show="${escapeHtml(pet.id)}">👁️ Zeigen</button>
           </div>
-          <div class="quirk-tags" style="margin:0">
-            ${mind.quirks.map((qId) => {
-              const qm = getQuirkMeta(qId);
-              return `<span class="quirk-tag" title="${escapeHtml(qm.desc || qm.name)}">${qm.icon} ${escapeHtml(qm.name)}</span>`;
-            }).join('')}
-          </div>
-          ${axes.length ? `
-            <div class="axis-list">
-              ${axes.map((ax) => `
-                <div class="axis-row">
-                  <span>${escapeHtml(ax.left)}</span>
-                  <div class="axis-track"><div class="axis-dot" style="left:${Math.round(ax.value * 100)}%"></div></div>
-                  <span>${escapeHtml(ax.right)}</span>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-          <div class="profile-meta">
-            <div><strong>Vorlieben:</strong> ${likes.length ? escapeHtml(likes.join(', ')) : 'Lernt noch…'}</div>
-          </div>
-          <section class="friends-section" aria-label="Freundschaften im Haus">
-            <div class="friends-section-head">
-              <span class="friends-section-title">❤️ Freundschaften im Haus</span>
-              <span class="friends-section-count">${relationships.length} ${relationships.length === 1 ? 'Mitbewohner' : 'Mitbewohner'}</span>
-            </div>
-            ${relationships.length ? `
-              <div class="friends-list">
-                ${relationships.map((r) => {
-                  const otherPet = this.sim.pets.find((p) => p.id === r.otherPetId);
-                  const avatarHtml = otherPet
-                    ? createPetAvatarSvg(otherPet)
-                    : `<span>${SPECIES[r.otherSpecies]?.icon || '🐾'}</span>`;
-                  const tierColor = r.tier?.color || '#6b95b5';
-                  return `
-                    <div class="friend-row" style="--rel-color:${escapeHtml(tierColor)}">
-                      <span class="friend-avatar">${avatarHtml}</span>
-                      <div class="friend-info">
-                        <div class="friend-top">
-                          <strong class="friend-name">${escapeHtml(r.otherName)}</strong>
-                          <span class="friend-tier-pill">${escapeHtml(r.tier?.icon || '🙂')} ${escapeHtml(r.tier?.label || 'Bekannte')}</span>
-                        </div>
-                        <div class="friend-bar-row">
-                          <div class="friend-bar-track"><div class="friend-bar-fill" style="width:${r.pct}%"></div></div>
-                          <span class="friend-pct">♥ ${r.pct}%</span>
-                        </div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            ` : `<div class="friends-empty">Adoptiere weitere Tiere, damit Freundschaften entstehen!</div>`}
-          </section>
           ${ownedAccs.length ? `
-            <div class="acc-picker-row">
-              <label for="acc-select-${pet.id}">🎀 Accessoire:</label>
-              <select id="acc-select-${pet.id}" class="small-pill-btn" data-acc-pet="${pet.id}" aria-label="Accessoire für ${escapeHtml(pet.name)} wählen">
-                <option value="">Kein Accessoire</option>
-                ${ownedAccs.map((a) => `<option value="${a.id}" ${pet.accessory === a.id ? 'selected' : ''}>${a.icon} ${escapeHtml(a.name)}</option>`).join('')}
+            <div class="dfc-acc-row">
+              <label for="detail-acc-select">🎀 Accessoire</label>
+              <select id="detail-acc-select" class="dfc-select" data-acc-pet="${escapeHtml(pet.id)}">
+                <option value="">Keines</option>
+                ${ownedAccs.map((a) => `<option value="${escapeHtml(a.id)}" ${pet.accessory === a.id ? 'selected' : ''}>${a.icon} ${escapeHtml(a.name)}</option>`).join('')}
               </select>
             </div>
           ` : ''}
-        </div>
+        </section>
+      `;
+    } else if (activeTab === 'tricks') {
+      const catalog = Array.isArray(TRICKS) ? TRICKS : [];
+      const learnedTricks = catalog
+        .map((t) => ({ trick: t, prog: getPetTrickProgress(pet, t.id) }))
+        .filter((entry) => entry.prog.level >= 1);
+      const uniqueTraits = getUniquePetTraits(pet, 3);
+      const mannersInfo = getPetMannersInfo(pet);
+      const activeMischief = getActivePetMischief(pet, this.sim.time);
+      const nowSentence = pet.actionLabel
+        ? `${pet.name}: ${pet.actionLabel}.`
+        : `${pet.name} erkundet entspannt das ${roomName}.`;
+
+      panelHtml = `
+        <section class="detail-flat-card">
+          <div class="dfc-head">
+            <h4>🎓 Tricks (${learnedTricks.length}/${catalog.length || 6})</h4>
+          </div>
+          ${learnedTricks.length ? `
+            <div class="detail-trick-chips">
+              ${learnedTricks.map(({ trick, prog }) => `
+                <span class="detail-trick-chip">
+                  <span>${escapeHtml(trick.icon)} ${escapeHtml(trick.name)}</span>
+                  <span class="dtc-stars">${formatMasteryStars(prog.level, 3)}</span>
+                </span>
+              `).join('')}
+            </div>
+          ` : `<p class="dfc-note">${escapeHtml(pet.name)} hat noch keinen Trick gelernt – probiert den ersten aus!</p>`}
+          <button type="button" class="sheet-btn btn-gold full" data-detail-tricks="${escapeHtml(pet.id)}">
+            🎓 Trick üben &amp; Talent-Show
+          </button>
+        </section>
+
+        <section class="detail-flat-card">
+          <div class="dfc-head">
+            <h4>💭 Was macht ${escapeHtml(pet.name)} gerade?</h4>
+          </div>
+          <p class="dfc-note">${escapeHtml(nowSentence)}</p>
+          ${uniqueTraits.length ? `
+            <div class="detail-traits-row" aria-label="Eigenheiten">
+              ${uniqueTraits.map((tr) => `
+                <span class="detail-trait-chip" title="${escapeHtml(tr.desc || tr.label)}">${escapeHtml(tr.icon)} ${escapeHtml(tr.label)}</span>
+              `).join('')}
+            </div>
+          ` : ''}
+          <div class="detail-manners-row">
+            <div class="dmr-top">
+              <span>✨ Manieren: <strong>${escapeHtml(mannersInfo.mannersLabel)}</strong></span>
+              <span class="dmr-pct">${mannersInfo.mannersPct}%</span>
+            </div>
+            <div class="dmr-track"><div class="dmr-fill ${mannersInfo.tone}" style="width:${mannersInfo.mannersPct}%"></div></div>
+            ${activeMischief ? `
+              <button type="button" class="sheet-btn btn-coral full" style="margin-top:8px" data-scold-pet="${escapeHtml(pet.id)}">
+                ☝️ Sanft ermahnen
+              </button>
+            ` : ''}
+          </div>
+        </section>
       `;
     } else {
-      tabBodyHtml = `
-        <div class="pet-tab-panel">
-          ${pet.bio ? `<p class="pet-bio" style="margin:0 0 6px">${escapeHtml(pet.bio)}</p>` : ''}
+      const logs = (pet.personalLog || []).slice(0, 6);
+      panelHtml = `
+        <section class="detail-flat-card">
+          ${pet.bio ? `<p class="dfc-bio">${escapeHtml(pet.bio)}</p>` : ''}
           ${logs.length ? `
-            <ul class="mini-log">
+            <ul class="detail-moments-list">
               ${logs.map((l) => {
-                if (typeof l === 'string') return `<li>🐾 ${escapeHtml(l)}</li>`;
-                return `<li><span>${escapeHtml(l.icon || '🐾')} ${escapeHtml(l.text || '')}</span>${l.timeStr ? `<span class="mini-log-time">${escapeHtml(l.timeStr)}</span>` : ''}</li>`;
+                if (typeof l === 'string') {
+                  return `<li><span class="dml-icon">🐾</span><span class="dml-text">${escapeHtml(l)}</span></li>`;
+                }
+                return `
+                  <li>
+                    <span class="dml-icon">${escapeHtml(l.icon || '🐾')}</span>
+                    <span class="dml-text">${escapeHtml(l.text || '')}</span>
+                    ${l.timeStr ? `<span class="dml-time">${escapeHtml(l.timeStr)}</span>` : ''}
+                  </li>
+                `;
               }).join('')}
             </ul>
-          ` : `<div class="pet-empty-log">Noch keine Tagebuch-Einträge – beobachte ${escapeHtml(pet.name)} im Alltag!</div>`}
-        </div>
+          ` : `<p class="dfc-note">Noch keine Einträge – beobachte ${escapeHtml(pet.name)} im Alltag!</p>`}
+        </section>
       `;
     }
 
-    const healthTabDot = healthSum.isAilment
-      ? '<span class="ptab-dot urgent" aria-hidden="true"></span>'
-      : (!healthSum.vaccinated || checkupDue ? '<span class="ptab-dot warn" aria-hidden="true"></span>' : '');
-
     return `
-      <article class="persona-card pet-card-v2${isDrawer ? ' in-drawer' : ''}${care.hasUrgent ? ' card-urgent' : ''}" data-pet-card="${pet.id}">
-        <header class="pet-v2-header">
-          <div class="pet-v2-top">
-            <div class="pet-head-left">
-              <span class="pet-avatar-badge lg">${createPetAvatarSvg(pet)}</span>
-              <div class="pet-v2-identity">
-                <div class="pet-v2-name-row">
-                  <h3>${escapeHtml(pet.name)}</h3>
-                  <span class="mood-pill">${emo.emoji} ${escapeHtml(emo.label)}</span>
-                </div>
-                <div class="pet-v2-sub">
-                  ${SPECIES[pet.species]?.icon || '🐾'} ${SPECIES[pet.species]?.label || pet.species} · ${ROOMS[pet.room]?.icon || ''} ${ROOMS[pet.room]?.name || pet.room}
-                </div>
-                <div class="pet-bond-bar-row" title="Bindung: ${Math.floor(bondVal)} ♥">
-                  <span class="bond-lvl-tag">💖 Lv.${level}</span>
-                  <div class="bond-track"><div class="bond-fill" style="width:${bondPct}%"></div></div>
-                  <span class="bond-num">${bondInLevel}/15</span>
-                </div>
-              </div>
+      <div class="pet-detail-view" data-pet-detail-id="${escapeHtml(pet.id)}">
+        <div class="pet-detail-nav">
+          <button type="button" class="pet-detail-back" id="btn-pet-detail-back">← Alle Tiere</button>
+          <div class="pet-detail-identity">
+            <div class="pet-lite-avatar sm" style="border-color:${escapeHtml(pet.coat || '#e8d8c3')}">
+              ${createPetAvatarSvg(pet)}
+              ${accMeta ? `<span class="pet-lite-acc">${escapeHtml(accMeta.icon)}</span>` : ''}
+            </div>
+            <div class="pdi-copy">
+              <strong>${escapeHtml(pet.name)}</strong>
+              <span>${escapeHtml(speciesLabel)} · ${escapeHtml(roomName)}</span>
             </div>
           </div>
-          ${warningsHtml}
-          <div class="pet-v2-quick-actions">
-            <button type="button" class="small-pill-btn primary" data-card-follow="${pet.id}"><span class="pqa-icon">👁️</span><span class="pqa-full"> Beobachten</span><span class="pqa-short"> Fokus</span></button>
-            <button type="button" class="small-pill-btn pickup-btn" data-card-pickup="${pet.id}"><span class="pqa-icon">🫳</span><span class="pqa-full"> Hochnehmen</span><span class="pqa-short"> Tragen</span></button>
-            <button type="button" class="small-pill-btn tricks-btn" data-card-tricks="${pet.id}" title="Trick-Schule &amp; Talent-Show öffnen"><span class="pqa-icon">🎓</span><span class="pqa-full"> Tricks${trickStats.learnedCount > 0 ? ` (${trickStats.learnedCount})` : ''}</span><span class="pqa-short"> Tricks</span></button>
-            <button type="button" class="small-pill-btn${healthSum.isAilment ? ' vet-urgent-btn' : ''}" data-card-vet-tab="${pet.id}"><span class="pqa-icon">🩺</span><span class="pqa-full"> Tierarzt</span><span class="pqa-short"> Arzt</span></button>
-          </div>
-        </header>
+          <span class="pet-bond-badge tone-${bondBadge.tone} compact">${bondBadge.icon} ${escapeHtml(bondBadge.label)}</span>
+        </div>
 
-        ${coreGridHtml}
-        ${wellbeingHtml}
+        <div class="pet-detail-pills" role="tablist" aria-label="Details zu ${escapeHtml(pet.name)}">
+          <button type="button" role="tab" class="pdp-pill${activeTab === 'care' ? ' active' : ''}" data-detail-tab="care">
+            🩺 Pflege &amp; Arzt ${careDot}
+          </button>
+          <button type="button" role="tab" class="pdp-pill${activeTab === 'tricks' ? ' active' : ''}" data-detail-tab="tricks">
+            🎓 Tricks &amp; Art
+          </button>
+          <button type="button" role="tab" class="pdp-pill${activeTab === 'moments' ? ' active' : ''}" data-detail-tab="moments">
+            📖 Momente
+          </button>
+        </div>
 
-        <section class="pet-zone pet-tabs-zone">
-          <div class="pet-mini-tabs" role="tablist">
-            <button type="button" role="tab" class="pet-mini-tab${activeTab === 'health' ? ' active' : ''}" data-pet-tab="${pet.id}" data-tab-name="health">
-              🩺 Gesundheit ${healthTabDot}
-            </button>
-            <button type="button" role="tab" class="pet-mini-tab${activeTab === 'nature' ? ' active' : ''}" data-pet-tab="${pet.id}" data-tab-name="nature">
-              🧠 Wesen &amp; Manieren
-            </button>
-            <button type="button" role="tab" class="pet-mini-tab${activeTab === 'diary' ? ' active' : ''}" data-pet-tab="${pet.id}" data-tab-name="diary">
-              📖 Tagebuch
-            </button>
-          </div>
-          ${tabBodyHtml}
-        </section>
-      </article>
+        <div class="pet-detail-content">
+          ${panelHtml}
+        </div>
+      </div>
     `;
+  }
+
+  _handlePetQuickHelp(pet, action, { isDrawer = false } = {}) {
+    if (!pet) return;
+    if (action === 'open-care') {
+      if (isDrawer) {
+        this.el.petDrawer.hidden = true;
+        this.openPetProfile(pet.id, 'care');
+      } else {
+        this.selectedPetId = pet.id;
+        this.petDetailId = pet.id;
+        this.petDetailTab = 'care';
+        this.renderModalContent();
+        if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
+      }
+      return;
+    }
+    if (action === 'focus') {
+      if (isDrawer) this.el.petDrawer.hidden = true;
+      else this.closeSheet();
+      this.actions.onFocusPet?.(pet.id);
+      return;
+    }
+    if (action === 'scold') {
+      this.actions.onScoldPet?.(pet.id);
+      this.refreshAll();
+      return;
+    }
+    if (action === 'litter') {
+      if (typeof this.actions.onCleanLitter === 'function') {
+        this.actions.onCleanLitter();
+      } else {
+        this.sim.cleanLitter?.();
+      }
+      this.toast(`✨ Kistl für ${pet.name} frisch gemacht!`);
+      this.refreshAll();
+      return;
+    }
+    if (action === 'feed' || action === 'water') {
+      const hasKitchen = this.sim.unlockedRooms instanceof Set && this.sim.unlockedRooms.has('kitchen');
+      if (hasKitchen && typeof this.actions.onRefillBowls === 'function') {
+        this.actions.onRefillBowls();
+        this.toast(action === 'water' ? '💧 Wassernapf frisch aufgefüllt!' : '🍽️ Futternäpfe frisch aufgefüllt!');
+      } else if (typeof this.actions.onTapPetWish === 'function') {
+        this.actions.onTapPetWish(pet.id, { statusAction: action });
+      } else {
+        this.sim.refillBowls?.();
+      }
+      this.refreshAll();
+      return;
+    }
+    if (action === 'brush') {
+      if (typeof this.actions.onTapPetWish === 'function') {
+        this.actions.onTapPetWish(pet.id, { statusAction: 'brush' });
+      } else {
+        this.sim.brushPet?.(pet.id, 0.85);
+      }
+      this.toast(`🪮 ${pet.name} glänzt wieder!`);
+      this.refreshAll();
+    }
   }
 
   _bindPetCardEvents(container, { isDrawer = false } = {}) {
     if (!container) return;
 
-    container.querySelectorAll('[data-card-follow]').forEach((btn) => {
+    container.querySelectorAll('[data-pet-quick-help]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const petId = btn.dataset.cardFollow;
+        const pet = this.sim.pets.find((p) => p.id === btn.dataset.petQuickHelp);
+        this._handlePetQuickHelp(pet, btn.dataset.helpAction, { isDrawer });
+      });
+    });
+
+    container.querySelectorAll('[data-pet-show]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const petId = btn.dataset.petShow;
         if (isDrawer) this.el.petDrawer.hidden = true;
         else this.closeSheet();
         this.actions.onFocusPet?.(petId);
       });
     });
 
-    container.querySelectorAll('[data-card-pickup]').forEach((btn) => {
+    container.querySelectorAll('[data-pet-style]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const petId = btn.dataset.cardPickup;
-        if (isDrawer) this.el.petDrawer.hidden = true;
-        else this.closeSheet();
-        this.actions.onPickUpPet?.(petId);
-      });
-    });
-
-    container.querySelectorAll('[data-card-tricks]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const petId = btn.dataset.cardTricks;
-        if (isDrawer) this.el.petDrawer.hidden = true;
+        const petId = btn.dataset.petStyle;
         this.selectedPetId = petId;
-        this.openSheet('tricks', petId);
+        if (isDrawer) this.el.petDrawer.hidden = true;
+        this.openSheet('decorate', 'accessories');
       });
     });
 
-    container.querySelectorAll('[data-card-vet-tab]').forEach((btn) => {
+    container.querySelectorAll('[data-pet-vet]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const petId = btn.dataset.cardVetTab;
-        this.petCardTabs.set(petId, 'health');
+        const petId = btn.dataset.petVet;
         if (isDrawer) {
-          this.renderPetDrawer();
+          this.el.petDrawer.hidden = true;
+          this.openPetProfile(petId, 'care');
         } else {
-          const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+          this.selectedPetId = petId;
+          this.petDetailId = petId;
+          this.petDetailTab = 'care';
           this.renderModalContent();
-          if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+          if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
         }
       });
     });
 
-    container.querySelectorAll('[data-pet-tab]').forEach((btn) => {
+    container.querySelectorAll('[data-pet-details]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const petId = btn.dataset.petTab;
-        const tabName = btn.dataset.tabName;
-        this.petCardTabs.set(petId, tabName);
+        const petId = btn.dataset.petDetails;
         if (isDrawer) {
-          const prevScroll = this.el.petDrawer.scrollTop;
-          this.renderPetDrawer();
-          this.el.petDrawer.scrollTop = prevScroll;
+          this.el.petDrawer.hidden = true;
+          this.openPetProfile(petId, 'care');
         } else {
-          const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+          this.selectedPetId = petId;
+          this.petDetailId = petId;
+          this.petDetailTab = 'care';
           this.renderModalContent();
-          if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+          if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
         }
+      });
+    });
+  }
+
+  _bindPetDetailEvents(container, pet) {
+    if (!container || !pet) return;
+
+    container.querySelector('#btn-pet-detail-back')?.addEventListener('click', () => {
+      this.petDetailId = null;
+      this.renderModalContent();
+      if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
+    });
+
+    container.querySelectorAll('[data-detail-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.petDetailTab = normalizePetDetailTab(btn.dataset.detailTab);
+        this.renderModalContent();
       });
     });
 
     container.querySelectorAll('[data-vet-pet]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.actions.onVetVisit?.(btn.dataset.vetPet, btn.dataset.vetService);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-brush]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._handlePetQuickHelp(pet, 'brush');
+      });
+    });
+
+    container.querySelectorAll('[data-detail-pickup]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.closeSheet();
+        this.actions.onPickUpPet?.(pet.id);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedPetId = pet.id;
+        this.openSheet('decorate', 'accessories');
+      });
+    });
+
+    container.querySelectorAll('[data-detail-show]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.closeSheet();
+        this.actions.onFocusPet?.(pet.id);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-tricks]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedPetId = pet.id;
+        this.openSheet('tricks', pet.id);
       });
     });
 
@@ -4386,12 +4692,11 @@ export class HudController {
 
     container.querySelectorAll('[data-acc-pet]').forEach((sel) => {
       sel.addEventListener('change', () => {
-        const petId = sel.dataset.accPet;
-        const pet = this.sim.pets.find((p) => p.id === petId);
-        this.sim.equipAccessory(petId, sel.value || null);
-        if (pet) {
-          this.toast(`${pet.name} trägt jetzt ${sel.value ? SHOP_ITEMS.find((i) => i.id === sel.value)?.name : 'kein Accessoire'}!`);
-        }
+        const accId = sel.value || null;
+        this.sim.equipAccessory?.(pet.id, accId);
+        const meta = getPetAccessoryMeta(accId);
+        this.toast(`${pet.name} trägt jetzt ${meta ? meta.name : 'kein Accessoire'}!`);
+        this.refreshAll();
       });
     });
   }
@@ -4430,15 +4735,15 @@ export class HudController {
     if (!pet) return;
 
     this.el.petDetail.innerHTML = `
-      ${this._buildPetCardHtml(pet, { isDrawer: true })}
+      ${this._buildPetSummaryCardHtml(pet, { isDrawer: true })}
       <div class="drawer-footer-row">
-        <button type="button" class="small-pill-btn" id="btn-all-personas" style="width:100%">🐱 Alle Tier-Karteien öffnen</button>
+        <button type="button" class="sheet-btn btn-soft full" id="btn-all-personas">🐾 Alle Tiere öffnen</button>
       </div>
     `;
     this._bindPetCardEvents(this.el.petDetail, { isDrawer: true });
     this.el.petDetail.querySelector('#btn-all-personas')?.addEventListener('click', () => {
       this.el.petDrawer.hidden = true;
-      this.openSheet('pets');
+      this.openSheet('pets', 'roster');
     });
   }
 
@@ -4451,16 +4756,26 @@ export class HudController {
     this.closeMobileMenu();
     this.stopTrickTrainer();
     this.currentModal = kind;
-    this.modalSubTab = subTab;
+    if (kind === 'album' && subTab) {
+      this.modalSubTab = normalizeAlbumSubTab(subTab) || subTab;
+    } else {
+      this.modalSubTab = subTab;
+    }
+    if (kind === 'pets' && this._preservePetDetailOnOpen) {
+      this._preservePetDetailOnOpen = false;
+    } else {
+      this.petDetailId = null;
+      this._preservePetDetailOnOpen = false;
+    }
     this.hideHoverTooltip(true);
     this.el.petDrawer.hidden = true;
     this.el.modalBackdrop.hidden = false;
-    if (kind === 'jukebox') {
+    if (kind === 'jukebox' || (kind === 'album' && this.modalSubTab === 'music')) {
       this.sim.markMusicUnlocksSeen?.();
       this.sim.unseenTrackUnlocks = 0;
       this.updateMusicBadge(0);
       this.actions.onOpenJukebox?.();
-    } else if (kind === 'album' && subTab === 'stickers') {
+    } else if (kind === 'album' && this.modalSubTab === 'stickers') {
       this.clearUnseenStickers();
     }
     this.renderModalContent();
@@ -4469,6 +4784,8 @@ export class HudController {
 
   closeSheet() {
     this.currentModal = null;
+    this.petDetailId = null;
+    this._preservePetDetailOnOpen = false;
     this._lastModalTabKey = null;
     this.el.modalBackdrop.hidden = true;
     if (this.activeTab !== 'play') {
@@ -4485,7 +4802,7 @@ export class HudController {
     this.el.modalTabs.innerHTML = '';
     this.el.modalTabs.hidden = true;
 
-    const addTabs = (tabs) => {
+    const addTabs = (tabs, { onSelect } = {}) => {
       this.el.modalTabs.hidden = false;
       for (const t of tabs) {
         const b = document.createElement('button');
@@ -4494,6 +4811,7 @@ export class HudController {
         b.textContent = t.label;
         b.addEventListener('click', () => {
           this.modalSubTab = t.id;
+          if (typeof onSelect === 'function') onSelect(t.id);
           if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
           this.renderModalContent();
           if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
@@ -4513,19 +4831,37 @@ export class HudController {
       if (this.modalSubTab !== 'roster' && this.modalSubTab !== 'adopt') {
         this.modalSubTab = 'roster';
       }
+      if (this.modalSubTab === 'adopt') {
+        this.petDetailId = null;
+      }
+      const detailPet = this.modalSubTab === 'roster' && this.petDetailId
+        ? this.sim.pets.find((p) => p.id === this.petDetailId) || null
+        : null;
+      if (this.petDetailId && !detailPet) {
+        this.petDetailId = null;
+      }
       this.el.modalTitle.textContent = this.modalSubTab === 'adopt'
-        ? '💛 Tierheim & Adoption'
-        : `🐾 Deine Tiere (${this.sim.pets.length})`;
+        ? '💛 Tierheim'
+        : detailPet
+          ? `🐾 ${detailPet.name}`
+          : `🐾 Deine Tiere (${this.sim.pets.length})`;
       addTabs([
         { id: 'roster', label: `🐾 Meine Tiere (${this.sim.pets.length})` },
         { id: 'adopt', label: `💛 Adoptieren (${availableAdopt.length})` }
-      ]);
+      ], {
+        onSelect: () => {
+          this.petDetailId = null;
+        }
+      });
       if (this.modalSubTab === 'adopt') {
         this._renderAdoptContent(availableAdopt);
+      } else if (detailPet) {
+        this.el.modalBody.innerHTML = this._buildPetDetailViewHtml(detailPet);
+        this._bindPetDetailEvents(this.el.modalBody, detailPet);
       } else {
         this.el.modalBody.innerHTML = `
-          <div class="pets-roster-grid">
-            ${this.sim.pets.map((pet) => this._buildPetCardHtml(pet, { isDrawer: false })).join('')}
+          <div class="pets-lite-grid">
+            ${this.sim.pets.map((pet) => this._buildPetSummaryCardHtml(pet, { isDrawer: false })).join('')}
           </div>
         `;
         this._bindPetCardEvents(this.el.modalBody, { isDrawer: false });
@@ -4598,41 +4934,33 @@ export class HudController {
           : `<div class="placed-furn-empty">Noch keine Möbel aufgestellt – wähle unten dein erstes Stück aus!</div>`;
 
         this.el.modalBody.innerHTML = `
-          <section class="placed-furniture-section ${expanded ? 'is-open' : 'is-collapsed'}" aria-label="Deine aufgestellten Möbel">
-            <button type="button" class="placed-furn-header" id="toggle-placed-furn" aria-expanded="${expanded ? 'true' : 'false'}">
-              <span class="placed-furn-title">🏡 Deine aufgestellten Möbel <span class="placed-furn-count">(${placedList.length})</span></span>
-              <span class="placed-furn-header-right">
-                <span class="placed-furn-hint">Umstellen · 50 % Erstattung</span>
-                <span class="placed-furn-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
-              </span>
-            </button>
-            ${expanded ? `<div class="placed-furn-body">${placedRowsHtml}</div>` : ''}
-          </section>
-          <div class="furn-shop-divider">
-            <h3 class="furn-shop-heading">🛍️ Neue Möbel &amp; Spielzeug</h3>
-            <p class="furn-shop-sub">
-              Wähle ein Möbelstück oder Spielzeug und platziere es direkt im 3D-Haus oder Garten – Treppen &amp; Durchgänge bleiben dabei automatisch frei!
-            </p>
-          </div>
-          <div class="card-grid">
+          ${placedList.length ? `
+            <section class="placed-furniture-section flat-card ${expanded ? 'is-open' : 'is-collapsed'}" aria-label="Deine aufgestellten Möbel">
+              <button type="button" class="placed-furn-header" id="toggle-placed-furn" aria-expanded="${expanded ? 'true' : 'false'}">
+                <span class="placed-furn-title">🏡 Aufgestellt <span class="placed-furn-count">(${placedList.length})</span></span>
+                <span class="placed-furn-header-right">
+                  <span class="placed-furn-hint">Umstellen</span>
+                  <span class="placed-furn-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+                </span>
+              </button>
+              ${expanded ? `<div class="placed-furn-body">${placedRowsHtml}</div>` : ''}
+            </section>
+          ` : ''}
+          <div class="shop-grid-2col">
             ${items.map((item) => {
               const isBells = item.currency === 'bells';
               const canAfford = isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price;
               const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
+              const shortTag = getShortShopTag(item);
               return `
-                <div class="shop-card">
-                  <div class="shop-card-top">
-                    <div class="shop-card-icon">${item.icon}</div>
-                    <div>
-                      <h3>${item.name}</h3>
-                      <div style="font-size:0.74rem;color:#8c6438;font-weight:750">${priceLabel}</div>
-                    </div>
-                  </div>
-                  <p>${item.desc}</p>
-                  <button type="button" class="primary-btn" data-place-item="${item.id}" ${canAfford ? '' : 'disabled'}>
-                    ${canAfford ? `Platzieren (${priceLabel})` : `Zu wenig (${priceLabel})`}
+                <article class="shop-tile">
+                  <div class="shop-tile-visual">${escapeHtml(item.icon || '🛋️')}</div>
+                  <h3 class="shop-tile-title">${escapeHtml(item.name)}</h3>
+                  <div class="shop-tile-sub">${escapeHtml(shortTag)}</div>
+                  <button type="button" class="sheet-btn btn-gold full" data-place-item="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>
+                    ${priceLabel}
                   </button>
-                </div>
+                </article>
               `;
             }).join('')}
           </div>
@@ -4694,10 +5022,7 @@ export class HudController {
 
         this.el.modalBody.innerHTML = `
           ${petPickerHtml}
-          <p class="shop-tab-lead">
-            Süße 3D-Accessoires direkt für ${escapeHtml(targetPet?.name || 'deine Tiere')}! Einmal gekauft, kannst du sie jederzeit wechseln.
-          </p>
-          <div class="card-grid">
+          <div class="shop-grid-2col">
             ${items.map((item) => {
               const owned = ownedSet.has(item.id);
               const isBells = item.currency === 'bells';
@@ -4706,30 +5031,28 @@ export class HudController {
               const canAfford = isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price;
               const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
               const isWornBySelected = Boolean(owned && targetPet && targetPet.accessory === item.id);
+              const subText = isWornBySelected
+                ? `Trägt ${targetPet.name}`
+                : owned
+                  ? 'Im Besitz'
+                  : getShortShopTag(item);
               let actionBtnHtml = '';
               if (owned && targetPet) {
                 actionBtnHtml = isWornBySelected
-                  ? `<button type="button" class="primary-btn ghost-warm" data-unequip-acc="${escapeHtml(item.id)}">✓ Getragen · Absetzen</button>`
-                  : `<button type="button" class="primary-btn sage" data-equip-acc="${escapeHtml(item.id)}">✨ Aufsetzen (${escapeHtml(targetPet.name)})</button>`;
+                  ? `<button type="button" class="sheet-btn btn-sage-soft full" data-unequip-acc="${escapeHtml(item.id)}">✓ Aktiv · Ab</button>`
+                  : `<button type="button" class="sheet-btn btn-sage full" data-equip-acc="${escapeHtml(item.id)}">Aufsetzen</button>`;
               } else if (levelLocked) {
-                actionBtnHtml = `<button type="button" class="primary-btn" disabled>🔒 Ab Haus-Stufe ${minLvl}</button>`;
+                actionBtnHtml = `<button type="button" class="sheet-btn btn-soft full" disabled>🔒 St. ${minLvl}</button>`;
               } else {
-                actionBtnHtml = `<button type="button" class="primary-btn" data-buy-acc="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>${canAfford ? `Kaufen (${priceLabel})` : `Noch zu wenig (${priceLabel})`}</button>`;
+                actionBtnHtml = `<button type="button" class="sheet-btn btn-gold full" data-buy-acc="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>${priceLabel}</button>`;
               }
               return `
-                <div class="shop-card${isWornBySelected ? ' is-equipped' : ''}">
-                  <div class="shop-card-top">
-                    <div class="shop-card-icon acc-swatch-icon" style="--acc-color:${escapeHtml(item.color || '#e2953d')}">${escapeHtml(item.icon || '🎀')}</div>
-                    <div>
-                      <h3>${escapeHtml(item.name)}</h3>
-                      <div style="font-size:0.74rem;color:${owned ? '#3e705a' : levelLocked ? '#8c5338' : '#8c6438'};font-weight:750">
-                        ${owned ? (isWornBySelected ? 'Gerade aufgesetzt ✓' : 'Im Besitz ✓') : levelLocked ? `🔒 Ab St. ${minLvl} · ${priceLabel}` : priceLabel}
-                      </div>
-                    </div>
-                  </div>
-                  <p>${escapeHtml(item.desc || '')}</p>
+                <article class="shop-tile${isWornBySelected ? ' is-equipped' : ''}${levelLocked ? ' is-locked' : ''}">
+                  <div class="shop-tile-visual acc-swatch-icon" style="--acc-color:${escapeHtml(item.color || '#e2953d')}">${escapeHtml(item.icon || '🎀')}</div>
+                  <h3 class="shop-tile-title">${escapeHtml(item.name)}</h3>
+                  <div class="shop-tile-sub">${escapeHtml(subText)}</div>
                   ${actionBtnHtml}
-                </div>
+                </article>
               `;
             }).join('')}
           </div>
@@ -4789,7 +5112,7 @@ export class HudController {
           { id: 'atelier', floorTag: '2. Stock · Rechts' }
         ];
         this.el.modalBody.innerHTML = `
-          <div class="card-grid">
+          <div class="helper-list-grid">
             ${expandableRooms.map(({ id, floorTag }) => {
               const room = ROOMS[id];
               if (!room) return '';
@@ -4802,51 +5125,53 @@ export class HudController {
               const levelMet = curHouseLevel >= minHouseLevel;
               const canAfford = coinsNow >= room.unlockCost;
               const disabled = !isOpen && (!reqMet || !levelMet || !canAfford);
-              const statusText = isOpen
-                ? 'Freigeschaltet ✓'
+              const badgeHtml = isOpen
+                ? '<span class="hc-badge good">Freigeschaltet ✓</span>'
                 : !reqMet
-                  ? `🔒 Benötigt ${reqName}`
+                  ? `<span class="hc-badge lock">🔒 Zuerst ${escapeHtml(reqName)}</span>`
                   : !levelMet
-                    ? `🔒 Ab Haus-Stufe ${minHouseLevel}`
-                    : `${room.unlockCost} ${coinIcon()}`;
+                    ? `<span class="hc-badge lock">🔒 Ab St. ${minHouseLevel}</span>`
+                    : `<span class="hc-badge warm">${escapeHtml(floorTag)}</span>`;
               const btnLabel = isOpen
-                ? `${room.icon} Raum ansehen`
+                ? `${room.icon} Ansehen`
                 : !reqMet
-                  ? `Zuerst ${reqName}`
+                  ? `🔒 Benötigt ${escapeHtml(reqName)}`
                   : !levelMet
                     ? `🔒 Ab St. ${minHouseLevel}`
-                    : `Ausbauen (${room.unlockCost} ${coinIcon()})`;
+                    : `Ausbauen · ${room.unlockCost} ${coinIcon()}`;
               return `
-                <div class="shop-card">
-                  <div class="shop-card-top">
-                    <div class="shop-card-icon">${room.icon}</div>
-                    <div>
-                      <div class="room-floor-tag">${escapeHtml(floorTag)}</div>
-                      <h3>${escapeHtml(room.name)}</h3>
-                      <div style="font-size:0.75rem;color:${isOpen ? '#3e705a' : '#8c6438'};font-weight:750">${statusText}</div>
+                <article class="helper-card${isOpen ? ' is-active' : (!reqMet || !levelMet) ? ' is-locked' : ''}">
+                  <div class="hc-top">
+                    <div class="hc-icon">${room.icon}</div>
+                    <div class="hc-info">
+                      <div class="hc-title-row">
+                        <h4>${escapeHtml(room.name)}</h4>
+                        ${badgeHtml}
+                      </div>
+                      <p class="hc-desc">${escapeHtml(room.description)}</p>
                     </div>
                   </div>
-                  <p>${escapeHtml(room.description)}</p>
-                  <button type="button" class="primary-btn ${isOpen ? 'sage' : ''}" data-room-unlock-btn="${id}" ${disabled ? 'disabled' : ''}>
+                  <button type="button" class="sheet-btn ${isOpen ? 'btn-sage' : (!reqMet || !levelMet) ? 'btn-soft' : 'btn-gold'} full" data-room-unlock-btn="${id}" ${disabled ? 'disabled' : ''}>
                     ${btnLabel}
                   </button>
-                </div>
+                </article>
               `;
             }).join('')}
-            <div class="shop-card">
-              <div class="shop-card-top">
-                <div class="shop-card-icon">🏮</div>
-                <div>
-                  <div class="room-floor-tag">Sonnengarten</div>
-                  <h3>${escapeHtml(GARDEN_UPGRADE.name)}</h3>
-                  <div style="font-size:0.75rem;color:${gardenUp ? '#3e705a' : '#8c6438'};font-weight:750">${gardenUp ? 'Freigeschaltet ✓' : `${GARDEN_UPGRADE.cost} ${coinIcon()}`}</div>
+            <article class="helper-card${gardenUp ? ' is-active' : ''}">
+              <div class="hc-top">
+                <div class="hc-icon">🏮</div>
+                <div class="hc-info">
+                  <div class="hc-title-row">
+                    <h4>${escapeHtml(GARDEN_UPGRADE.name)}</h4>
+                    <span class="hc-badge ${gardenUp ? 'good' : 'warm'}">${gardenUp ? 'Freigeschaltet ✓' : 'Sonnengarten'}</span>
+                  </div>
+                  <p class="hc-desc">${escapeHtml(GARDEN_UPGRADE.description)}</p>
                 </div>
               </div>
-              <p>${escapeHtml(GARDEN_UPGRADE.description)}</p>
-              <button type="button" class="primary-btn ${gardenUp ? 'sage' : ''}" id="btn-unlock-garden" ${!gardenUp && coinsNow < GARDEN_UPGRADE.cost ? 'disabled' : ''}>
-                ${gardenUp ? '🌿 Garten ansehen' : `Ausbauen (${GARDEN_UPGRADE.cost} ${coinIcon()})`}
+              <button type="button" class="sheet-btn ${gardenUp ? 'btn-sage' : 'btn-gold'} full" id="btn-unlock-garden" ${!gardenUp && coinsNow < GARDEN_UPGRADE.cost ? 'disabled' : ''}>
+                ${gardenUp ? '🌿 Garten ansehen' : `Ausbauen · ${GARDEN_UPGRADE.cost} ${coinIcon()}`}
               </button>
-            </div>
+            </article>
           </div>
         `;
         this.el.modalBody.querySelectorAll('[data-room-unlock-btn]').forEach((btn) => {
@@ -4885,24 +5210,23 @@ export class HudController {
         });
       } else if (this.modalSubTab === 'bells') {
         this.el.modalBody.innerHTML = `
-          <div style="background:#fffbf3;border:1.5px solid #e4cfa9;border-radius:18px;padding:16px;margin-bottom:14px">
-            <h3 style="margin:0 0 6px">🔔 Fair-Play Glöckchen-Konzept</h3>
-            <p style="margin:0;font-size:0.83rem;color:#6f4f39;line-height:1.45">
-              <strong>Pfoten-Taler (${coinIcon()})</strong> erspielst du dir komplett frei durch Pflege, Spielen, Fotos &amp; Garten-Schätze.
-              <strong>Goldene Glöckchen (🔔)</strong> erhältst du als Meilenstein-Belohnung (z. B. Fotos, Adoption, Einrichtung) – später können Unterstützer sie hier optional für rein kosmetische Deko-Sets erwerben. Kein Pay-to-Win, kein Stress!
-            </p>
-          </div>
-          <div class="card-grid">
-            <div class="shop-card">
-              <div class="shop-card-top"><div class="shop-card-icon">🎁</div><div><h3>Prototyp-Geschenk</h3><div style="font-size:0.75rem;color:#3e705a;font-weight:800">Kostenlos testen</div></div></div>
-              <p>Hol dir 5 kostenlose Goldene Glöckchen zum Ausprobieren des Sternenkissens &amp; der Goldkrone!</p>
-              <button type="button" class="primary-btn sage" id="btn-free-bells">+5 🔔 einsammeln</button>
-            </div>
-            <div class="shop-card">
-              <div class="shop-card-top"><div class="shop-card-icon">✨</div><div><h3>Kleines Beutelchen</h3><div style="font-size:0.75rem;color:#8c6438;font-weight:750">Später im Store · 1,99 €</div></div></div>
-              <p>20 Goldene Glöckchen für exklusive Raum-Themes &amp; Accessoires (Vorschau).</p>
-              <button type="button" class="primary-btn" disabled>Kommt mit Mobile/Desktop-App</button>
-            </div>
+          <section class="detail-flat-card" style="margin-bottom:12px">
+            <div class="dfc-head"><h4>🔔 Fair-Play Glöckchen</h4></div>
+            <p class="dfc-note">Pfoten-Taler (${coinIcon()}) erspielst du komplett frei. Goldene Glöckchen (🔔) sind Belohnungen für besondere Meilensteine &amp; Deko.</p>
+          </section>
+          <div class="shop-grid-2col">
+            <article class="shop-tile is-equipped">
+              <div class="shop-tile-visual">🎁</div>
+              <h3 class="shop-tile-title">Gratis-Test</h3>
+              <div class="shop-tile-sub">5 Glöckchen geschenkt</div>
+              <button type="button" class="sheet-btn btn-sage full" id="btn-free-bells">+5 🔔 holen</button>
+            </article>
+            <article class="shop-tile is-locked">
+              <div class="shop-tile-visual">✨</div>
+              <h3 class="shop-tile-title">20 Glöckchen</h3>
+              <div class="shop-tile-sub">Vorschau · 1,99 €</div>
+              <button type="button" class="sheet-btn btn-soft full" disabled>Bald im Store</button>
+            </article>
           </div>
         `;
         this.el.modalBody.querySelector('#btn-free-bells').addEventListener('click', () => {
@@ -4923,118 +5247,79 @@ export class HudController {
         : ADOPTION_POOL.filter((p) => !adoptedIds.has(p.id));
       this._renderAdoptContent(available);
     } else if (kind === 'album') {
-      const unlockedSet = this.sim.unlockedMoments || new Set();
-      const unlockedCount = unlockedSet.size;
       const stickerProg = getStickerProgressData(this.sim);
-      const activeQuestsCount = Array.isArray(this.sim.quests) ? this.sim.quests.length : 0;
-      this.el.modalTitle.textContent = '📖 Haus-Buch · Aufgaben, Sticker & Musik';
-      if (!this.modalSubTab) this.modalSubTab = window.innerWidth <= 1024 ? 'quests' : 'photos';
+      this.el.modalTitle.textContent = '📖 Haus-Buch';
+      const normalized = normalizeAlbumSubTab(this.modalSubTab);
+      this.modalSubTab = normalized || 'quests';
       if (this.modalSubTab === 'stickers') {
         this.clearUnseenStickers();
-      } else if (this.modalSubTab === 'jukebox') {
+      } else if (this.modalSubTab === 'music') {
         this.sim.markMusicUnlocksSeen?.();
         this.sim.unseenTrackUnlocks = 0;
         this.updateMusicBadge(0);
       }
       addTabs([
-        { id: 'quests', label: `✨ Aufgaben (${activeQuestsCount})` },
+        { id: 'quests', label: '🎯 Ziele' },
         { id: 'stickers', label: `🏅 Sticker (${stickerProg.unlockedCount}/${stickerProg.totalCount})` },
-        { id: 'jukebox', label: '🎵 Musik' },
-        { id: 'photos', label: `📸 Fotos (${this.sim.album.length})` },
-        { id: 'moments', label: `🏆 Momente (${unlockedCount}/${MOMENT_BADGES.length})` },
-        { id: 'journal', label: '📖 Tagebuch' }
+        { id: 'music', label: '🎵 Musik' },
+        { id: 'photos', label: `📸 Galerie${this.sim.album.length ? ` (${this.sim.album.length})` : ''}` }
       ]);
 
       if (this.modalSubTab === 'quests') {
         this._renderQuestsTab();
-      } else if (this.modalSubTab === 'jukebox') {
+      } else if (this.modalSubTab === 'music') {
         this._renderJukeboxModal({ keepTitle: true });
       } else if (this.modalSubTab === 'stickers') {
         this._renderStickersTab(stickerProg);
-      } else if (this.modalSubTab === 'photos') {
-        if (!this.sim.album.length) {
-          this.el.modalBody.innerHTML = `
-            <div style="text-align:center;padding:28px 16px">
-              <div style="font-size:2.6rem;margin-bottom:8px">📸</div>
-              <h3 style="margin:0 0 6px">Noch keine Polaroids</h3>
-              <p style="margin:0 0 14px;font-size:0.85rem;color:#7d553d">Tippe oben rechts auf das Kamera-Symbol, um süße Momente deiner Tiere festzuhalten und Pfoten-Taler zu verdienen!</p>
-              <button type="button" class="primary-btn" id="btn-snap-now">Jetzt erstes Foto knipsen</button>
-            </div>
-          `;
-          this.el.modalBody.querySelector('#btn-snap-now').addEventListener('click', () => {
-            this.closeSheet();
-            setTimeout(() => this.actions.onTakePhoto(), 120);
-          });
-        } else {
-          this.el.modalBody.innerHTML = `
+      } else {
+        const recentJournal = (this.sim.journal || []).slice(0, 6);
+        const photosHtml = !this.sim.album.length
+          ? `
+            <section class="detail-flat-card gallery-empty-card">
+              <div class="gec-icon">📸</div>
+              <h4>Noch keine Fotos</h4>
+              <p class="dfc-note">Knipse süße Momente deiner Tiere für dein Polaroid-Album!</p>
+              <button type="button" class="sheet-btn btn-gold" id="btn-snap-now">📸 Erstes Foto knipsen</button>
+            </section>
+          `
+          : `
             <div class="polaroid-grid">
               ${this.sim.album.map((photo, idx) => {
-                const tilt = ((idx % 3) - 1) * 1.4;
+                const tilt = ((idx % 3) - 1) * 1.1;
                 return `
                   <article class="polaroid" style="--tilt:${tilt}deg">
-                    <img src="${photo.dataUrl}" alt="${photo.title}">
-                    <div class="polaroid-caption">${photo.title}</div>
+                    <img src="${photo.dataUrl}" alt="${escapeHtml(photo.title)}">
+                    <div class="polaroid-caption">${escapeHtml(photo.title)}</div>
                     <div class="polaroid-meta">
                       <span>${'⭐'.repeat(photo.stars)} · +${photo.coins}${coinIcon()}</span>
-                      <span>${photo.dateStr}</span>
+                      <span>${escapeHtml(photo.dateStr)}</span>
                     </div>
                   </article>
                 `;
               }).join('')}
             </div>
           `;
-        }
-      } else if (this.modalSubTab === 'journal') {
-        this.el.modalBody.innerHTML = `
-          <p style="margin:0 0 12px;font-size:0.83rem;color:#7d553d">
-            Live-Chronik aller spontanen, ungeskripteten Erlebnisse in deinem Haus:
-          </p>
-          <ul class="journal-list">
-            ${this.sim.journal.map((entry) => `
-              <li>
-                <span style="font-size:1.15rem">${entry.icon || '🐾'}</span>
-                <span>${entry.text}</span>
-                <span class="journal-time">${entry.timeStr}</span>
-              </li>
-            `).join('')}
-          </ul>
-        `;
-      } else {
-        const pct = Math.round((unlockedCount / MOMENT_BADGES.length) * 100);
-        this.el.modalBody.innerHTML = `
-          <div class="moments-summary">
-            <div>
-              <strong>🏆 Sammelbuch der Wusel-Momente</strong>
-              <div style="font-size:0.76rem;color:#7d553d;margin-top:2px">
-                Entdecke besondere, ungeskriptete Momente deiner Tiere im Alltag (${unlockedCount} von ${MOMENT_BADGES.length}).
-              </div>
-            </div>
-            <div class="moments-progress-bar" aria-label="Sammelfortschritt ${pct}%">
-              <div class="moments-progress-fill" style="width:${pct}%"></div>
-            </div>
-          </div>
-          <div class="moments-grid">
-            ${MOMENT_BADGES.map((badge) => {
-              const unlocked = unlockedSet.has(badge.id);
-              const rewardText = badge.rewardBells > 0
-                ? `+${badge.rewardCoins} ${coinIcon()} · +${badge.rewardBells} 🔔`
-                : `+${badge.rewardCoins} ${coinIcon()}`;
-              return `
-                <article class="moment-sticker ${unlocked ? 'unlocked' : 'locked'}">
-                  <div class="moment-badge-circle">${unlocked ? badge.icon : '❓'}</div>
-                  <div class="moment-body">
-                    <div class="moment-title">${unlocked ? badge.name : '???'}</div>
-                    <div class="moment-desc">${unlocked ? badge.desc : 'Geheimnisvoller Moment – beobachte deine Tiere genau!'}</div>
-                    <div class="moment-footer">
-                      <span class="moment-reward-pill">${rewardText}</span>
-                      ${unlocked ? '<span class="moment-stamp">✓ Entdeckt</span>' : ''}
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-        `;
+        const momentsHtml = recentJournal.length
+          ? `
+            <section class="detail-flat-card" style="margin-top:12px">
+              <div class="dfc-head"><h4>📖 Letzte Haus-Momente</h4></div>
+              <ul class="detail-moments-list">
+                ${recentJournal.map((entry) => `
+                  <li>
+                    <span class="dml-icon">${escapeHtml(entry.icon || '🐾')}</span>
+                    <span class="dml-text">${escapeHtml(entry.text || '')}</span>
+                    ${entry.timeStr ? `<span class="dml-time">${escapeHtml(entry.timeStr)}</span>` : ''}
+                  </li>
+                `).join('')}
+              </ul>
+            </section>
+          `
+          : '';
+        this.el.modalBody.innerHTML = `${photosHtml}${momentsHtml}`;
+        this.el.modalBody.querySelector('#btn-snap-now')?.addEventListener('click', () => {
+          this.closeSheet();
+          setTimeout(() => this.actions.onTakePhoto(), 120);
+        });
       }
     } else if (kind === 'atmosphere' || kind === 'weather') {
       this.el.modalTitle.textContent = '🌤️ Tageszeit, Wetter & Jahreszeit';
@@ -5233,7 +5518,7 @@ export class HudController {
       this._renderJukeboxModal();
     }
 
-    const nextModalTabKey = `${kind || ''}:${this.modalSubTab || ''}`;
+    const nextModalTabKey = `${kind || ''}:${this.modalSubTab || ''}:${this.petDetailId || ''}:${this.petDetailTab || ''}`;
     if (this._lastModalTabKey !== nextModalTabKey) {
       this._lastModalTabKey = nextModalTabKey;
       if (this.el.modalBody) this.el.modalBody.scrollTop = 0;
@@ -5242,50 +5527,33 @@ export class HudController {
 
   _renderAdoptContent(available) {
     if (!available || !available.length) {
-      this.el.modalBody.innerHTML = `<p style="text-align:center;padding:30px 10px;font-size:1rem">🎉 Alle Tiere aus dem Tierheim haben bereits ein liebevolles Zuhause bei dir gefunden!</p>`;
+      this.el.modalBody.innerHTML = `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">🎉</div><h4>Alle Tiere eingezogen!</h4><p class="dfc-note">Alle Freunde aus dem Tierheim wohnen bereits glücklich bei dir.</p></section>`;
       return;
     }
     const prog = getHouseProgressData(this.sim);
     const houseLevel = Number(prog?.level || 1);
     this.el.modalBody.innerHTML = `
-      <p class="shop-tab-lead">
-        Jedes Tier hat eine eigene Persönlichkeit und echte Marotten. Adoptiere neue Freunde für noch mehr Wusel-Spaß!
-      </p>
-      <div class="card-grid">
+      <div class="shop-grid-2col">
         ${available.map((pet) => {
           const sp = SPECIES[pet.species] || { label: pet.species || 'Tier', icon: '🐾' };
           const petCost = Number(pet.cost ?? 95);
           const minLvl = Number(pet.minHouseLevel || 1);
           const levelLocked = houseLevel < minLvl;
           const canAfford = this.sim.coins >= petCost;
-          const petQuirks = Array.isArray(pet.quirks) ? pet.quirks : [];
+          const firstQuirkId = Array.isArray(pet.quirks) ? pet.quirks[0] : null;
+          const quirkName = firstQuirkId ? getQuirkMeta(firstQuirkId).name : '';
+          const subLine = quirkName ? `${quirkName} · ${sp.label}` : sp.label;
           return `
-            <div class="shop-card">
-              <div class="shop-card-top">
-                <div class="pet-avatar-badge lg" style="border-color:${escapeHtml(pet.coat || '#d8be9e')}">${createPetAvatarSvg(pet)}</div>
-                <div>
-                  <h3>${escapeHtml(pet.name)}</h3>
-                  <div style="font-size:0.74rem;color:#7d553d;font-weight:700">
-                    ${escapeHtml(sp.label)} · ${petCost} ${coinIcon()}${levelLocked ? ` · 🔒 St. ${minLvl}` : ''}
-                  </div>
-                </div>
+            <article class="shop-tile${levelLocked ? ' is-locked' : ''}">
+              <div class="shop-tile-avatar" style="border-color:${escapeHtml(pet.coat || '#e8d8c3')}">
+                ${createPetAvatarSvg(pet)}
               </div>
-              <div class="species-signature-pill species-${escapeHtml(pet.species)}">${escapeHtml(getSpeciesAdoptSignature(pet.species))}</div>
-              <div class="quirk-tags" style="margin:2px 0">
-                ${petQuirks.map((qId) => {
-                  const qm = getQuirkMeta(qId);
-                  return `<span class="quirk-tag">${qm.icon} ${escapeHtml(qm.name)}</span>`;
-                }).join('')}
-              </div>
-              <p>${escapeHtml(pet.bio || pet.perk || '')}</p>
-              <button type="button" class="primary-btn" data-adopt-id="${escapeHtml(pet.id)}" ${(!levelLocked && canAfford) ? '' : 'disabled'}>
-                ${levelLocked
-                  ? `🔒 Ab Haus-Stufe ${minLvl}`
-                  : canAfford
-                    ? `Adoptieren (${petCost} ${coinIcon()})`
-                    : `Noch ${petCost - Math.floor(this.sim.coins)} ${coinIcon()} nötig`}
+              <h3 class="shop-tile-title">${escapeHtml(pet.name)}</h3>
+              <div class="shop-tile-sub">${escapeHtml(subLine)}</div>
+              <button type="button" class="sheet-btn ${levelLocked ? 'btn-soft' : 'btn-gold'} full" data-adopt-id="${escapeHtml(pet.id)}" ${(!levelLocked && canAfford) ? '' : 'disabled'}>
+                ${levelLocked ? `🔒 St. ${minLvl}` : `${petCost} ${coinIcon()}`}
               </button>
-            </div>
+            </article>
           `;
         }).join('')}
       </div>
@@ -5337,44 +5605,39 @@ export class HudController {
 
     this.el.modalBody.innerHTML = `
       ${roomPickerHtml}
-      <p class="shop-tab-lead">
-        Verwandle <strong>${escapeHtml(targetRoom.name)}</strong> mit liebevollen Tapeten &amp; Bodenfarben – einmal freigeschaltet, gilt jeder Stil für alle Zimmer!
-      </p>
-      <div class="card-grid">
+      <div class="shop-grid-2col">
         ${styles.map((st) => {
           const isFree = Number(st.price || 0) <= 0;
           const owned = isFree || ownedStyles.has(st.id);
           const isActive = activeStyleId === st.id;
           const isBells = st.currency === 'bells';
           const canAfford = isBells ? this.sim.bells >= st.price : this.sim.coins >= st.price;
-          const priceLabel = isFree ? 'Standard ✓' : (isBells ? `${st.price} 🔔` : `${st.price} ${coinIcon()}`);
+          const priceLabel = isFree ? 'Standard' : (isBells ? `${st.price} 🔔` : `${st.price} ${coinIcon()}`);
+          const subText = isActive
+            ? `Aktiv in ${targetRoom.name}`
+            : owned
+              ? 'Freigeschaltet'
+              : getShortShopTag(st);
           let btnHtml = '';
           if (owned) {
             btnHtml = isActive
-              ? `<button type="button" class="primary-btn ghost-warm" disabled>✓ Aktiv in ${escapeHtml(targetRoom.name)}</button>`
-              : `<button type="button" class="primary-btn sage" data-apply-style="${escapeHtml(st.id)}">🎨 Auf ${escapeHtml(targetRoom.name)} anwenden</button>`;
+              ? `<button type="button" class="sheet-btn btn-sage-soft full" disabled>✓ Aktiv</button>`
+              : `<button type="button" class="sheet-btn btn-sage full" data-apply-style="${escapeHtml(st.id)}">Anwenden</button>`;
           } else {
-            btnHtml = `<button type="button" class="primary-btn" data-buy-style="${escapeHtml(st.id)}" ${canAfford ? '' : 'disabled'}>${canAfford ? `Kaufen (${priceLabel})` : `Noch zu wenig (${priceLabel})`}</button>`;
+            btnHtml = `<button type="button" class="sheet-btn btn-gold full" data-buy-style="${escapeHtml(st.id)}" ${canAfford ? '' : 'disabled'}>${priceLabel}</button>`;
           }
           return `
-            <div class="shop-card${isActive ? ' is-equipped' : ''}">
-              <div class="shop-card-top">
-                <div class="room-style-swatch" aria-hidden="true">
-                  <span class="rss-wall" style="background:${escapeHtml(st.wallHex || '#f4ead8')}"></span>
-                  <span class="rss-accent" style="background:${escapeHtml(st.accentHex || '#d6b084')}"></span>
-                  <span class="rss-floor" style="background:${escapeHtml(st.floorHex || '#c99b6d')}"></span>
-                  <span class="rss-icon">${escapeHtml(st.icon || '🎨')}</span>
-                </div>
-                <div>
-                  <h3>${escapeHtml(st.name)}</h3>
-                  <div style="font-size:0.74rem;color:${owned ? '#3e705a' : '#8c6438'};font-weight:750">
-                    ${isActive ? 'Aktiv ✓' : owned ? 'Im Besitz ✓' : priceLabel}
-                  </div>
-                </div>
+            <article class="shop-tile${isActive ? ' is-equipped' : ''}">
+              <div class="shop-tile-swatch" aria-hidden="true">
+                <span class="rss-wall" style="background:${escapeHtml(st.wallHex || '#f4ead8')}"></span>
+                <span class="rss-accent" style="background:${escapeHtml(st.accentHex || '#d6b084')}"></span>
+                <span class="rss-floor" style="background:${escapeHtml(st.floorHex || '#c99b6d')}"></span>
+                <span class="rss-icon">${escapeHtml(st.icon || '🎨')}</span>
               </div>
-              <p>${escapeHtml(st.desc || '')}</p>
+              <h3 class="shop-tile-title">${escapeHtml(st.name)}</h3>
+              <div class="shop-tile-sub">${escapeHtml(subText)}</div>
               ${btnHtml}
-            </div>
+            </article>
           `;
         }).join('')}
       </div>
@@ -5429,19 +5692,22 @@ export class HudController {
     const quests = Array.isArray(this.sim.quests) ? this.sim.quests : [];
 
     this.el.modalBody.innerHTML = `
-      <section class="book-level-banner">
+      <section class="detail-flat-card book-level-row">
         <div class="blb-left">
           <span class="blb-icon">${escapeHtml(prog.icon || '🏡')}</span>
-          <div>
+          <div class="blb-copy">
             <strong>Haus-Stufe ${prog.level} · ${escapeHtml(prog.title)}</strong>
-            <div class="blb-sub">${prog.levelPct}% bis zur nächsten Stufe${prog.nextMilestone?.title ? ` · Ziel: ${escapeHtml(prog.nextMilestone.title)}` : ''}</div>
+            <div class="blb-bar-row">
+              <div class="bqc-track"><div class="bqc-fill" style="width:${prog.levelPct}%"></div></div>
+              <span class="bqc-count">${prog.levelPct}%</span>
+            </div>
           </div>
         </div>
-        <button type="button" class="small-pill-btn" id="book-open-progress">🗺️ Reise</button>
+        <button type="button" class="sheet-btn btn-soft compact" id="book-open-progress">🗺️ Reise</button>
       </section>
 
       ${curCh ? `
-        <section class="book-chapter-box">
+        <section class="detail-flat-card book-chapter-lite">
           <div class="bcb-head">
             <span>${escapeHtml(curCh.icon || '📖')} <strong>Kapitel ${curCh.num}: ${escapeHtml(curCh.title)}</strong></span>
             <span class="bcb-pct">${curCh.doneCount}/${curCh.totalTasks || 1}</span>
@@ -5458,7 +5724,6 @@ export class HudController {
         </section>
       ` : ''}
 
-      <h3 class="book-section-heading">✨ Aktuelle Wusel-Wünsche</h3>
       <div class="book-quests-list">
         ${quests.length ? quests.map((q) => {
           const pct = Math.min(100, Math.round(((q.progress || 0) / Math.max(1, q.target || 1)) * 100));
@@ -5466,22 +5731,19 @@ export class HudController {
             ? `+${q.rewardCoins} ${coinIcon()} · +${q.rewardBells} 🔔`
             : `+${q.rewardCoins} ${coinIcon()}`;
           return `
-            <div class="book-quest-card">
-              <div class="bqc-top">
-                <span class="bqc-icon">${escapeHtml(q.icon || '✨')}</span>
-                <div class="bqc-meta">
-                  <strong>${escapeHtml(q.title || 'Wunsch')}</strong>
-                  <div class="bqc-hint">${escapeHtml(this._getQuestHint(q) || '')}</div>
-                </div>
-                <span class="bqc-reward">${reward}</span>
+            <article class="book-quest-lite">
+              <div class="bql-top">
+                <span class="bql-icon">${escapeHtml(q.icon || '🎯')}</span>
+                <strong class="bql-title">${escapeHtml(q.title || 'Wunsch')}</strong>
+                <span class="bql-reward">${reward}</span>
               </div>
               <div class="bqc-bar-row">
                 <div class="bqc-track"><div class="bqc-fill" style="width:${pct}%"></div></div>
                 <span class="bqc-count">${Math.min(q.progress || 0, q.target || 1)}/${q.target || 1}</span>
               </div>
-            </div>
+            </article>
           `;
-        }).join('') : `<p class="shop-tab-lead">Gerade sind alle Wusel-Wünsche erfüllt – genieße die Ruhe mit deinen Tieren!</p>`}
+        }).join('') : `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">✨</div><h4>Alle Ziele geschafft!</h4><p class="dfc-note">Genieße die gemeinsame Zeit mit deinen Tieren.</p></section>`}
       </div>
     `;
 
@@ -5495,68 +5757,50 @@ export class HudController {
     const total = Math.max(1, prog.totalCount || 18);
     const unlocked = Math.max(0, prog.unlockedCount || 0);
     const pct = clampPct((unlocked / total) * 100);
-    const byCategory = new Map();
-    for (const cat of STICKER_CATEGORIES) byCategory.set(cat.id, []);
-    for (const item of prog.items || []) {
-      const key = byCategory.has(item.category) ? item.category : 'world';
-      byCategory.get(key).push(item);
-    }
+    const allItems = Array.isArray(prog.items) ? [...prog.items] : [];
+    // Gesammelte Sticker zuerst für ein stolzes Sammel-Gefühl!
+    allItems.sort((a, b) => Number(Boolean(b.unlocked)) - Number(Boolean(a.unlocked)));
 
     this.el.modalBody.innerHTML = `
-      <section class="stickers-hero">
-        <div class="sh-top">
-          <div class="sh-medal" aria-hidden="true">🏅</div>
-          <div class="sh-copy">
-            <h3>Entdecker-Stickeralbum</h3>
-            <p>Sammle alle 18 liebevollen Sticker durch Tricks, Freundschaften, Haus-Ausbau, Pflege &amp; Welt-Überraschungen!</p>
-          </div>
-          <div class="sh-counter">
-            <strong>${unlocked}</strong><span>/ ${total}</span>
-          </div>
+      <section class="detail-flat-card sticker-summary-strip">
+        <div class="sss-top">
+          <span>🏅 <strong>Sticker-Album</strong></span>
+          <span class="sss-count">${unlocked} / ${total}</span>
         </div>
-        <div class="sh-bar" aria-label="Sticker-Fortschritt ${pct}%">
-          <div class="sh-bar-fill" style="width:${pct}%"></div>
-        </div>
+        <div class="bqc-track"><div class="bqc-fill" style="width:${pct}%"></div></div>
       </section>
 
-      <div class="sticker-categories">
-        ${STICKER_CATEGORIES.map((cat) => {
-          const items = byCategory.get(cat.id) || [];
-          if (!items.length) return '';
-          const catUnlocked = items.filter((i) => i.unlocked).length;
+      <div class="sticker-album-grid">
+        ${allItems.map((s) => {
+          const rewardText = (s.rewardBells || 0) > 0
+            ? `+${s.rewardBells} 🔔`
+            : (s.rewardCoins || 0) > 0
+              ? `+${s.rewardCoins} ${coinIcon()}`
+              : '';
           return `
-            <section class="sticker-cat-block">
-              <header class="sticker-cat-head">
-                <h4>${cat.icon} ${escapeHtml(cat.label)}</h4>
-                <span class="sticker-cat-count">${catUnlocked} / ${items.length}</span>
-              </header>
-              <div class="sticker-wall-grid">
-                ${items.map((s) => {
-                  const rewardParts = [];
-                  if ((s.rewardCoins || 0) > 0) rewardParts.push(`+${s.rewardCoins} ${coinIcon()}`);
-                  if ((s.rewardBells || 0) > 0) rewardParts.push(`+${s.rewardBells} 🔔`);
-                  const rewardHtml = rewardParts.join(' · ');
-                  return `
-                    <article class="sticker-tile ${s.unlocked ? 'unlocked' : 'locked'}">
-                      <div class="st-badge-wrap">
-                        <div class="st-badge">${escapeHtml(s.icon || '🏅')}</div>
-                        ${s.unlocked ? '<span class="st-check" aria-label="Gesammelt">✓</span>' : '<span class="st-lock" aria-hidden="true">🔒</span>'}
-                      </div>
-                      <div class="st-title">${escapeHtml(s.title)}</div>
-                      <div class="st-hint">${escapeHtml(s.hint)}</div>
-                      <div class="st-footer">
-                        ${rewardHtml ? `<span class="st-reward">${rewardHtml}</span>` : ''}
-                        ${s.unlocked ? '<span class="st-stamp">✓ Gesammelt</span>' : '<span class="st-goal-tag">Rätsel-Ziel</span>'}
-                      </div>
-                    </article>
-                  `;
-                }).join('')}
-              </div>
-            </section>
+            <button type="button" class="sticker-album-tile ${s.unlocked ? 'unlocked' : 'locked'}" data-sticker-hint="${escapeHtml(s.hint || s.title || '')}" data-sticker-title="${escapeHtml(s.title || '')}" data-sticker-unlocked="${s.unlocked ? '1' : '0'}">
+              <span class="sat-medal">
+                <span class="sat-icon">${escapeHtml(s.icon || '🏅')}</span>
+                ${s.unlocked ? '<span class="sat-badge ok" aria-hidden="true">✓</span>' : '<span class="sat-badge lock" aria-hidden="true">🔒</span>'}
+              </span>
+              <span class="sat-title">${escapeHtml(s.title || 'Sticker')}</span>
+              <span class="sat-meta">${s.unlocked ? 'Gesammelt' : (rewardText || 'Tipp ansehen')}</span>
+            </button>
           `;
         }).join('')}
       </div>
     `;
+
+    this.el.modalBody.querySelectorAll('[data-sticker-hint]').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const title = tile.dataset.stickerTitle || 'Sticker';
+        const hint = tile.dataset.stickerHint || '';
+        const isUnlocked = tile.dataset.stickerUnlocked === '1';
+        if (hint) {
+          this.toast(isUnlocked ? `🏅 ${title}: ${hint}` : `🔒 ${title} – ${hint}`);
+        }
+      });
+    });
   }
 
   _renderTricksModal(petId) {
@@ -5991,127 +6235,59 @@ export class HudController {
     const builtLevels = statuses.reduce((sum, m) => sum + m.level, 0);
     const totalMaxLevels = statuses.reduce((sum, m) => sum + m.maxLevel, 0) || 18;
     const progressPct = totalMaxLevels > 0 ? clampPct((builtLevels / totalMaxLevels) * 100) : 0;
-    const readyCount = statuses.filter((m) => m.nextTier && m.unlockedByHouseLevel && m.canAfford).length;
-    const houseLevel = statuses[0]?.currentHouseLevel ?? getHouseProgressData(this.sim).level ?? 1;
-    const coinsNow = Math.floor(this.sim.coins || 0);
-    const bellsNow = Math.floor(this.sim.bells || 0);
-
-    const roomPillMeta = (roomId) => {
-      const r = ROOMS[roomId];
-      if (r) return `${r.icon || '🏠'} ${r.name}`;
-      if (roomId === 'kitchen') return '🍲 Küche';
-      if (roomId === 'living') return '🛋️ Wohnzimmer';
-      if (roomId === 'garden') return '🌿 Garten';
-      return `🏠 ${roomId || 'Haus'}`;
-    };
 
     this.el.modalBody.innerHTML = `
-      <section class="machines-intro-banner">
-        <div class="mib-top">
-          <div class="mib-icon" aria-hidden="true">🤖</div>
-          <div class="mib-copy">
-            <h3>Smart-Helfer &amp; Upgrades</h3>
-            <p>Baue smarte Helfer-Maschinen aus, um Routine-Aufgaben zu automatisieren – mit 3 sichtbaren Upgrade-Stufen!</p>
-          </div>
+      <section class="detail-flat-card sticker-summary-strip">
+        <div class="sss-top">
+          <span>🤖 <strong>Smart-Helfer</strong></span>
+          <span class="sss-count">${builtLevels} / ${totalMaxLevels} Stufen</span>
         </div>
-        <div class="mib-meta">
-          <div class="mib-progress-wrap">
-            <div class="mib-progress-labels">
-              <strong>⚙️ ${builtLevels} / ${totalMaxLevels} Upgrade-Stufen ausgebaut</strong>
-              <span>${progressPct}%</span>
-            </div>
-            <div class="mib-progress-bar">
-              <div class="mib-progress-fill" style="width:${progressPct}%"></div>
-            </div>
-          </div>
-          <div class="mib-badges">
-            <span class="mib-pill house">🏡 Haus-Stufe ${houseLevel}</span>
-            ${readyCount > 0 ? `<span class="mib-pill ready">✨ ${readyCount} ${readyCount === 1 ? 'Upgrade bereit' : 'Upgrades bereit'}</span>` : ''}
-          </div>
-        </div>
+        <div class="bqc-track"><div class="bqc-fill" style="width:${progressPct}%"></div></div>
       </section>
 
-      <div class="machines-grid">
+      <div class="helper-list-grid">
         ${statuses.map((st) => {
-          const { def, level, maxLevel, currentTier, nextTier, unlockedByHouseLevel, canAfford, currentHouseLevel } = st;
+          const { def, level, maxLevel, currentTier, nextTier, unlockedByHouseLevel, canAfford } = st;
           const isMax = level >= maxLevel || !nextTier;
           const isLocked = !unlockedByHouseLevel && level === 0;
-          const cardClasses = [
-            'machine-card',
-            isMax ? 'is-max' : level >= 1 ? 'is-active' : '',
-            isLocked ? 'is-locked' : '',
-            !isMax && unlockedByHouseLevel && canAfford ? 'can-upgrade' : ''
-          ].filter(Boolean).join(' ');
-
-          const tierDotsHtml = Array.from({ length: maxLevel }, (_, i) => {
-            const filled = i + 1 <= level;
-            return `<span class="mc-tier-dot${filled ? ' filled' : ''}" aria-hidden="true"></span>`;
-          }).join('');
-
           const costHtml = nextTier ? formatMachineCostHtml(nextTier) : '';
-          const missingParts = [];
-          if (nextTier && unlockedByHouseLevel && !canAfford) {
-            const needCoins = Math.max(0, (nextTier.costCoins || 0) - coinsNow);
-            const needBells = Math.max(0, (nextTier.costBells || 0) - bellsNow);
-            if (needCoins > 0) missingParts.push(`noch ${needCoins} ${coinIcon()}`);
-            if (needBells > 0) missingParts.push(`noch ${needBells} 🔔`);
+          const badgeHtml = isMax
+            ? '<span class="hc-badge good">MAX ★</span>'
+            : level >= 1
+              ? `<span class="hc-badge good">Stufe ${level}/${maxLevel}</span>`
+              : isLocked
+                ? `<span class="hc-badge lock">🔒 Ab St. ${def.minHouseLevel}</span>`
+                : '<span class="hc-badge warm">Neu</span>';
+          const perkLine = isMax
+            ? (currentTier?.perk || def.desc)
+            : (nextTier?.perk || def.desc);
+
+          let btnHtml = '';
+          if (isMax) {
+            btnHtml = `<button type="button" class="sheet-btn btn-sage-soft full" disabled>🌟 Maximal ausgebaut</button>`;
+          } else if (!unlockedByHouseLevel) {
+            btnHtml = `<button type="button" class="sheet-btn btn-soft full" disabled>🔒 Ab Haus-Stufe ${def.minHouseLevel}</button>`;
+          } else {
+            btnHtml = `
+              <button type="button" class="sheet-btn ${level >= 1 ? 'btn-sage' : 'btn-gold'} full" data-upgrade-machine="${escapeHtml(def.id)}" ${canAfford ? '' : 'disabled'}>
+                ${level === 0 ? `Freischalten · ${costHtml}` : `Stufe ${nextTier.level} · ${costHtml}`}
+              </button>
+            `;
           }
 
           return `
-            <article class="${cardClasses}" data-machine-card="${escapeHtml(def.id)}">
-              <header class="mc-header">
-                <div class="mc-icon">${escapeHtml(def.icon || '🤖')}</div>
-                <div class="mc-head-main">
-                  <div class="mc-head-top">
-                    <span class="mc-room-pill">${escapeHtml(roomPillMeta(def.room))}</span>
-                    <div class="mc-tier-wrap" aria-label="Stufe ${level} von ${maxLevel}">
-                      <span class="mc-tier-dots">${tierDotsHtml}</span>
-                      <span class="mc-tier-badge${isMax ? ' max' : ''}">${isMax ? 'MAX ★' : `St. ${level}/${maxLevel}`}</span>
-                    </div>
+            <article class="helper-card${level >= 1 ? ' is-active' : ''}${isLocked ? ' is-locked' : ''}" data-machine-card="${escapeHtml(def.id)}">
+              <div class="hc-top">
+                <div class="hc-icon">${escapeHtml(def.icon || '🤖')}</div>
+                <div class="hc-info">
+                  <div class="hc-title-row">
+                    <h4>${escapeHtml(def.name)}</h4>
+                    ${badgeHtml}
                   </div>
-                  <h4 class="mc-title">${escapeHtml(def.name)}</h4>
+                  <p class="hc-desc">${formatWithCoins(perkLine)}</p>
                 </div>
-              </header>
-
-              <p class="mc-desc">${escapeHtml(def.desc)}</p>
-
-              ${level >= 1 && currentTier ? `
-                <div class="mc-active-perk">
-                  <span class="mc-active-tag">✅ Aktiv · ${escapeHtml(currentTier.name)}</span>
-                  <span class="mc-active-text">${formatWithCoins(currentTier.perk)}</span>
-                </div>
-              ` : ''}
-
-              ${isMax ? `
-                <div class="mc-max-badge">
-                  <span>🌟 Maximal ausgebaut!</span>
-                </div>
-              ` : `
-                <div class="mc-next-box${!unlockedByHouseLevel ? ' locked' : ''}">
-                  <div class="mc-next-head">
-                    <span class="mc-next-eyebrow">${level === 0 ? 'Freischalten' : 'Nächste Stufe'}</span>
-                    <strong class="mc-next-name">St. ${nextTier.level} · ${escapeHtml(nextTier.name)}</strong>
-                  </div>
-                  <div class="mc-next-perk">✨ ${formatWithCoins(nextTier.perk)}</div>
-
-                  ${!unlockedByHouseLevel ? `
-                    <div class="mc-lock-notice">
-                      <span>🔒 Ab Haus-Stufe ${def.minHouseLevel}</span>
-                      <span class="mc-lock-cur">Aktuell: St. ${currentHouseLevel}</span>
-                    </div>
-                    <button type="button" class="primary-btn mc-upgrade-btn" disabled>
-                      🔒 Ab Haus-Stufe ${def.minHouseLevel} (${costHtml})
-                    </button>
-                  ` : `
-                    <button type="button" class="primary-btn mc-upgrade-btn${level >= 1 ? ' sage' : ''}" data-upgrade-machine="${escapeHtml(def.id)}" ${canAfford ? '' : 'disabled'}>
-                      ${canAfford
-                        ? `${level === 0 ? '🛠️ Freischalten' : `⬆️ Upgraden auf St. ${nextTier.level}`} (${costHtml})`
-                        : `Zu wenig (${costHtml})`}
-                    </button>
-                    ${missingParts.length ? `<div class="mc-missing-hint">Es fehlen ${missingParts.join(' &amp; ')}</div>` : ''}
-                  `}
-                </div>
-              `}
+              </div>
+              ${btnHtml}
             </article>
           `;
         }).join('')}

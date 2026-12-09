@@ -3487,6 +3487,11 @@ canvas.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 1) {
+    // Verhindert Safari-Rubberband/Browser-Scrollen beim 1-Finger-Wischen auf dem 3D-Canvas
+    e.preventDefault();
+    return;
+  }
   if (e.touches.length === 2) {
     e.preventDefault();
     const t0 = e.touches[0];
@@ -3913,17 +3918,43 @@ if (fullscreenBtn) {
           if (document.exitFullscreen) await document.exitFullscreen();
           else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         } else {
-          const root = document.documentElement;
-          if (root.requestFullscreen) {
-            await root.requestFullscreen({ navigationUI: 'hide' }).catch(() => root.requestFullscreen());
-          } else if (root.webkitRequestFullscreen) {
-            root.webkitRequestFullscreen();
-          } else {
-            hud.toast('📱 Tipp fürs Vollbild: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen!');
+          const targets = [document.getElementById('app'), document.documentElement].filter(Boolean);
+          let tried = false;
+          for (const el of targets) {
+            if (typeof el.requestFullscreen === 'function') {
+              tried = true;
+              try {
+                await el.requestFullscreen({ navigationUI: 'hide' });
+                break;
+              } catch {
+                try {
+                  await el.requestFullscreen();
+                  break;
+                } catch {
+                  // nächstes Ziel versuchen
+                }
+              }
+            }
+            if (typeof el.webkitRequestFullscreen === 'function') {
+              tried = true;
+              try {
+                el.webkitRequestFullscreen();
+                break;
+              } catch {
+                // nächstes Ziel versuchen
+              }
+            }
           }
+          // Prüfe kurz danach, ob Safari das Web-Vollbild tatsächlich aktiviert hat (iPadOS Safari blockt oft!)
+          setTimeout(() => {
+            syncFullscreenBtn();
+            if (!getFullscreenEl()) {
+              hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
+            }
+          }, tried ? 220 : 10);
         }
       } catch {
-        hud.toast('📱 Tipp fürs Vollbild: In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen!');
+        hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
       }
       syncFullscreenBtn();
     });

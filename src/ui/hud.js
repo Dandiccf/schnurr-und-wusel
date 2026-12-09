@@ -897,6 +897,44 @@ function getShortShopTag(item) {
   return `${firstClause.slice(0, 32).trim()}…`;
 }
 
+function formatChapterTitle(ch) {
+  if (!ch) return '';
+  const rawTitle = String(ch.title || '').trim();
+  const num = Number(ch.num || 0);
+  if (!rawTitle) return num ? `Kapitel ${num}` : 'Kapitel';
+  if (/^kapitel\s*\d+/i.test(rawTitle)) return rawTitle;
+  return num ? `Kapitel ${num}: ${rawTitle}` : rawTitle;
+}
+
+const SHORT_MUSIC_STYLES = {
+  pfoten_morgen: 'Akustik-Folk',
+  kuechen_bossa: 'Bossa Nova',
+  garten_walzer: 'Ghibli-Walzer',
+  samtpfoten_lofi: 'Cozy Lo-Fi',
+  wusel_swing: 'Swing',
+  regen_cafe: 'Klavier-Ballade',
+  dachboden_traum: 'Spieluhr',
+  sternen_groove: 'Sternen-Funk'
+};
+
+function getShortMusicStyle(track) {
+  if (!track) return 'Cozy Mix';
+  if (track.id && SHORT_MUSIC_STYLES[track.id]) return SHORT_MUSIC_STYLES[track.id];
+  const raw = String(track.genre || 'Cozy Mix')
+    .split('·')[0]
+    .replace(/\b\d+\/\d+-?/g, '')
+    .trim();
+  return raw || 'Cozy Mix';
+}
+
+function getShortTrickTag(trick) {
+  const raw = String(trick?.desc || '').trim();
+  if (!raw) return 'Kleiner Kunststück-Trick';
+  const firstClause = raw.split(/[–—.!]/)[0].trim();
+  if (firstClause.length <= 36) return firstClause;
+  return `${firstClause.slice(0, 34).trim()}…`;
+}
+
 function normalizePetDetailTab(tab) {
   const t = String(tab || '').toLowerCase();
   if (t === 'health' || t === 'care' || t === 'vet') return 'care';
@@ -2947,12 +2985,9 @@ export class HudController {
     }
 
     card.innerHTML = `
-      <div class="intro-ribbon">💌 Eine Einladung von Oma Erna</div>
+      <div class="intro-ribbon">💌 Einladung von Oma Erna</div>
       <h1 class="intro-title" id="intro-title">🏡 Willkommen in Schnurr &amp; Wusel!</h1>
-      <p class="intro-story">
-        Oma Erna hat dir das gemütliche Puppenhaus am Hügel überlassen.<br>
-        Wähle dein erstes Herzens-Tier – und baue Zimmer für Zimmer ein echtes Tierparadies!
-      </p>
+      <p class="intro-story">Wähle dein erstes Herzens-Tier für dein eigenes kleines Tierparadies.</p>
 
       <div class="intro-starter-grid" role="radiogroup" aria-label="Wähle dein erstes Herzens-Tier">
         ${choices.map((ch) => {
@@ -2966,19 +3001,22 @@ export class HudController {
               role="radio"
               aria-checked="${isSelected ? 'true' : 'false'}"
             >
-              <span class="isc-check" aria-hidden="true">${isSelected ? '✓ Gewählt' : 'Auswählen'}</span>
+              <span class="isc-check" aria-hidden="true">${isSelected ? '✓' : ''}</span>
               <span class="isc-avatar" style="--starter-coat:${escapeHtml(ch.coat || '#e69b54')}">${createPetAvatarSvg(ch)}</span>
-              <span class="isc-name">${escapeHtml(ch.name)}</span>
-              <span class="isc-species">${escapeHtml(sp.icon)} ${escapeHtml(sp.label)}</span>
-              <span class="isc-tagline">${escapeHtml(ch.tagline || '')}</span>
-              <span class="isc-perk">${escapeHtml(ch.perk || '')}</span>
+              <span class="isc-meta">
+                <span class="isc-name-line">
+                  <span class="isc-name">${escapeHtml(ch.name)}</span>
+                  <span class="isc-species">${escapeHtml(sp.icon)} ${escapeHtml(sp.label)}</span>
+                </span>
+                <span class="isc-tagline">${escapeHtml(ch.tagline || '')}</span>
+              </span>
             </button>
           `;
         }).join('')}
       </div>
 
       <div class="intro-name-row">
-        <label class="intro-name-label" for="intro-pet-name">Wie soll dein Mitbewohner heißen?</label>
+        <label class="intro-name-label" for="intro-pet-name">Name deines Tiers:</label>
         <input
           type="text"
           id="intro-pet-name"
@@ -2991,11 +3029,11 @@ export class HudController {
       </div>
 
       <div class="intro-cta-wrap">
-        <button type="button" class="intro-start-btn" id="btn-intro-start">
+        <button type="button" class="sheet-btn btn-gold intro-start-btn" id="btn-intro-start">
           ✨ Einzug starten!
         </button>
         <button type="button" class="intro-sandbox-link" id="btn-intro-sandbox">
-          Oder direkt im freien Modus (3 Tiere &amp; offenes Erdgeschoss) starten
+          Freier Modus (3 Tiere direkt im Haus)
         </button>
       </div>
     `;
@@ -3910,7 +3948,7 @@ export class HudController {
       </div>
       <p class="eb-desc">${escapeHtml(desc)}</p>
       <div class="eb-bar" aria-hidden="true"><div class="eb-bar-fill" style="width:${pct}%"></div></div>
-      <button type="button" class="eb-cta-btn" id="eb-claim-btn">${escapeHtml(ctaText)}</button>
+      <button type="button" class="sheet-btn btn-gold full eb-cta-btn" id="eb-claim-btn">${escapeHtml(ctaText)}</button>
     `;
     el.hidden = false;
     el.querySelector('#eb-claim-btn')?.addEventListener('click', (e) => {
@@ -4761,6 +4799,9 @@ export class HudController {
     } else {
       this.modalSubTab = subTab;
     }
+    if (kind === 'progress') {
+      this._expandedProgressChapterId = undefined;
+    }
     if (kind === 'pets' && this._preservePetDetailOnOpen) {
       this._preservePetDetailOnOpen = false;
     } else {
@@ -4786,6 +4827,7 @@ export class HudController {
     this.currentModal = null;
     this.petDetailId = null;
     this._preservePetDetailOnOpen = false;
+    this._expandedProgressChapterId = undefined;
     this._lastModalTabKey = null;
     this.el.modalBackdrop.hidden = true;
     if (this.activeTab !== 'play') {
@@ -4845,14 +4887,16 @@ export class HudController {
         : detailPet
           ? `🐾 ${detailPet.name}`
           : `🐾 Deine Tiere (${this.sim.pets.length})`;
-      addTabs([
-        { id: 'roster', label: `🐾 Meine Tiere (${this.sim.pets.length})` },
-        { id: 'adopt', label: `💛 Adoptieren (${availableAdopt.length})` }
-      ], {
-        onSelect: () => {
-          this.petDetailId = null;
-        }
-      });
+      if (!detailPet) {
+        addTabs([
+          { id: 'roster', label: `🐾 Meine Tiere (${this.sim.pets.length})` },
+          { id: 'adopt', label: `💛 Adoptieren (${availableAdopt.length})` }
+        ], {
+          onSelect: () => {
+            this.petDetailId = null;
+          }
+        });
+      }
       if (this.modalSubTab === 'adopt') {
         this._renderAdoptContent(availableAdopt);
       } else if (detailPet) {
@@ -4896,7 +4940,7 @@ export class HudController {
           const ib = roomOrder.indexOf(b.room);
           return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
         });
-        const expanded = this.placedFurnitureExpanded !== false;
+        const expanded = this.placedFurnitureExpanded === true;
         const placedRowsHtml = placedList.length
           ? `<div class="placed-furn-grid">
               ${placedList.map((furn) => {
@@ -4920,10 +4964,10 @@ export class HudController {
                       </div>
                     </div>
                     <div class="placed-furn-actions">
-                      <button type="button" class="placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Im 3D-Haus an einen neuen Platz verschieben">
+                      <button type="button" class="sheet-btn btn-soft placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Im 3D-Haus an einen neuen Platz verschieben">
                         📍 Verschieben
                       </button>
-                      <button type="button" class="placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück entfernen${refundHint}">
+                      <button type="button" class="sheet-btn btn-coral-soft placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück entfernen${refundHint}">
                         🗑️ Entfernen
                       </button>
                     </div>
@@ -5322,7 +5366,7 @@ export class HudController {
         });
       }
     } else if (kind === 'atmosphere' || kind === 'weather') {
-      this.el.modalTitle.textContent = '🌤️ Tageszeit, Wetter & Jahreszeit';
+      this.el.modalTitle.textContent = '🌤️ Wetter & Jahreszeit';
       const hh = Math.floor(this.sim.hour);
       const mm = Math.floor((this.sim.hour - hh) * 60);
       const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
@@ -5346,11 +5390,6 @@ export class HudController {
           : activeWeather === 'breeze'
             ? breezeLabel
             : '☀️ Sonnenschein';
-      const weatherDesc = activeWeather === 'storm'
-        ? 'Draußen blitzt und donnert ein gemütliches Gewitter – drinnen kuscheln sich die Tiere sicher ein!'
-        : seasonKey === 'winter'
-          ? 'Bei Schneefall kuscheln sich müde Tiere drinnen ein – oder toben begeistert durch die Flocken im Garten.'
-          : 'Bei Regen oder Gewitter suchen Tiere gemütliche Plätze drinnen; bei Sonne wuseln alle im Gras.';
       const upperLightRooms = [
         { id: 'loft', name: 'Dachboden' },
         { id: 'bedroom', name: 'Schlafzimmer' },
@@ -5358,91 +5397,102 @@ export class HudController {
       ].filter((r) => this.sim.unlockedRooms?.has(r.id));
 
       this.el.modalBody.innerHTML = `
-        <div class="shop-card" style="margin-bottom:12px">
-          <h3>🕰️ Tageszeit (aktuell ${clock} Uhr)</h3>
-          <p>Deine Tiere haben echte innere Uhren: Katzen lieben die Dämmerung, Hunde den Tag und Hamster blühen abends auf.</p>
-          <div class="profile-actions">
-            ${[
-              ['auto', '🔄 Automatisch'],
-              ['morning', '🌅 Morgen'],
-              ['noon', '☀️ Mittag'],
-              ['dusk', '🌇 Abendrot'],
-              ['night', '🌙 Sternennacht']
-            ].map(([id, label]) => `
-              <button type="button" class="small-pill-btn ${this.sim.timeMode === id ? 'primary' : ''}" data-time-mode="${id}">${label}</button>
-            `).join('')}
-          </div>
-        </div>
-        <div class="shop-card" style="margin-bottom:12px">
-          <h3>🌦️ Wetter im Garten <span class="atmo-live-tag">${currentWeatherLabel}${weatherMode === 'auto' ? ' · Auto' : ''}</span></h3>
-          <p>${weatherDesc}</p>
-          <div class="profile-actions">
-            ${[
-              ['auto', '🔄 Automatisch'],
-              ['sunny', '☀️ Sonnenschein'],
-              ['breeze', breezeLabel],
-              ['rain', rainLabel],
-              ['storm', '⛈️ Gewitter']
-            ].map(([id, label]) => {
-              const isSelected = id === 'auto'
-                ? weatherMode === 'auto'
-                : (weatherMode !== 'auto' && activeWeather === id);
-              const isAutoCurrent = id !== 'auto' && weatherMode === 'auto' && activeWeather === id;
-              const extraCls = id === 'storm' ? ' storm-btn' : '';
-              return `
-                <button type="button" class="small-pill-btn${extraCls}${isSelected ? ' primary' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-weather="${id}">${label}</button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-        <div class="shop-card" style="margin-bottom:12px">
-          <h3>🌸 Jahreszeit <span class="atmo-live-tag">${seasonMeta.icon} ${seasonMeta.label}${seasonMode === 'auto' ? ' · Auto' : ''}</span></h3>
-          <p>Lass Frühling, Sommer, Herbst und Winter sanft automatisch weiterziehen – oder wähle deine Lieblings-Jahreszeit direkt aus!</p>
-          <div class="profile-actions">
-            ${[
-              ['auto', '🔄 Automatisch'],
-              ['spring', '🌸 Frühling'],
-              ['summer', '☀️ Sommer'],
-              ['autumn', '🍂 Herbst'],
-              ['winter', '❄️ Winter']
-            ].map(([id, label]) => {
-              const isSelected = id === 'auto'
-                ? seasonMode === 'auto'
-                : (seasonMode !== 'auto' && seasonKey === id);
-              const isAutoCurrent = id !== 'auto' && seasonMode === 'auto' && seasonKey === id;
-              return `
-                <button type="button" class="small-pill-btn${isSelected ? ' primary' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-season-option="${id}">${label}</button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-        ${upperLightRooms.length ? `
-          <div class="shop-card atmo-lights-card" style="margin-bottom:12px">
-            <h3>💡 Obergeschoss-Lichter</h3>
-            <p>Schalte die Zimmerlampen oben bequem um – oder klicke die 3D-Lampen direkt im Raum an!</p>
-            <div class="light-toggle-row">
-              ${upperLightRooms.map((r) => {
-                const isOn = this.sim.roomLights ? this.sim.roomLights[r.id] !== false : true;
+        <div class="atmo-stack">
+          <section class="detail-flat-card atmo-card">
+            <div class="dfc-head">
+              <h4>🕰️ Tageszeit</h4>
+              <span class="dfc-pill warm">${clock} Uhr${this.sim.timeMode === 'auto' ? ' · Auto' : ''}</span>
+            </div>
+            <div class="atmo-pills-row">
+              ${[
+                ['auto', '🔄 Auto'],
+                ['morning', '🌅 Morgen'],
+                ['noon', '☀️ Mittag'],
+                ['dusk', '🌇 Abend'],
+                ['night', '🌙 Nacht']
+              ].map(([id, label]) => `
+                <button type="button" class="atmo-pill${this.sim.timeMode === id ? ' active' : ''}" data-time-mode="${id}">${label}</button>
+              `).join('')}
+            </div>
+          </section>
+
+          <section class="detail-flat-card atmo-card">
+            <div class="dfc-head">
+              <h4>🌦️ Wetter</h4>
+              <span class="dfc-pill warm">${currentWeatherLabel}${weatherMode === 'auto' ? ' · Auto' : ''}</span>
+            </div>
+            <div class="atmo-pills-row">
+              ${[
+                ['auto', '🔄 Auto'],
+                ['sunny', '☀️ Sonne'],
+                ['breeze', breezeLabel],
+                ['rain', rainLabel],
+                ['storm', '⛈️ Gewitter']
+              ].map(([id, label]) => {
+                const isSelected = id === 'auto'
+                  ? weatherMode === 'auto'
+                  : (weatherMode !== 'auto' && activeWeather === id);
+                const isAutoCurrent = id !== 'auto' && weatherMode === 'auto' && activeWeather === id;
                 return `
-                  <button type="button" class="small-pill-btn light-toggle-pill ${isOn ? 'is-on' : 'is-off'}" data-room-light="${r.id}" aria-pressed="${isOn ? 'true' : 'false'}">
-                    <span class="ltp-bulb">${isOn ? '💡' : '🌙'}</span>
-                    <span>${r.name}</span>
-                    <span class="ltp-state">${isOn ? 'An' : 'Aus'}</span>
-                  </button>
+                  <button type="button" class="atmo-pill${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-weather="${id}">${label}</button>
                 `;
               }).join('')}
             </div>
-          </div>
-        ` : ''}
-        <div class="shop-card">
-          <h3>⚙️ Spielstand &amp; Extras</h3>
-          <div class="profile-actions">
-            <button type="button" class="small-pill-btn primary" id="btn-open-jukebox">🎵 Haus-Jukebox öffnen</button>
-            <button type="button" class="small-pill-btn" id="btn-toggle-tv">${this.sim.tvOn ? '📺 Aquarium-TV aus' : '📺 Aquarium-TV an'}</button>
-            <button type="button" class="small-pill-btn" id="btn-toggle-music">🎵 Musik an/aus</button>
-            <button type="button" class="small-pill-btn fresh-story-btn" id="btn-reset-fresh-story">✨ Neues Spiel (Einzugs-Story)</button>
-            <button type="button" class="small-pill-btn" id="btn-reset-save" style="color:#a83232">🔄 Neu starten</button>
-          </div>
+          </section>
+
+          <section class="detail-flat-card atmo-card">
+            <div class="dfc-head">
+              <h4>🌸 Jahreszeit</h4>
+              <span class="dfc-pill good">${seasonMeta.icon} ${seasonMeta.label}${seasonMode === 'auto' ? ' · Auto' : ''}</span>
+            </div>
+            <div class="atmo-pills-row">
+              ${[
+                ['auto', '🔄 Auto'],
+                ['spring', '🌸 Frühling'],
+                ['summer', '☀️ Sommer'],
+                ['autumn', '🍂 Herbst'],
+                ['winter', '❄️ Winter']
+              ].map(([id, label]) => {
+                const isSelected = id === 'auto'
+                  ? seasonMode === 'auto'
+                  : (seasonMode !== 'auto' && seasonKey === id);
+                const isAutoCurrent = id !== 'auto' && seasonMode === 'auto' && seasonKey === id;
+                return `
+                  <button type="button" class="atmo-pill${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-season-option="${id}">${label}</button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          ${upperLightRooms.length ? `
+            <section class="detail-flat-card atmo-card">
+              <div class="dfc-head">
+                <h4>💡 Zimmerlampen oben</h4>
+              </div>
+              <div class="atmo-pills-row">
+                ${upperLightRooms.map((r) => {
+                  const isOn = this.sim.roomLights ? this.sim.roomLights[r.id] !== false : true;
+                  return `
+                    <button type="button" class="atmo-pill${isOn ? ' active-soft' : ''}" data-room-light="${r.id}" aria-pressed="${isOn ? 'true' : 'false'}">
+                      <span>${isOn ? '💡' : '🌙'} ${r.name}</span>
+                      <span class="atmo-pill-state">${isOn ? 'An' : 'Aus'}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          <section class="detail-flat-card atmo-card">
+            <div class="dfc-head">
+              <h4>✨ Extras</h4>
+            </div>
+            <div class="atmo-extras-grid">
+              <button type="button" class="sheet-btn btn-gold" id="btn-open-jukebox">🎵 Jukebox öffnen</button>
+              <button type="button" class="sheet-btn ${this.sim.tvOn ? 'btn-sage-soft' : 'btn-soft'}" id="btn-toggle-tv">${this.sim.tvOn ? '📺 Aquarium-TV: An' : '📺 Aquarium-TV: Aus'}</button>
+              <button type="button" class="sheet-btn btn-coral-soft full atmo-reset-btn" id="btn-reset-fresh-story">✨ Neues Spiel starten</button>
+            </div>
+          </section>
         </div>
       `;
 
@@ -5486,16 +5536,12 @@ export class HudController {
       this.el.modalBody.querySelector('#btn-open-jukebox')?.addEventListener('click', () => {
         this.openSheet('jukebox');
       });
-      this.el.modalBody.querySelector('#btn-toggle-tv').addEventListener('click', () => {
+      this.el.modalBody.querySelector('#btn-toggle-tv')?.addEventListener('click', () => {
         this.sim.toggleTv();
         this.renderModalContent();
       });
-      this.el.modalBody.querySelector('#btn-toggle-music').addEventListener('click', () => {
-        const on = this.actions.onToggleMusic();
-        this.toast(on ? '🎵 Sanfte Cozy-Musik aktiviert' : '🔇 Musik pausiert');
-      });
       this.el.modalBody.querySelector('#btn-reset-fresh-story')?.addEventListener('click', () => {
-        if (confirm('Eine neue Einzugs-Story mit frischem Start-Tier beginnen? Dein aktueller Spielstand wird zurückgesetzt.')) {
+        if (confirm('Wirklich ein ganz neues Spiel starten? Dein aktueller Spielstand wird dabei zurückgesetzt.')) {
           if (typeof this.actions.onResetFreshStory === 'function') {
             this.actions.onResetFreshStory();
           } else if (typeof this.sim.resetToFreshStory === 'function') {
@@ -5507,11 +5553,6 @@ export class HudController {
           } else {
             this.actions.onReset();
           }
-        }
-      });
-      this.el.modalBody.querySelector('#btn-reset-save').addEventListener('click', () => {
-        if (confirm('Wirklich einen ganz neuen Spielstand beginnen?')) {
-          this.actions.onReset();
         }
       });
     } else if (kind === 'jukebox') {
@@ -5689,7 +5730,7 @@ export class HudController {
     const prog = getHouseProgressData(this.sim);
     const journey = getStoryChaptersData(this.sim);
     const curCh = journey.currentChapter;
-    const quests = Array.isArray(this.sim.quests) ? this.sim.quests : [];
+    const quests = Array.isArray(this.sim.activeQuests) ? this.sim.activeQuests : [];
 
     this.el.modalBody.innerHTML = `
       <section class="detail-flat-card book-level-row">
@@ -5703,13 +5744,13 @@ export class HudController {
             </div>
           </div>
         </div>
-        <button type="button" class="sheet-btn btn-soft compact" id="book-open-progress">🗺️ Reise</button>
+        <button type="button" class="sheet-btn btn-soft" id="book-open-progress">🗺️ Reise</button>
       </section>
 
       ${curCh ? `
         <section class="detail-flat-card book-chapter-lite">
           <div class="bcb-head">
-            <span>${escapeHtml(curCh.icon || '📖')} <strong>Kapitel ${curCh.num}: ${escapeHtml(curCh.title)}</strong></span>
+            <span>${escapeHtml(curCh.icon || '📖')} <strong>${escapeHtml(formatChapterTitle(curCh))}</strong></span>
             <span class="bcb-pct">${curCh.doneCount}/${curCh.totalTasks || 1}</span>
           </div>
           <ul class="bcb-tasks">
@@ -5730,17 +5771,24 @@ export class HudController {
           const reward = q.rewardBells > 0
             ? `+${q.rewardCoins} ${coinIcon()} · +${q.rewardBells} 🔔`
             : `+${q.rewardCoins} ${coinIcon()}`;
+          const canClaim = Boolean(q.completed && !q.claimed);
           return `
-            <article class="book-quest-lite">
+            <article class="book-quest-lite${canClaim ? ' is-ready' : ''}">
               <div class="bql-top">
                 <span class="bql-icon">${escapeHtml(q.icon || '🎯')}</span>
                 <strong class="bql-title">${escapeHtml(q.title || 'Wunsch')}</strong>
                 <span class="bql-reward">${reward}</span>
               </div>
-              <div class="bqc-bar-row">
-                <div class="bqc-track"><div class="bqc-fill" style="width:${pct}%"></div></div>
-                <span class="bqc-count">${Math.min(q.progress || 0, q.target || 1)}/${q.target || 1}</span>
-              </div>
+              ${canClaim ? `
+                <button type="button" class="sheet-btn btn-gold full bql-claim-btn" data-claim-quest="${escapeHtml(q.id)}">
+                  ✨ Belohnung abholen (${reward})
+                </button>
+              ` : `
+                <div class="bqc-bar-row">
+                  <div class="bqc-track"><div class="bqc-fill" style="width:${pct}%"></div></div>
+                  <span class="bqc-count">${Math.min(q.progress || 0, q.target || 1)}/${q.target || 1}</span>
+                </div>
+              `}
             </article>
           `;
         }).join('') : `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">✨</div><h4>Alle Ziele geschafft!</h4><p class="dfc-note">Genieße die gemeinsame Zeit mit deinen Tieren.</p></section>`}
@@ -5749,6 +5797,18 @@ export class HudController {
 
     this.el.modalBody.querySelector('#book-open-progress')?.addEventListener('click', () => {
       this.openSheet('progress');
+    });
+
+    this.el.modalBody.querySelectorAll('[data-claim-quest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const qId = btn.dataset.claimQuest;
+        const target = (this.sim.activeQuests || []).find((item) => item.id === qId);
+        const res = this.sim.claimQuest?.(qId);
+        if (res && res.ok === false) return;
+        this.bumpCurrency('coins');
+        if ((target?.rewardBells || 0) > 0) this.bumpCurrency('bells');
+        this.refreshAll();
+      });
     });
   }
 
@@ -5808,7 +5868,7 @@ export class HudController {
     if (!pet) return;
     this.selectedPetId = pet.id;
     this.modalSubTab = pet.id;
-    this.el.modalTitle.textContent = `🎓 Trick-Schule & Talent-Show · ${pet.name}`;
+    this.el.modalTitle.textContent = `🎓 Trick-Studio · ${pet.name}`;
 
     const stats = getPetLearnedTrickStats(pet);
     const catalog = Array.isArray(TRICKS) ? TRICKS : [];
@@ -5816,135 +5876,86 @@ export class HudController {
       ? this._lastTalentShowResult
       : null;
 
-    const juryHtml = showRes ? (() => {
+    const resultStripHtml = showRes ? (() => {
       const stars = Math.max(1, Math.min(5, Math.round(Number(showRes.stars) || 1)));
-      const juryItems = Array.isArray(showRes.jury) && showRes.jury.length
-        ? showRes.jury.slice(0, 3)
-        : [
-            { icon: '👵', name: 'Bäckerin Clara', quote: 'Einfach zuckersüß präsentiert!' },
-            { icon: '📮', name: 'Opa Emil', quote: 'Da staunt die ganze Schnurr-Allee!' },
-            { icon: '🩺', name: 'Dr. Sonnenschein', quote: 'Topfit, elegant und voller Freude!' }
-          ];
-      const bestName = typeof showRes.bestTrick === 'string'
-        ? (catalog.find((t) => t.id === showRes.bestTrick)?.name || showRes.bestTrick)
-        : (showRes.bestTrick?.name || stats.bestTrick?.name || 'Bühnen-Charme');
+      const firstJury = Array.isArray(showRes.jury) && showRes.jury.length ? showRes.jury[0] : null;
+      const quoteText = typeof firstJury === 'string'
+        ? firstJury
+        : (firstJury?.quote || firstJury?.comment || firstJury?.text || 'Wunderbarer Auftritt!');
       const rewardParts = [];
       if ((showRes.coins || 0) > 0) rewardParts.push(`+${showRes.coins} ${coinIcon()}`);
       if ((showRes.bells || 0) > 0) rewardParts.push(`+${showRes.bells} 🔔`);
       return `
-        <section class="talent-result-card" aria-live="polite">
-          <div class="trc-head">
-            <div class="trc-stars" aria-label="${stars} von 5 Sternen">${'★'.repeat(stars)}<span class="trc-stars-empty">${'☆'.repeat(5 - stars)}</span></div>
-            <div class="trc-title">🏆 ${escapeHtml(pet.name)} holt ${stars} ${stars === 1 ? 'Stern' : 'Sterne'} bei der Talent-Show!</div>
-            <button type="button" class="close-btn trc-close" id="btn-close-talent-result" aria-label="Ergebnis schließen">✕</button>
+        <div class="talent-result-strip" aria-live="polite">
+          <div class="trs-top">
+            <span class="trs-stars" aria-label="${stars} von 5 Sternen">${'★'.repeat(stars)}<span class="trc-stars-empty">${'☆'.repeat(5 - stars)}</span></span>
+            ${rewardParts.length ? `<span class="dfc-pill good">🎉 ${rewardParts.join(' · ')}</span>` : ''}
+            <button type="button" class="close-btn trs-close" id="btn-close-talent-result" aria-label="Ergebnis schließen">✕</button>
           </div>
-          <div class="trc-meta">
-            <span class="trc-pill">🌟 Highlight: ${escapeHtml(bestName)}</span>
-            ${rewardParts.length ? `<span class="trc-pill reward">🎉 Gewinn: ${rewardParts.join(' · ')}</span>` : ''}
-          </div>
-          <div class="trc-jury-grid">
-            ${juryItems.map((j, idx) => {
-              if (typeof j === 'string') {
-                return `<div class="trc-jury-item"><span class="trc-j-icon">${['👵', '📮', '🩺'][idx % 3]}</span><span class="trc-j-quote">„${escapeHtml(j)}“</span></div>`;
-              }
-              const jIcon = j.icon || j.emoji || ['👵', '📮', '🩺'][idx % 3];
-              const jName = j.name || j.judge || `Jury ${idx + 1}`;
-              const jQuote = j.quote || j.comment || j.text || 'Wunderbarer Auftritt!';
-              const jScore = typeof j.score === 'number' ? `<span class="trc-j-score">${j.score}/10</span>` : '';
-              return `
-                <div class="trc-jury-item">
-                  <div class="trc-j-head">
-                    <span>${escapeHtml(jIcon)} <strong>${escapeHtml(jName)}</strong></span>
-                    ${jScore}
-                  </div>
-                  <div class="trc-j-quote">„${escapeHtml(jQuote)}“</div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </section>
+          <p class="trs-quote">„${escapeHtml(quoteText)}“</p>
+        </div>
       `;
     })() : '';
 
     this.el.modalBody.innerHTML = `
       ${this.sim.pets.length > 1 ? `
-        <div class="tricks-pet-switcher" role="tablist" aria-label="Tier für Trick-Schule wählen">
+        <div class="shop-picker-strip" role="tablist" aria-label="Tier für Trick-Studio wählen">
+          <span class="shop-picker-label">Tier:</span>
           ${this.sim.pets.map((p) => {
             const pStats = getPetLearnedTrickStats(p);
+            const spIcon = (SPECIES[p.species] || {}).icon || '🐾';
             return `
-              <button type="button" class="pet-chip${p.id === pet.id ? ' active' : ''}" data-tricks-pet="${p.id}">
-                <span class="pet-chip-avatar">${createPetAvatarSvg(p)}</span>
+              <button type="button" class="shop-picker-chip${p.id === pet.id ? ' active' : ''}" data-tricks-pet="${escapeHtml(p.id)}">
+                <span>${escapeHtml(spIcon)}</span>
                 <span>${escapeHtml(p.name)}</span>
-                <span class="tps-count">${pStats.learnedCount}/${pStats.totalCount}</span>
+                <span class="spc-count">${pStats.learnedCount}/${pStats.totalCount}</span>
               </button>
             `;
           }).join('')}
         </div>
       ` : ''}
 
-      <section class="talent-show-banner">
-        <div class="tsb-left">
-          <div class="pet-avatar-badge lg">${createPetAvatarSvg(pet)}</div>
-          <div class="tsb-info">
-            <div class="tsb-eyebrow">🏆 Nachbarschafts-Talent-Show</div>
-            <h3 class="tsb-title">${escapeHtml(pet.name)} auf der großen Bühne!</h3>
-            <div class="tsb-stats">
-              <span class="tsb-pill">🎓 ${stats.learnedCount}/${stats.totalCount} Tricks gelernt</span>
-              <span class="tsb-pill">⭐ ${stats.totalStars}/${stats.maxStars} Meister-Sterne</span>
-              <span class="tsb-pill est">Prognose: ${'★'.repeat(stats.estStars)}${'☆'.repeat(5 - stats.estStars)}</span>
+      <section class="detail-flat-card talent-card-v16">
+        <div class="tcv-top">
+          <div class="pet-lite-avatar" style="border-color:${escapeHtml(pet.coat || '#e8d8c3')}">
+            ${createPetAvatarSvg(pet)}
+          </div>
+          <div class="tcv-info">
+            <h3 class="tcv-title">🏆 Talent-Show</h3>
+            <div class="tcv-pills">
+              <span class="dfc-pill warm">🎓 ${stats.learnedCount}/${stats.totalCount} Tricks</span>
+              <span class="dfc-pill good">⭐ ${stats.totalStars}/${stats.maxStars}</span>
             </div>
           </div>
         </div>
-        <button type="button" class="talent-show-cta" id="btn-enter-talent-show">
-          🏆 Bei Talent-Show auftreten!
+        ${resultStripHtml}
+        <button type="button" class="sheet-btn btn-gold full tcv-cta" id="btn-enter-talent-show">
+          🏆 Mit ${escapeHtml(pet.name)} auftreten!
         </button>
       </section>
 
-      ${juryHtml}
-
-      <div class="tricks-section-head">
-        <h3>🎯 Tricks trainieren &amp; meistern</h3>
-        <span>Tippe auf „Trainieren“ für das 3-Takt-Leckerli-Timing live im 3D-Raum!</span>
-      </div>
-
-      <div class="tricks-grid">
+      <div class="shop-grid-2col tricks-grid-v16">
         ${catalog.map((trick) => {
           const prog = getPetTrickProgress(pet, trick.id);
           const learned = prog.level >= 1;
           const isMastered = prog.level >= 3;
-          const diffLabel = trick.difficulty === 1 ? 'Leicht' : trick.difficulty === 2 ? 'Mittel' : 'Profi';
-          const levelBadge = isMastered
-            ? '🌟 Meister!'
-            : learned
-              ? `Stufe ${prog.level}/3`
-              : 'Neu lernen';
+          const shortDesc = getShortTrickTag(trick);
           return `
-            <article class="trick-card${learned ? ' learned' : ''}${isMastered ? ' mastered' : ''}">
-              <div class="tc-top">
-                <div class="tc-icon">${escapeHtml(trick.icon)}</div>
-                <div class="tc-head-copy">
-                  <div class="tc-title-row">
-                    <h4>${escapeHtml(trick.name)}</h4>
-                    <span class="tc-diff diff-${trick.difficulty}">${diffLabel}</span>
-                  </div>
-                  <div class="tc-stars-row">
-                    <span class="tc-stars" aria-label="Stufe ${prog.level} von 3">${formatMasteryStars(prog.level, 3)}</span>
-                    <span class="tc-level-tag">${levelBadge}</span>
-                    ${prog.count > 0 ? `<span class="tc-count">${prog.count}× geübt</span>` : ''}
-                  </div>
-                </div>
-              </div>
-              <p class="tc-desc">${escapeHtml(trick.desc)}</p>
-              <div class="tc-note">💡 ${escapeHtml(trick.speciesNote)}</div>
-              <div class="tc-actions">
-                ${learned ? `
-                  <button type="button" class="small-pill-btn tc-perform-btn" data-perform-trick="${trick.id}">
-                    ▶ Vorführen
-                  </button>
-                ` : ''}
-                <button type="button" class="primary-btn tc-train-btn" data-train-trick="${trick.id}">
-                  🎯 ${isMastered ? 'Weiter üben' : 'Trainieren'}
-                </button>
+            <article class="shop-tile trick-tile-v16${isMastered ? ' is-equipped' : ''}">
+              <div class="shop-tile-visual">${escapeHtml(trick.icon)}</div>
+              <h3 class="shop-tile-title">${escapeHtml(trick.name)}</h3>
+              <div class="trick-tile-stars" aria-label="Stufe ${prog.level} von 3">${formatMasteryStars(prog.level, 3)}</div>
+              <div class="shop-tile-sub">${escapeHtml(shortDesc)}</div>
+              <div class="trick-tile-actions">
+                ${isMastered ? `
+                  <button type="button" class="sheet-btn btn-sage full" data-perform-trick="${escapeHtml(trick.id)}">✨ Vorführen</button>
+                  <button type="button" class="sheet-btn btn-soft trick-tile-sub-btn" data-train-trick="${escapeHtml(trick.id)}" title="Weiter üben" aria-label="${escapeHtml(trick.name)} weiter üben">🎓</button>
+                ` : learned ? `
+                  <button type="button" class="sheet-btn btn-gold full" data-train-trick="${escapeHtml(trick.id)}">🎓 Üben</button>
+                  <button type="button" class="sheet-btn btn-sage-soft trick-tile-sub-btn" data-perform-trick="${escapeHtml(trick.id)}" title="Trick vorführen" aria-label="${escapeHtml(trick.name)} vorführen">✨</button>
+                ` : `
+                  <button type="button" class="sheet-btn btn-gold full" data-train-trick="${escapeHtml(trick.id)}">🎓 Üben</button>
+                `}
               </div>
             </article>
           `;
@@ -6067,7 +6078,7 @@ export class HudController {
         </div>
 
         <div class="tt-footer" id="tt-footer">
-          <button type="button" class="tt-throw-btn" id="tt-throw-btn">
+          <button type="button" class="sheet-btn btn-gold full tt-throw-btn" id="tt-throw-btn">
             🍤 Leckerli werfen! <span class="tt-kbd">(Leertaste)</span>
           </button>
         </div>
@@ -6193,8 +6204,8 @@ export class HudController {
     if (footer) {
       footer.innerHTML = `
         <div class="tt-done-actions">
-          <button type="button" class="small-pill-btn" id="tt-back-school">🎓 Zur Trick-Schule</button>
-          <button type="button" class="primary-btn" id="tt-done-btn">✓ Fertig</button>
+          <button type="button" class="sheet-btn btn-soft" id="tt-back-school">🎓 Trick-Studio</button>
+          <button type="button" class="sheet-btn btn-gold" id="tt-done-btn">✓ Fertig</button>
         </div>
       `;
       footer.querySelector('#tt-back-school')?.addEventListener('click', () => {
@@ -6313,176 +6324,140 @@ export class HudController {
   }
 
   _renderProgressModal() {
-    this.el.modalTitle.textContent = '🏆 Haus-Fortschritt & Nächste Ziele';
+    this.el.modalTitle.textContent = '🏆 Haus-Fortschritt';
     const prog = getHouseProgressData(this.sim);
     const journey = getStoryChaptersData(this.sim);
     const nm = prog.nextMilestone;
-    const machineStatuses = getMachineStatusesData(this.sim);
-    const machineBuilt = machineStatuses.reduce((sum, m) => sum + m.level, 0);
-    const machineTotal = machineStatuses.reduce((sum, m) => sum + m.maxLevel, 0) || 18;
-    const machineReadyCount = machineStatuses.filter((m) => m.nextTier && m.unlockedByHouseLevel && m.canAfford).length;
     const xpText = prog.isMaxLevel
-      ? `${prog.xp} XP · Höchste Haus-Stufe erreicht! ✨`
-      : `${prog.xp} / ${prog.nextLevelXp} XP bis Stufe ${prog.nextLevel.level}`;
-
-    const journeyHtml = journey.chapters.length ? `
-      <section class="story-journey-section" aria-label="Deine Haus-Reise (Kapitel 1 bis 6)">
-        <div class="sjs-head">
-          <div>
-            <h3>📖 Deine Haus-Reise (Kapitel 1–${journey.totalCount})</h3>
-            <p class="sjs-sub">Zimmer für Zimmer vom gemütlichen Einzug zum großen 3-Etagen-Tierparadies!</p>
-          </div>
-          <span class="sjs-counter">${journey.completedCount} / ${journey.totalCount} geschafft</span>
-        </div>
-        <div class="story-chapters-list">
-          ${journey.chapters.map((ch) => {
-            const stateCls = ch.done ? 'is-done' : ch.active ? 'is-active' : 'is-upcoming';
-            const rewardParts = [];
-            if (ch.rewardCoins > 0) rewardParts.push(`+${ch.rewardCoins} ${coinIcon()}`);
-            if (ch.rewardBells > 0) rewardParts.push(`+${ch.rewardBells} 🔔`);
-            const rewardHtml = rewardParts.join(' ');
-            const tasksHtml = ch.tasks.length
-              ? `<ul class="sc-task-list">
-                  ${ch.tasks.map((t) => `
-                    <li class="sc-task-item${t.done ? ' done' : ''}">
-                      <span class="sc-task-mark" aria-hidden="true">${t.done ? '✓' : '○'}</span>
-                      <span class="sc-task-label">${escapeHtml(t.label)}</span>
-                      ${t.progressText ? `<span class="sc-task-prog">${escapeHtml(t.progressText)}</span>` : ''}
-                    </li>
-                  `).join('')}
-                </ul>`
-              : (ch.goalSummary ? `<p class="sc-summary">${escapeHtml(ch.goalSummary)}</p>` : '');
-            return `
-              <article class="story-chapter-card ${stateCls}">
-                <div class="sc-top">
-                  <span class="sc-icon" aria-hidden="true">${escapeHtml(ch.icon)}</span>
-                  <div class="sc-titles">
-                    <div class="sc-title-row">
-                      <h4>${escapeHtml(ch.title)}</h4>
-                      ${ch.done
-                        ? '<span class="sc-status-pill done">✓ Geschafft</span>'
-                        : ch.active
-                          ? '<span class="sc-status-pill active">✨ Aktiv</span>'
-                          : '<span class="sc-status-pill upcoming">Demnächst</span>'}
-                    </div>
-                    ${ch.subtitle ? `<div class="sc-subtitle">${escapeHtml(ch.subtitle)}</div>` : ''}
-                  </div>
-                  ${rewardHtml ? `<span class="sc-reward-pill">${rewardHtml}</span>` : ''}
-                </div>
-                <div class="sc-bar-row">
-                  <div class="sc-bar"><div class="sc-fill" style="width:${ch.pct}%"></div></div>
-                  <span class="sc-pct">${ch.pct}%</span>
-                </div>
-                ${tasksHtml}
-              </article>
-            `;
-          }).join('')}
-        </div>
-      </section>
-    ` : '';
+      ? `${prog.xp} XP · Maximalstufe`
+      : `${prog.xp} / ${prog.nextLevelXp} XP`;
+    const activeChapterId = journey.currentChapter?.id || journey.chapters.find((c) => c.active)?.id || journey.chapters[0]?.id || null;
+    const openChapterId = this._expandedProgressChapterId !== undefined
+      ? this._expandedProgressChapterId
+      : activeChapterId;
+    const doneMilestones = prog.milestones.filter((m) => m.done).length;
 
     this.el.modalBody.innerHTML = `
-      ${journeyHtml}
-
-      <section class="progress-hero-card">
-        <div class="progress-hero-top">
-          <div class="progress-level-medallion">
-            <span class="plm-icon">${escapeHtml(prog.icon)}</span>
-            <span class="plm-lvl">St. ${prog.level}</span>
+      <div class="progress-stack-v16">
+        <section class="detail-flat-card prog-summary-card">
+          <div class="psc-head">
+            <div class="psc-badge">
+              <span class="psc-icon">${escapeHtml(prog.icon || '🏡')}</span>
+              <span class="psc-lvl">St. ${prog.level}</span>
+            </div>
+            <div class="psc-copy">
+              <div class="psc-title-row">
+                <h3>${escapeHtml(prog.title)}</h3>
+                <span class="dfc-pill warm">${escapeHtml(xpText)}</span>
+              </div>
+              <div class="blb-bar-row">
+                <div class="bqc-track"><div class="bqc-fill" style="width:${prog.levelPct}%"></div></div>
+                <span class="bqc-count">${prog.levelPct}%</span>
+              </div>
+            </div>
           </div>
-          <div class="progress-hero-info">
-            <div class="progress-eyebrow">Aktuelle Haus-Stufe</div>
-            <h3 class="progress-hero-title">${escapeHtml(prog.title)}</h3>
-            ${prog.rewardHint ? `<p class="progress-hero-sub">${escapeHtml(prog.rewardHint)}</p>` : ''}
-          </div>
-        </div>
-        <div class="progress-xp-wrap">
-          <div class="progress-xp-labels">
-            <strong>${escapeHtml(xpText)}</strong>
-            <span>${prog.levelPct}%</span>
-          </div>
-          <div class="progress-xp-bar">
-            <div class="progress-xp-fill" style="width:${prog.levelPct}%"></div>
-          </div>
-          ${prog.nextLevel ? `
-            <div class="progress-next-preview">
-              <strong>Nächste Stufe (${prog.nextLevel.icon || '⭐'} St. ${prog.nextLevel.level} · ${escapeHtml(prog.nextLevel.title)}):</strong>
-              <span>${escapeHtml(prog.nextLevel.rewardHint || 'Neue Meilensteine & Überraschungen!')}</span>
+          ${nm ? `
+            <div class="psc-next-goal">
+              <div class="psc-ng-head">
+                <span class="psc-ng-icon" aria-hidden="true">${escapeHtml(nm.icon || '🎯')}</span>
+                <div class="psc-ng-info">
+                  <div class="psc-ng-eyebrow">🎯 Nächstes Ziel</div>
+                  <strong>${escapeHtml(nm.title)}</strong>
+                </div>
+                <span class="psc-ng-prog">${formatWithCoins(nm.progressText || `${nm.pct}%`)}</span>
+              </div>
+              <div class="bqc-track"><div class="bqc-fill" style="width:${nm.pct}%"></div></div>
+              ${nm.actionLabel ? `
+                <button type="button" class="sheet-btn btn-gold full" id="btn-next-goal-cta">
+                  ${escapeHtml(nm.actionLabel)}
+                </button>
+              ` : ''}
             </div>
           ` : ''}
-        </div>
-      </section>
-
-      ${nm ? `
-        <section class="next-goal-card">
-          <div class="ngc-badge">🎯 Dein nächstes großes Ziel</div>
-          <div class="ngc-main">
-            <div class="ngc-icon">${escapeHtml(nm.icon || '🎯')}</div>
-            <div class="ngc-body">
-              <h3 class="ngc-title">${escapeHtml(nm.title)}</h3>
-              ${nm.desc ? `<p class="ngc-desc">${escapeHtml(nm.desc)}</p>` : ''}
-              <div class="ngc-prog-row">
-                <div class="ngc-bar"><div class="ngc-fill" style="width:${nm.pct}%"></div></div>
-                <span class="ngc-prog-text">${formatWithCoins(nm.progressText || `${nm.pct}%`)}</span>
-              </div>
-            </div>
-            ${nm.actionLabel ? `
-              <button type="button" class="primary-btn ngc-cta" id="btn-next-goal-cta">
-                ${escapeHtml(nm.actionLabel)}
-              </button>
-            ` : ''}
-          </div>
         </section>
-      ` : ''}
 
-      <section class="progress-machines-cta">
-        <div class="pmc-info">
-          <div class="pmc-icon" aria-hidden="true">🤖</div>
-          <div class="pmc-text">
-            <div class="pmc-title">
-              Smart-Helfer-Maschinen
-              <span class="pmc-count">${machineBuilt} / ${machineTotal} Stufen</span>
-              ${machineReadyCount > 0 ? `<span class="pmc-ready-tag">✨ ${machineReadyCount} bereit!</span>` : ''}
+        ${journey.chapters.length ? `
+          <section class="detail-flat-card prog-chapters-card" aria-label="Deine Haus-Reise">
+            <div class="dfc-head">
+              <h4>📖 Haus-Reise</h4>
+              <span class="dfc-pill good">${journey.completedCount}/${journey.totalCount} geschafft</span>
             </div>
-            <p class="pmc-sub">Automatisiere Näpfe, Katzenklo, Putzen, Fellpflege &amp; Ballspiele mit 3 sichtbaren Ausbau-Stufen.</p>
-          </div>
-        </div>
-        <button type="button" class="primary-btn pmc-btn" id="btn-progress-open-machines">
-          🤖 Zu den Smart-Helfer-Upgrades
-        </button>
-      </section>
+            <div class="prog-chapter-list">
+              ${journey.chapters.map((ch) => {
+                const isOpen = openChapterId === ch.id;
+                const statusPill = ch.done
+                  ? '<span class="dfc-pill good">✓ Fertig</span>'
+                  : ch.active
+                    ? '<span class="dfc-pill warm">✨ Aktiv</span>'
+                    : `<span class="dfc-pill soft">${ch.pct}%</span>`;
+                return `
+                  <div class="prog-ch-item${isOpen ? ' is-open' : ''}${ch.done ? ' is-done' : ''}${ch.active ? ' is-active' : ''}">
+                    <button type="button" class="prog-ch-toggle" data-toggle-chapter="${escapeHtml(ch.id)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+                      <span class="pch-icon" aria-hidden="true">${escapeHtml(ch.icon || '📖')}</span>
+                      <span class="pch-title">${escapeHtml(formatChapterTitle(ch))}</span>
+                      ${statusPill}
+                      <span class="pch-chev" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
+                    </button>
+                    ${isOpen ? `
+                      <div class="prog-ch-body">
+                        ${ch.tasks.length ? `
+                          <ul class="bcb-tasks">
+                            ${ch.tasks.map((t) => `
+                              <li class="${t.done ? 'done' : ''}">
+                                <span>${t.done ? '✅' : '○'}</span>
+                                <span>${escapeHtml(t.label)}</span>
+                                ${t.progressText ? `<span class="bcb-task-prog">${escapeHtml(t.progressText)}</span>` : ''}
+                              </li>
+                            `).join('')}
+                          </ul>
+                        ` : (ch.goalSummary ? `<p class="dfc-note" style="margin:0">${escapeHtml(ch.goalSummary)}</p>` : '')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        ` : ''}
 
-      <section class="milestones-section">
-        <div class="milestones-head">
-          <h3>📋 Meilenstein-Checkliste</h3>
-          <span>${prog.milestones.filter((m) => m.done).length} / ${prog.milestones.length} erreicht</span>
-        </div>
-        <div class="milestones-grid">
-          ${prog.milestones.map((m, idx) => `
-            <article class="milestone-card${m.done ? ' done' : ''}">
-              <div class="ms-top">
-                <span class="ms-icon">${escapeHtml(m.icon)}</span>
-                <div class="ms-titles">
-                  <div class="ms-title">${escapeHtml(m.title)}</div>
-                  <div class="ms-status">${formatWithCoins(m.progressText)}</div>
+        <section class="detail-flat-card prog-milestones-card">
+          <div class="dfc-head">
+            <h4>🏅 Meilensteine</h4>
+            <span class="dfc-pill soft">${doneMilestones}/${prog.milestones.length}</span>
+          </div>
+          <div class="prog-ms-list">
+            ${prog.milestones.map((m, idx) => `
+              <div class="prog-ms-row${m.done ? ' done' : ''}">
+                <span class="pms-icon" aria-hidden="true">${escapeHtml(m.icon || '🏅')}</span>
+                <div class="pms-body">
+                  <div class="pms-top">
+                    <strong class="pms-title">${escapeHtml(m.title)}</strong>
+                    <span class="pms-status">${formatWithCoins(m.progressText)}</span>
+                  </div>
+                  <div class="bqc-track"><div class="bqc-fill" style="width:${m.pct}%"></div></div>
                 </div>
                 ${m.done
-                  ? '<span class="ms-check">✓</span>'
-                  : (m.actionLabel ? `<button type="button" class="small-pill-btn ms-btn" data-ms-idx="${idx}">${escapeHtml(m.actionLabel)}</button>` : '')}
+                  ? '<span class="pms-done-badge" aria-label="Erreicht">✓</span>'
+                  : (m.actionLabel ? `<button type="button" class="sheet-btn btn-soft pms-btn" data-ms-idx="${idx}">${escapeHtml(m.actionLabel)}</button>` : '')}
               </div>
-              <div class="ms-bar"><div class="ms-fill" style="width:${m.pct}%"></div></div>
-            </article>
-          `).join('')}
-        </div>
-      </section>
+            `).join('')}
+          </div>
+        </section>
+      </div>
     `;
 
     this.el.modalBody.querySelector('#btn-next-goal-cta')?.addEventListener('click', () => {
       this._executeGoalOrAlertAction(nm.actionType, nm.actionTarget, nm);
     });
 
-    this.el.modalBody.querySelector('#btn-progress-open-machines')?.addEventListener('click', () => {
-      this.openSheet('decorate', 'machines');
+    this.el.modalBody.querySelectorAll('[data-toggle-chapter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chId = btn.dataset.toggleChapter;
+        this._expandedProgressChapterId = openChapterId === chId ? null : chId;
+        const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+        this._renderProgressModal();
+        if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+      });
     });
 
     this.el.modalBody.querySelectorAll('[data-ms-idx]').forEach((btn) => {
@@ -6509,70 +6484,66 @@ export class HudController {
     const levelMet = curHouseLevel >= minHouseLevel;
     const canAfford = coinsNow >= room.unlockCost;
     const missing = Math.max(0, room.unlockCost - coinsNow);
-    const blockReason = !isOpen && typeof this.sim.getRoomUnlockBlockReason === 'function'
-      ? this.sim.getRoomUnlockBlockReason(roomId)
-      : null;
     const floorLabel = roomId === 'kitchen'
       ? 'Erdgeschoss · Rechts'
       : roomId === 'garden'
-        ? 'Außenbereich · Sonnengarten'
+        ? 'Außenbereich'
         : roomId === 'loft'
           ? '1. Obergeschoss'
           : roomId === 'bedroom'
-            ? '2. Obergeschoss · Links'
+            ? '2. Stock · Links'
             : roomId === 'atelier'
-              ? '2. Obergeschoss · Rechts'
+              ? '2. Stock · Rechts'
               : 'Etage';
 
-    this.el.modalTitle.textContent = `${room.icon} ${room.name} freischalten`;
+    this.el.modalTitle.textContent = `${room.icon} ${room.name}`;
     this.el.modalBody.innerHTML = `
-      <div class="unlock-room-card">
-        <div class="urc-hero">
-          <div class="urc-icon">${room.icon}</div>
-          <div>
-            <div class="room-floor-tag">${escapeHtml(floorLabel)}</div>
-            <h3 class="urc-title">${escapeHtml(room.name)}</h3>
-            <p class="urc-desc">${escapeHtml(room.description)}</p>
+      <section class="detail-flat-card unlock-room-v16">
+        <div class="urv-hero">
+          <div class="hc-icon urv-icon">${room.icon}</div>
+          <div class="urv-copy">
+            <span class="dfc-pill warm">${escapeHtml(floorLabel)}</span>
+            <h3 class="urv-title">${escapeHtml(room.name)}</h3>
+            <p class="urv-desc">${escapeHtml(room.description)}</p>
           </div>
         </div>
 
-        <div class="urc-checks">
+        <ul class="urv-check-list">
           ${reqRoom ? `
-            <div class="urc-check-row ${reqMet ? 'ok' : 'locked'}">
-              <span>${reqMet ? '✅' : '🔒'} Voraussetzung: <strong>${reqRoom.icon} ${escapeHtml(reqRoom.name)}</strong></span>
-              <span>${reqMet ? 'Freigeschaltet' : 'Noch gesperrt'}</span>
-            </div>
+            <li class="urv-check-row ${reqMet ? 'ok' : 'locked'}">
+              <span>${reqMet ? '✅' : '🔒'} ${reqRoom.icon} ${escapeHtml(reqRoom.name)}</span>
+              <strong>${reqMet ? 'Freigeschaltet' : 'Zuerst öffnen'}</strong>
+            </li>
           ` : ''}
           ${minHouseLevel > 1 ? `
-            <div class="urc-check-row ${levelMet ? 'ok' : 'locked'}">
-              <span>${levelMet ? '✅' : '⭐'} Haus-Stufe: <strong>Stufe ${minHouseLevel}</strong></span>
-              <span>${levelMet ? `Erreicht (St. ${curHouseLevel})` : `Aktuell St. ${curHouseLevel}`}</span>
-            </div>
+            <li class="urv-check-row ${levelMet ? 'ok' : 'locked'}">
+              <span>${levelMet ? '✅' : '⭐'} Haus-Stufe ${minHouseLevel}</span>
+              <strong>${levelMet ? `Erreicht (St. ${curHouseLevel})` : `Aktuell St. ${curHouseLevel}`}</strong>
+            </li>
           ` : ''}
-          <div class="urc-check-row ${canAfford ? 'ok' : 'locked'}">
-            <span>${canAfford ? '✅' : '🪙'} Baukosten: <strong>${room.unlockCost} ${coinIcon()}</strong></span>
-            <span>${canAfford ? `Du hast ${coinsNow} ${coinIcon()}` : `Noch ${missing} ${coinIcon()} nötig`}</span>
-          </div>
-        </div>
+          <li class="urv-check-row ${canAfford ? 'ok' : 'locked'}">
+            <span>${canAfford ? '✅' : '🪙'} Baukosten</span>
+            <strong>${room.unlockCost} ${coinIcon()}${canAfford ? '' : ` · noch ${missing}`}</strong>
+          </li>
+        </ul>
 
-        <div class="urc-actions">
+        <div class="urv-actions">
           ${isOpen ? `
-            <button type="button" class="primary-btn sage" id="urc-visit-btn">${room.icon} Jetzt besuchen</button>
+            <button type="button" class="sheet-btn btn-sage full urv-btn" id="urc-visit-btn">${room.icon} Jetzt besuchen</button>
           ` : !reqMet && reqId ? `
-            <button type="button" class="primary-btn" id="urc-req-btn">Zuerst ${reqRoom.icon} ${escapeHtml(reqRoom.name)} ansehen</button>
+            <button type="button" class="sheet-btn btn-gold full urv-btn" id="urc-req-btn">Zuerst ${reqRoom.icon} ${escapeHtml(reqRoom.name)}</button>
           ` : !levelMet ? `
-            <button type="button" class="primary-btn" id="urc-unlock-btn" disabled>
-              🔒 Erst ab Haus-Stufe ${minHouseLevel}
+            <button type="button" class="sheet-btn btn-gold full urv-btn" id="urc-unlock-btn" disabled>
+              🔒 Ab Haus-Stufe ${minHouseLevel}
             </button>
           ` : `
-            <button type="button" class="primary-btn" id="urc-unlock-btn" ${canAfford ? '' : 'disabled'}>
-              ${canAfford ? `✨ Jetzt freischalten (${room.unlockCost} ${coinIcon()})` : `Noch ${missing} ${coinIcon()} sammeln`}
+            <button type="button" class="sheet-btn btn-gold full urv-btn" id="urc-unlock-btn" ${canAfford ? '' : 'disabled'}>
+              ${canAfford ? `✨ Freischalten · ${room.unlockCost} ${coinIcon()}` : `Noch ${missing} ${coinIcon()} sammeln`}
             </button>
           `}
-          <button type="button" class="small-pill-btn" id="urc-all-rooms">🏡 Alle Räume &amp; Ausbauten</button>
+          <button type="button" class="sheet-btn btn-soft full urv-btn" id="urc-all-rooms">🏡 Alle Räume ansehen</button>
         </div>
-        ${blockReason?.message && !canAfford ? '' : (blockReason?.message ? `<p style="margin:8px 0 0;font-size:0.78rem;color:#8c5338;text-align:center">${escapeHtml(blockReason.message)}</p>` : '')}
-      </div>
+      </section>
     `;
 
     this.el.modalBody.querySelector('#urc-visit-btn')?.addEventListener('click', () => {
@@ -6605,7 +6576,7 @@ export class HudController {
 
   _renderJukeboxModal({ keepTitle = false } = {}) {
     if (!keepTitle) {
-      this.el.modalTitle.textContent = '🎵 Haus-Jukebox · Schallplatten & Melodien';
+      this.el.modalTitle.textContent = '🎵 Haus-Jukebox';
     }
 
     const state = this.actions.getMusicUiState?.() || {};
@@ -6624,11 +6595,8 @@ export class HudController {
         id: currentTrackId,
         title: 'Pfoten-Morgen',
         icon: '☀️',
-        genre: 'Cozy Folk',
-        bpm: 96,
-        timeSignature: '4/4',
-        accent: '#e2953d',
-        mood: 'Sanfte Morgensonne fürs Puppenhaus.'
+        genre: 'Akustik-Folk',
+        accent: '#e2953d'
       };
 
     const playlistMode = state.playlistMode === 'single' || this.sim.musicMode === 'single' ? 'single' : 'auto';
@@ -6648,146 +6616,116 @@ export class HudController {
     const totalCount = tracks.length || Math.max(8, unlockedCount);
     const progressPct = totalCount > 0 ? Math.min(100, Math.round((unlockedCount / totalCount) * 100)) : 0;
 
-    const getMeter = (t) =>
-      t?.timeSignature ||
-      t?.timeSig ||
-      t?.meter ||
-      (t?.beatsPerBar ? `${t.beatsPerBar}/4` : '4/4');
-    const getMoodDesc = (t) =>
-      t?.vibe || t?.desc || t?.description || t?.subtitle || '';
-
     const heroAccent = currentTrack?.accent || '#e2953d';
     const heroTitle = currentTrack?.title || currentTrack?.name || currentTrackId;
     const heroIcon = currentTrack?.icon || '🎵';
-    const heroGenre = currentTrack?.genre || 'Cozy Mix';
-    const heroBpm = currentTrack?.bpm ? `${currentTrack.bpm} BPM` : '';
-    const heroMeter = getMeter(currentTrack);
-    const heroMood = getMoodDesc(currentTrack);
+    const heroStyle = getShortMusicStyle(currentTrack);
     const eqClass = isPlaying ? 'playing' : 'paused';
-    const statusLabel = isPlaying ? 'Läuft gerade' : muted ? 'Stummgeschaltet' : 'Pausiert';
-
-    const eqBarsHtml = `
-      <span class="jukebox-eq ${eqClass}" aria-hidden="true">
-        <span class="eq-bar"></span>
-        <span class="eq-bar"></span>
-        <span class="eq-bar"></span>
-        <span class="eq-bar"></span>
-      </span>
-    `;
+    const statusLabel = isPlaying ? 'Läuft' : muted ? 'Stumm' : 'Pausiert';
 
     this.el.modalBody.innerHTML = `
-      <section class="jukebox-hero" style="--track-accent:${escapeHtml(heroAccent)}">
-        <div class="jukebox-hero-top">
-          <div class="jukebox-vinyl ${eqClass}" aria-hidden="true">
-            <span class="jukebox-vinyl-label">${escapeHtml(heroIcon)}</span>
-          </div>
-          <div class="jukebox-now-info">
-            <div class="jukebox-eyebrow">
-              <span>${escapeHtml(statusLabel)}</span>
-              ${eqBarsHtml}
+      <div class="jukebox-stack-v16">
+        <section class="detail-flat-card jb-hero-v16" style="--track-accent:${escapeHtml(heroAccent)}">
+          <div class="jbh-top">
+            <div class="jukebox-vinyl ${eqClass}" aria-hidden="true">
+              <span class="jukebox-vinyl-label">${escapeHtml(heroIcon)}</span>
             </div>
-            <h3 class="jukebox-now-title">${escapeHtml(heroTitle)}</h3>
-            <div class="jukebox-meta-chips">
-              <span class="jukebox-chip accent">${escapeHtml(heroGenre)}</span>
-              ${heroBpm ? `<span class="jukebox-chip">🥁 ${escapeHtml(heroBpm)}</span>` : ''}
-              <span class="jukebox-chip">🎼 ${escapeHtml(heroMeter)}</span>
+            <div class="jbh-info">
+              <div class="jbh-eyebrow">
+                <span class="dfc-pill ${isPlaying ? 'good' : 'soft'}">${escapeHtml(statusLabel)}</span>
+                <span class="dfc-pill warm">${escapeHtml(heroStyle)}</span>
+                <span class="jukebox-eq ${eqClass}" aria-hidden="true">
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                </span>
+              </div>
+              <h3 class="jbh-title">${escapeHtml(heroTitle)}</h3>
             </div>
-            ${heroMood ? `<p class="jukebox-now-mood">${escapeHtml(heroMood)}</p>` : ''}
           </div>
-        </div>
 
-        <div class="jukebox-controls">
-          <div class="jukebox-transport">
-            <button type="button" class="jb-btn" id="jb-prev" title="Vorheriges Stück" aria-label="Vorheriges Stück">⏮</button>
-            <button type="button" class="jb-btn primary" id="jb-play-toggle" title="${isPlaying ? 'Musik pausieren' : 'Musik abspielen'}">
+          <div class="jbh-transport">
+            <button type="button" class="sheet-btn btn-soft jbh-skip" id="jb-prev" title="Vorheriges Stück" aria-label="Vorheriges Stück">⏮</button>
+            <button type="button" class="sheet-btn btn-gold jbh-play" id="jb-play-toggle" title="${isPlaying ? 'Musik pausieren' : 'Musik abspielen'}">
               ${isPlaying ? '⏸ Pause' : '▶ Abspielen'}
             </button>
-            <button type="button" class="jb-btn" id="jb-next" title="Nächstes Stück" aria-label="Nächstes Stück">⏭</button>
+            <button type="button" class="sheet-btn btn-soft jbh-skip" id="jb-next" title="Nächstes Stück" aria-label="Nächstes Stück">⏭</button>
           </div>
-          <div class="jukebox-toggles">
-            <button type="button" class="jb-pill-btn${playlistMode === 'auto' ? ' active' : ''}" id="jb-mode-toggle" title="Wiedergabemodus wechseln">
-              ${playlistMode === 'auto' ? '📻 Auto-Mix' : '🔁 Endlosschleife'}
+
+          <div class="jbh-volume">
+            <label for="jb-volume">
+              <span>🔊 Lautstärke</span>
+              <strong id="jb-vol-label">${volPct} %</strong>
+            </label>
+            <input type="range" id="jb-volume" min="0" max="100" step="1" value="${volPct}" aria-label="Musik-Lautstärke">
+          </div>
+
+          <div class="jbh-toggles">
+            <button type="button" class="atmo-pill${playlistMode === 'auto' ? ' active-soft' : ''}" id="jb-mode-toggle">
+              ${playlistMode === 'auto' ? '📻 Auto-Mix' : '🔁 Wiederholen'}
             </button>
-            <button type="button" class="jb-pill-btn${sfxEnabled ? ' active' : ''}" id="jb-sfx-toggle" title="Tier- &amp; Spiel-Effekte an/aus">
+            <button type="button" class="atmo-pill${sfxEnabled ? ' active-soft' : ''}" id="jb-sfx-toggle">
               ${sfxEnabled ? '🔔 Effekte: An' : '🔕 Effekte: Aus'}
             </button>
           </div>
-        </div>
+        </section>
 
-        <div class="jukebox-volume">
-          <label for="jb-volume">
-            <span>🔊 Musik-Lautstärke</span>
-            <strong id="jb-vol-label">${volPct} %</strong>
-          </label>
-          <input type="range" id="jb-volume" min="0" max="100" step="1" value="${volPct}" aria-label="Musik-Lautstärke">
-        </div>
-      </section>
+        <section class="detail-flat-card sticker-summary-strip jb-coll-strip" aria-label="Musik-Sammlung">
+          <div class="sss-top">
+            <span>🎶 <strong>Schallplatten</strong></span>
+            <span class="sss-count">${unlockedCount} / ${totalCount}</span>
+          </div>
+          <div class="bqc-track"><div class="bqc-fill" style="width:${progressPct}%"></div></div>
+        </section>
 
-      <section class="jukebox-progress" aria-label="Musik-Sammlung">
-        <div class="jukebox-progress-head">
-          <strong>🎶 ${unlockedCount} / ${totalCount} Stücke freigeschaltet</strong>
-          <span>${unlockedCount >= totalCount ? '✨ Alle Schallplatten gesammelt!' : 'Entdecke neue Platten im Alltag!'}</span>
-        </div>
-        <div class="jukebox-progress-bar">
-          <div class="jukebox-progress-fill" style="width:${progressPct}%"></div>
-        </div>
-      </section>
+        <div class="jb-track-list-v16">
+          ${tracks.length ? tracks.map((track) => {
+            const unlocked = unlockedSet.has(track.id);
+            const isActive = unlocked && track.id === currentTrackId;
+            const accent = track.accent || '#e2953d';
+            const title = track.title || track.name || track.id;
+            const styleLabel = getShortMusicStyle(track);
+            const prog = !unlocked && typeof this.sim.getTrackProgress === 'function'
+              ? this.sim.getTrackProgress(track)
+              : null;
+            const unlockHint = track.unlockHint || track.hint || 'Spiele weiter, um dieses Stück freizuschalten.';
+            const lockBadge = prog?.label ? `🔒 ${prog.label}` : '🔒 Gesperrt';
 
-      <div class="jukebox-track-list">
-        ${tracks.length ? tracks.map((track) => {
-          const unlocked = unlockedSet.has(track.id);
-          const isActive = unlocked && track.id === currentTrackId;
-          const accent = track.accent || '#e2953d';
-          const title = track.title || track.name || track.id;
-          const genre = track.genre || 'Cozy Mix';
-          const meter = getMeter(track);
-          const desc = getMoodDesc(track);
-          const prog = !unlocked && typeof this.sim.getTrackProgress === 'function'
-            ? this.sim.getTrackProgress(track)
-            : null;
-          const unlockHint = track.unlockHint || track.hint || 'Spiele weiter, um dieses Stück freizuschalten.';
+            if (unlocked) {
+              return `
+                <div class="jb-track-row${isActive ? ' active' : ''}" style="--track-accent:${escapeHtml(accent)}">
+                  <span class="jb-tr-icon" aria-hidden="true">${escapeHtml(track.icon || '🎵')}</span>
+                  <div class="jb-tr-meta">
+                    <strong class="jb-tr-title">${escapeHtml(title)}</strong>
+                    <span class="jb-tr-style">${escapeHtml(styleLabel)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="sheet-btn ${isActive ? 'btn-gold' : 'btn-soft'} jb-tr-btn"
+                    data-track-id="${escapeHtml(track.id)}"
+                    aria-label="${isActive && isPlaying ? `${escapeHtml(title)} pausieren` : `${escapeHtml(title)} abspielen`}"
+                  >${isActive && isPlaying ? '⏸' : '▶'}</button>
+                </div>
+              `;
+            }
 
-          if (unlocked) {
             return `
-              <button type="button" class="jukebox-track-card${isActive ? ' active' : ''}" data-track-id="${escapeHtml(track.id)}" style="--track-accent:${escapeHtml(accent)}">
-                <span class="jukebox-track-badge">${escapeHtml(track.icon || '🎵')}</span>
-                <span class="jukebox-track-body">
-                  <span class="jukebox-track-head">
-                    <span class="jukebox-track-title">${escapeHtml(title)}</span>
-                    <span class="jukebox-track-genre">${escapeHtml(genre)}</span>
-                    ${track.bpm ? `<span class="jukebox-track-specs">${track.bpm} BPM · ${escapeHtml(meter)}</span>` : ''}
-                  </span>
-                  ${desc ? `<span class="jukebox-track-desc">${escapeHtml(desc)}</span>` : ''}
-                </span>
-                <span class="jukebox-track-right">
-                  ${isActive
-                    ? `<span class="jukebox-now-badge">${isPlaying ? '▶ Läuft' : '⏸ Pausiert'}</span>${isPlaying ? `<span class="jukebox-eq mini playing" aria-hidden="true"><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span><span class="eq-bar"></span></span>` : ''}`
-                    : `<span class="jukebox-play-cue" aria-hidden="true">▶</span>`}
-                </span>
+              <button type="button" class="jb-track-row locked" data-locked-hint="${escapeHtml(unlockHint)}" style="--track-accent:${escapeHtml(accent)}">
+                <span class="jb-tr-icon locked" aria-hidden="true">🔒</span>
+                <div class="jb-tr-meta">
+                  <strong class="jb-tr-title">${escapeHtml(title)}</strong>
+                  <span class="jb-tr-style">${escapeHtml(styleLabel)}</span>
+                </div>
+                <span class="jb-tr-lock-pill">${escapeHtml(lockBadge)}</span>
               </button>
             `;
-          }
-
-          return `
-            <button type="button" class="jukebox-track-card locked" data-locked-hint="${escapeHtml(unlockHint)}" style="--track-accent:${escapeHtml(accent)}">
-              <span class="jukebox-track-badge locked-badge" aria-hidden="true">🔒</span>
-              <span class="jukebox-track-body">
-                <span class="jukebox-track-head">
-                  <span class="jukebox-track-title">${escapeHtml(title)}</span>
-                  <span class="jukebox-track-genre">${escapeHtml(genre)}</span>
-                </span>
-                <span class="jukebox-track-unlock-hint">🔓 ${escapeHtml(unlockHint)}</span>
-              </span>
-              <span class="jukebox-track-right">
-                ${prog?.label ? `<span class="jukebox-track-progress-pill">${escapeHtml(prog.label)}</span>` : '<span class="jukebox-track-progress-pill">Gesperrt</span>'}
-              </span>
-            </button>
-          `;
-        }).join('') : `
-          <div class="shop-card" style="text-align:center;padding:22px">
-            <p style="margin:0">Die Schallplatten-Sammlung wird gerade gestimmt…</p>
-          </div>
-        `}
+          }).join('') : `
+            <section class="detail-flat-card gallery-empty-card">
+              <p class="dfc-note" style="margin:0">Die Schallplatten werden gerade gestimmt…</p>
+            </section>
+          `}
+        </div>
       </div>
     `;
 
@@ -6825,7 +6763,12 @@ export class HudController {
 
     this.el.modalBody.querySelectorAll('[data-track-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.actions.onSelectTrack?.(btn.dataset.trackId);
+        const tid = btn.dataset.trackId;
+        if (tid === currentTrackId && isPlaying) {
+          this.actions.onToggleMusic?.();
+        } else {
+          this.actions.onSelectTrack?.(tid);
+        }
       });
     });
 

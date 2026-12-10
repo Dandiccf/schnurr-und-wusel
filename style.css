@@ -581,7 +581,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px 18px 3px 3.5px;
+  padding: 3px 4px;
   border-radius: var(--radius-pill);
   background: var(--cream-glass);
   border: 1.5px solid var(--wood-border);
@@ -590,8 +590,6 @@ button {
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%);
 }
 .room-pills::-webkit-scrollbar { display: none; }
 .room-pill {
@@ -687,26 +685,77 @@ button {
   transition: width 0.35s ease;
 }
 
-/* Live-Status-Alert-Leiste „Alles im Blick“ direkt unterhalb der Topbar */
+/* Live-Status-Alert-Leiste „Alles im Blick“ sauber rechts unter der Topbar (max. 1 Pille + Aufklapp-Menü) */
 .status-alert-bar {
   position: absolute;
   top: calc(64px + var(--safe-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 17;
+  right: calc(14px + var(--safe-right));
+  left: auto;
+  transform: none;
+  z-index: 25;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
-  max-width: min(740px, calc(100vw - 320px));
+  max-width: min(320px, calc(100vw - 240px));
   pointer-events: none;
 }
 .status-alert-bar[hidden] {
   display: none;
 }
 .app.cozy-mode .status-alert-bar {
-  transform: translateX(-50%) translateY(-10px);
+  transform: translateY(-10px);
+}
+.status-alert-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  max-width: 100%;
+}
+.status-alert-dropdown {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 230px;
+  max-width: min(300px, calc(100vw - 28px));
+  padding: 8px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid rgba(92, 58, 40, 0.12);
+  box-shadow: 0 12px 30px rgba(62, 38, 19, 0.18);
+  animation: mqPopIn 0.16s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.status-alert-drop-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #faf4ea;
+  border: 1px solid rgba(212, 178, 132, 0.32);
+  color: var(--wood-dark);
+  font-size: 0.77rem;
+  font-weight: 800;
+  text-align: left;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+.status-alert-drop-item:hover {
+  background: #fff3da;
+  transform: translateY(-1px);
+}
+.status-alert-drop-item.sev-urgent {
+  background: #fff0ee;
+  border-color: rgba(217, 74, 74, 0.35);
+  color: #8f221b;
+}
+.sadi-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .status-alert-pill {
   pointer-events: auto;
@@ -1007,13 +1056,13 @@ button {
   }
 }
 
-/* Quest-Widget links */
+/* Quest-Widget links (ruhige 1-Pille links unter der Topbar, kollidiert nie mit Status-Alert rechts) */
 .quest-stack {
   position: absolute;
-  top: calc(72px + var(--safe-top));
+  top: calc(64px + var(--safe-top));
   left: calc(14px + var(--safe-left));
   z-index: 16;
-  width: 264px;
+  width: 248px;
   max-width: calc(100vw - 28px);
 }
 .quest-toggle {
@@ -4686,10 +4735,10 @@ button {
   50% { translate: 0 -3px; }
 }
 
-/* 2) Live-Haus-Event-Banner rechts oben unter der Topbar */
+/* 2) Live-Haus-Event-Banner rechts oben sauber unterhalb der Status-Pille */
 .event-banner {
   position: absolute;
-  top: calc(72px + var(--safe-top));
+  top: calc(104px + var(--safe-top));
   right: calc(14px + var(--safe-right));
   z-index: 19;
   width: 282px;
@@ -6019,9 +6068,10 @@ button {
   gap: 8px;
 }
 
-/* Mobile-Schnellmenü-Button & Popover (auf Desktop > 900px unsichtbar) */
+/* Schnellmenü-Button & Popover (auf Desktop & iPad/Mobile sichtbar für Wetter, Saison, Ton, Vollbild, Zuschauen & Pause) */
 .mobile-menu-btn {
-  display: none;
+  display: inline-grid;
+  place-items: center;
   position: relative;
 }
 .mobile-menu-btn.open {
@@ -6759,20 +6809,73 @@ button {
    Basis-Stile für neue Komponenten (Desktop-Default; Mobile/iPad am Dateiende!)
    ============================================================================ */
 
-/* Topbar Info-Cluster (auf Desktop normal nebeneinander, auf <=1024px 1 ruhige Pille) */
+/* Topbar Info-Cluster: einheitliche, ruhige Pille (St. X · 🪙 · 🔔) auf Desktop & Tablet */
 .topbar-info-cluster {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 2px;
+  padding: 3px 9px;
+  min-height: 38px;
+  border-radius: 999px;
+  background: var(--cream-soft);
+  border: 1.5px solid var(--wood-border);
+  box-shadow: var(--shadow-pill);
   flex: 0 0 auto;
 }
+.topbar-info-cluster .progress-pill {
+  flex-direction: row;
+  align-items: center;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 7px 2px 4px;
+  min-width: auto;
+  height: auto;
+  border-radius: 999px;
+  gap: 4px;
+}
+.topbar-info-cluster .progress-pill:hover {
+  transform: none;
+  background: rgba(226, 149, 61, 0.14);
+  box-shadow: none;
+}
+.topbar-info-cluster .progress-pill-bar {
+  display: none;
+}
+.topbar-info-cluster .currency-group {
+  gap: 2px;
+  padding-left: 5px;
+  border-left: 1.5px solid rgba(186, 152, 114, 0.45);
+}
+.topbar-info-cluster .currency-pill {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 6px;
+  min-height: 30px;
+}
+.topbar-info-cluster .currency-pill:hover {
+  transform: none;
+  background: rgba(226, 149, 61, 0.14);
+}
 
-/* Auf Desktop (>1024px) ausgeblendete Touch-First Elemente */
+/* Desktop-Schnellaktionen entschlackt: 📸 Foto, 🎵 Musik + ⚙️ Schnellmenü (Wetter/Saison/Ton/Vollbild/Zuschauen/Pause) */
+.quick-actions #btn-weather,
+.quick-actions #btn-season,
+.quick-actions #btn-audio,
+.quick-actions #btn-fullscreen,
+.quick-actions #btn-cozy {
+  display: none;
+}
+.mobile-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Auf Desktop (>1024px) ausgeblendete reine Touch-First Elemente */
 .mobile-goal-chip,
-.mobile-top-actions,
-.mobile-menu-btn,
 .mobile-pet-focus-btn,
-.mobile-quick-menu,
 .floor-rail,
 .dock-mobile-only,
 .sheet-grabber {
@@ -9747,7 +9850,7 @@ html, body, #app {
 /* 3) Kompakter Versteckspiel-Hinweis-Chip oben unter der Topbar */
 .hide-seek-chip {
   position: absolute;
-  top: calc(112px + var(--safe-top));
+  top: calc(64px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 24;
@@ -10994,7 +11097,14 @@ html, body, #app {
   }
 }
 
-@media (min-width: 1025px) and (max-width: 1580px) {
+@media (min-width: 1025px) and (max-width: 1620px) {
+  .brand-title {
+    display: none;
+  }
+  .brand-pill {
+    padding: 5px;
+    gap: 0;
+  }
   .topbar {
     gap: 8px;
     padding: 8px 12px;
@@ -11003,24 +11113,16 @@ html, body, #app {
     gap: 6px;
     min-width: 0;
   }
-  .brand-pill {
-    padding: 6px 10px;
-    gap: 5px;
-    flex-shrink: 0;
-  }
-  .brand-title {
-    font-size: 0.84rem;
-  }
   .room-pills {
     gap: 2px;
-    padding: 3px 5px;
+    padding: 3px 4px;
     -webkit-mask-image: none;
     mask-image: none;
   }
   .room-pill {
-    padding: 5px 7px;
-    gap: 3px;
-    font-size: 0.72rem;
+    padding: 5px 8px;
+    gap: 4px;
+    font-size: 0.74rem;
   }
   .topbar-right {
     gap: 6px;
@@ -11031,21 +11133,19 @@ html, body, #app {
     font-size: 0.76rem;
   }
   .quick-actions {
-    gap: 4px;
+    gap: 5px;
   }
-  .quick-actions .icon-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 0.92rem;
+  .quick-actions .icon-btn,
+  .mobile-menu-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 0.96rem;
   }
 }
 
-@media (min-width: 1025px) and (max-width: 1340px) {
-  .brand-title {
-    display: none;
-  }
+@media (min-width: 1025px) and (max-width: 1240px) {
   .room-pill {
-    padding: 5px 7px;
+    padding: 4.5px 6.5px;
     font-size: 0.71rem;
   }
 }

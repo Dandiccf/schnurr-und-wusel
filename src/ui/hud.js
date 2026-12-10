@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=25';
+import * as Catalog from '../data/catalog.js?v=26';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=25';
+} from '../data/catalog.js?v=26';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -3524,27 +3524,8 @@ export class HudController {
     if (questStackEl) questStackEl.hidden = false;
 
     if (miniPillEl) {
-      const journey = getStoryChaptersData(this.sim);
-      const cur = journey.currentChapter;
-      if (cur) {
-        const allDone = journey.completedCount >= journey.totalCount;
-        const shortTitle = String(cur.title || '').replace(/^Kapitel\s*\d+\s*·\s*/i, '');
-        const label = allDone
-          ? `🌟 Alle 6 Kapitel gemeistert!`
-          : `${cur.icon || '📖'} Kap. ${cur.num}/${journey.totalCount} · ${shortTitle}`;
-        const progressTag = allDone
-          ? '✓'
-          : (cur.totalTasks > 0 ? `${cur.doneCount}/${cur.totalTasks}` : `${cur.pct}%`);
-        const miniSig = `${label}|${progressTag}`;
-        if (miniPillEl.dataset.sig !== miniSig) {
-          miniPillEl.dataset.sig = miniSig;
-          miniPillEl.innerHTML = `<span class="cpm-text">${escapeHtml(label)}</span><span class="cpm-badge">${escapeHtml(progressTag)}</span>`;
-          miniPillEl.classList.toggle('all-done', allDone);
-        }
-        miniPillEl.hidden = false;
-      } else {
-        miniPillEl.hidden = true;
-      }
+      // Ruhig & aufgeräumt: Kapitel-Fortschritt lebt sauber in „St. X“ & im Haus-Buch – keine zweite gestapelte Pille über Wusel-Wünschen!
+      miniPillEl.hidden = true;
     }
   }
 
@@ -4374,6 +4355,7 @@ export class HudController {
     // Wenn alles gut ist (nur 'ok'/'all_good'): Leiste komplett ausblenden!
     const alerts = allAlerts.filter((a) => a && a.severity !== 'ok' && a.id !== 'all_good');
     if (alerts.length === 0) {
+      this._statusAlertsExpanded = false;
       if (!bar.hidden || this._lastAlertsSig !== '__HIDDEN__') {
         bar.hidden = true;
         bar.innerHTML = '';
@@ -4383,37 +4365,75 @@ export class HudController {
       return;
     }
 
-    const maxVisible = 3;
-    const visible = alerts.slice(0, maxVisible);
-    const overflow = Math.max(0, alerts.length - maxVisible);
+    // Maximal 1 ruhige Prioritäts-Pille + kompaktes „+N“-Aufklapp-Badge (kein Überladen / kein Überlappen!)
+    const primary = alerts[0];
+    const rest = alerts.slice(1);
+    const overflow = rest.length;
+    if (overflow === 0) this._statusAlertsExpanded = false;
+    const expanded = Boolean(this._statusAlertsExpanded && overflow > 0);
 
     const sig =
-      visible.map((a) => `${a.id}:${a.severity}:${a.icon}:${a.label}`).join('|') +
-      `|ov:${overflow}`;
+      alerts.map((a) => `${a.id}:${a.severity}:${a.icon}:${a.label}`).join('|') +
+      `|exp:${expanded ? 1 : 0}`;
     if (sig === this._lastAlertsSig && !bar.hidden) return;
     this._lastAlertsSig = sig;
 
     bar.hidden = false;
     bar.innerHTML = '';
-    for (const alert of visible) {
-      const shortLabel = getCompactAlertLabel(alert, this.sim);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `status-alert-pill sev-${alert.severity}`;
-      btn.title = alert.detail || alert.label;
-      btn.innerHTML = `<span class="sap-dot" aria-hidden="true"></span><span class="sap-icon">${escapeHtml(alert.icon)}</span><span class="sap-label">${escapeHtml(alert.label)}</span><span class="sap-label-short">${escapeHtml(shortLabel)}</span>`;
-      btn.addEventListener('click', () => this._executeGoalOrAlertAction(alert.action, alert.target, alert));
-      bar.appendChild(btn);
-    }
+
+    const row = document.createElement('div');
+    row.className = 'status-alert-row';
+
+    const shortLabel = getCompactAlertLabel(primary, this.sim);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `status-alert-pill sev-${primary.severity}`;
+    btn.title = primary.detail || primary.label;
+    btn.innerHTML = `<span class="sap-dot" aria-hidden="true"></span><span class="sap-icon">${escapeHtml(primary.icon)}</span><span class="sap-label">${escapeHtml(shortLabel || primary.label)}</span><span class="sap-label-short">${escapeHtml(shortLabel)}</span>`;
+    btn.addEventListener('click', () => {
+      this._statusAlertsExpanded = false;
+      this._executeGoalOrAlertAction(primary.action, primary.target, primary);
+    });
+    row.appendChild(btn);
 
     if (overflow > 0) {
       const moreBtn = document.createElement('button');
       moreBtn.type = 'button';
-      moreBtn.className = 'status-alert-pill sev-more';
-      moreBtn.title = `Noch ${overflow} weitere Hinweise ansehen`;
-      moreBtn.textContent = `+${overflow}`;
-      moreBtn.addEventListener('click', () => this.openSheet('progress'));
-      bar.appendChild(moreBtn);
+      moreBtn.className = `status-alert-pill sev-more${expanded ? ' active' : ''}`;
+      moreBtn.title = expanded
+        ? 'Weitere Hinweise einklappen'
+        : `Noch ${overflow} weitere Hinweise anzeigen`;
+      moreBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      moreBtn.textContent = expanded ? '✕' : `+${overflow}`;
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._statusAlertsExpanded = !this._statusAlertsExpanded;
+        this._lastAlertsSig = '';
+        this.renderStatusAlerts();
+      });
+      row.appendChild(moreBtn);
+    }
+
+    bar.appendChild(row);
+
+    if (expanded && rest.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'status-alert-dropdown';
+      for (const alert of rest) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `status-alert-drop-item sev-${alert.severity}`;
+        item.title = alert.detail || alert.label;
+        item.innerHTML = `<span class="sap-dot" aria-hidden="true"></span><span class="sap-icon">${escapeHtml(alert.icon)}</span><span class="sadi-label">${escapeHtml(alert.label)}</span>`;
+        item.addEventListener('click', () => {
+          this._statusAlertsExpanded = false;
+          this._lastAlertsSig = '';
+          this.renderStatusAlerts();
+          this._executeGoalOrAlertAction(alert.action, alert.target, alert);
+        });
+        list.appendChild(item);
+      }
+      bar.appendChild(list);
     }
     this._syncTopbarOffsets();
   }

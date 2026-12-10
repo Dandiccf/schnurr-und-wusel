@@ -29,9 +29,9 @@ import {
   ROOM_STYLES,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../data/catalog.js?v=25';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=25';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=25';
+} from '../data/catalog.js?v=26';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=26';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=26';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -55,7 +55,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=25';
+} from './navGraph.js?v=26';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 

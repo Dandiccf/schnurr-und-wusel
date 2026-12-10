@@ -1,16 +1,17 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=27';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=27';
-import { WorldSim } from './sim/worldSim.js?v=27';
-import { HouseBuilder } from './render/houseBuilder.js?v=27';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=27';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=27';
-import * as PetMeshMod from './render/petMesh.js?v=27';
-import { PetMesh } from './render/petMesh.js?v=27';
-import { EffectsManager } from './render/effects.js?v=27';
-import { CameraRig } from './render/cameraRig.js?v=27';
-import { SoundEngine } from './audio/soundEngine.js?v=27';
-import { HudController } from './ui/hud.js?v=27';
+import * as Catalog from './data/catalog.js?v=28';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=28';
+import { WorldSim } from './sim/worldSim.js?v=28';
+import { HouseBuilder } from './render/houseBuilder.js?v=28';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=28';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=28';
+import * as PetMeshMod from './render/petMesh.js?v=28';
+import { PetMesh } from './render/petMesh.js?v=28';
+import { EffectsManager } from './render/effects.js?v=28';
+import { CameraRig } from './render/cameraRig.js?v=28';
+import { SoundEngine } from './audio/soundEngine.js?v=28';
+import { HudController } from './ui/hud.js?v=28';
+import { createIdleManager } from './app/idleManager.js?v=28';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1262,7 +1263,7 @@ const hud = new HudController(sim, {
     removeFurnitureByUid(furnUid);
   },
   onPauseGame() {
-    enterIdlePause('manual');
+    idleManager.enterPause('manual');
   },
   onCancelPlace() {
     if (sim.carriedPetId) {
@@ -5988,148 +5989,37 @@ const modalBackdropEl = document.getElementById('modal-backdrop');
 const petDrawerEl = document.getElementById('pet-drawer');
 const introBackdropEl = document.getElementById('intro-backdrop');
 const celebrationBackdropEl = document.getElementById('celebration-backdrop');
-const idlePauseOverlayEl = document.getElementById('idle-pause-overlay');
-const idlePauseTitleEl = document.getElementById('idle-pause-title');
-const idlePauseDescEl = document.getElementById('idle-pause-desc');
-const idlePauseResumeBtn = document.getElementById('idle-pause-resume');
 
-// Schlummer-Pause: Verhindert passives Auto-Playing & Münz-Farming ohne aktive Spieler-Interaktion
-const IDLE_PAUSE_MS = 180_000; // 3 Minuten ohne jede Berührung/Bewegung (auch Wischen/Schauen hält wach!)
-const TAB_RETURN_PAUSE_MS = 30_000; // Ab 30s Tab-Wechsel beim Zurückkehren bewusst fortsetzen
-let lastInteractionAt = performance.now();
-let lastMoveInteractionAt = lastInteractionAt;
-let idlePaused = false;
-let tabHiddenPaused = Boolean(typeof document !== 'undefined' && document.hidden);
-let tabHiddenAt = tabHiddenPaused ? performance.now() : 0;
-
-function markUserInteraction(fromMove = false) {
-  if (idlePaused || tabHiddenPaused) return;
-  const now = performance.now();
-  if (fromMove && now - lastMoveInteractionAt < 350) return;
-  if (fromMove) lastMoveInteractionAt = now;
-  lastInteractionAt = now;
-}
-
-function enterIdlePause(reason = 'idle') {
-  if (idlePaused) return;
-  idlePaused = true;
-  ribbonActive = false;
-  laserActive = false;
-  laserOnSurface = false;
-  if (lastHoverData) {
-    clearDesktopHover(true);
-  }
-  hud.closeRadialMenu?.();
-  sound.setIdlePaused?.(true);
-  sim.save?.();
-
-  if (idlePauseTitleEl && idlePauseDescEl) {
-    if (reason === 'manual') {
-      idlePauseTitleEl.textContent = 'Spiel pausiert';
-      idlePauseDescEl.textContent = 'Deine Tiere ruhen sich kurz aus – Bedürfnisse, Zeit und Münzen bleiben sicher stehen.';
-    } else if (reason === 'tab') {
-      idlePauseTitleEl.textContent = 'Willkommen zurück!';
-      idlePauseDescEl.textContent = 'Während du kurz weg warst, hat das Haus pausiert – es sind keine Bedürfnisse verfallen.';
-    } else {
-      idlePauseTitleEl.textContent = 'Kurze Schlummer-Pause';
-      idlePauseDescEl.textContent = 'Deine Tiere machen ein gemütliches Nickerchen, bis du wieder da bist – Bedürfnisse und Münzen bleiben sicher stehen.';
-    }
-  }
-  if (idlePauseOverlayEl) {
-    idlePauseOverlayEl.hidden = false;
-  }
-}
-
-function resumeFromIdlePause() {
-  const wasPaused = idlePaused || tabHiddenPaused;
-  idlePaused = false;
-  tabHiddenPaused = false;
-  tabHiddenAt = 0;
-  const now = performance.now();
-  lastInteractionAt = now;
-  lastMoveInteractionAt = now;
-  prevTime = now;
-  if (idlePauseOverlayEl) {
-    idlePauseOverlayEl.hidden = true;
-  }
-  sound.unlock?.();
-  sound.setIdlePaused?.(false);
-  if (wasPaused) {
-    sound.playPop?.();
-  }
-}
-
-idlePauseResumeBtn?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  resumeFromIdlePause();
-});
-idlePauseOverlayEl?.addEventListener('click', (e) => {
-  if (e.target === idlePauseOverlayEl) {
-    resumeFromIdlePause();
-  }
-});
-
-// Jede echte Aktivität (auch bloßes Schauen/Wischen/Mausbewegen/Zoomen) hält das Spiel wach!
-window.addEventListener('pointerdown', () => markUserInteraction(false), { passive: true, capture: true });
-window.addEventListener('pointermove', () => markUserInteraction(true), { passive: true, capture: true });
-window.addEventListener('wheel', () => markUserInteraction(false), { passive: true, capture: true });
-window.addEventListener('touchstart', () => markUserInteraction(false), { passive: true, capture: true });
-window.addEventListener('touchmove', () => markUserInteraction(true), { passive: true, capture: true });
-window.addEventListener('click', () => markUserInteraction(false), { passive: true, capture: true });
-window.addEventListener('keydown', (e) => {
-  if (idlePaused) {
-    if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-      e.preventDefault();
-      resumeFromIdlePause();
-    }
-    return;
-  }
-  markUserInteraction(false);
-  const tag = (e.target?.tagName || '').toLowerCase();
-  if ((e.key === 'p' || e.key === 'P') && tag !== 'input' && tag !== 'textarea' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    const introOpen = Boolean(introBackdropEl && !introBackdropEl.hidden);
-    if (!introOpen) {
-      e.preventDefault();
-      enterIdlePause('manual');
-    }
-  }
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    tabHiddenPaused = true;
-    tabHiddenAt = performance.now();
+// Schlummer-Pause & Tab-Wechsel-Schutz (modular ausgelagert in src/app/idleManager.js)
+const idleManager = createIdleManager({
+  isIntroOpen: () => Boolean(introBackdropEl && !introBackdropEl.hidden),
+  onEnterPause: () => {
+    ribbonActive = false;
+    laserActive = false;
+    laserOnSurface = false;
+    if (lastHoverData) clearDesktopHover(true);
+    hud.closeRadialMenu?.();
+    sound.setIdlePaused?.(true);
+    sim.save?.();
+  },
+  onResume: (wasPaused, now) => {
+    prevTime = now;
+    sound.unlock?.();
+    sound.setIdlePaused?.(false);
+    if (wasPaused) sound.playPop?.();
+  },
+  onTabHidden: () => {
     ribbonActive = false;
     laserActive = false;
     laserOnSurface = false;
     sound.setIdlePaused?.(true);
     sim.save?.();
-  } else {
-    const awayMs = tabHiddenAt > 0 ? performance.now() - tabHiddenAt : 0;
-    tabHiddenPaused = false;
-    tabHiddenAt = 0;
-    prevTime = performance.now();
-    const introOpen = Boolean(introBackdropEl && !introBackdropEl.hidden);
-    if (!introOpen && (idlePaused || awayMs >= TAB_RETURN_PAUSE_MS)) {
-      enterIdlePause('tab');
-    } else if (!idlePaused) {
-      lastInteractionAt = performance.now();
-      lastMoveInteractionAt = lastInteractionAt;
-      sound.setIdlePaused?.(false);
-    }
+  },
+  onTabVisibleSeamless: (now) => {
+    prevTime = now;
+    sound.setIdlePaused?.(false);
   }
 });
-
-// Test- & Diagnose-Schnittstelle für QA (Schlummer-Pause & Inaktivitäts-Timer)
-if (typeof window !== 'undefined') {
-  window.__petIdleControl = {
-    enterPause: (reason = 'idle') => enterIdlePause(reason),
-    resume: () => resumeFromIdlePause(),
-    isPaused: () => Boolean(idlePaused || tabHiddenPaused),
-    getIdleMs: () => Math.max(0, Math.round(performance.now() - lastInteractionAt)),
-    getIdleThresholdMs: () => IDLE_PAUSE_MS
-  };
-}
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -6138,14 +6028,7 @@ function animate(now) {
   prevTime = now;
 
   // Bei Schlummer-Pause oder verstecktem Tab: Simulation, Bedürfnisse, Münzen & 3D-Render komplett einfrieren!
-  if (idlePaused || tabHiddenPaused) {
-    return;
-  }
-
-  // Automatische Schlummer-Pause nach 3 Minuten ohne jede Interaktion (außer auf dem Einzugs-Willkommensbildschirm)
-  const introOpenForIdle = Boolean(introBackdropEl && !introBackdropEl.hidden);
-  if (!introOpenForIdle && now - lastInteractionAt >= IDLE_PAUSE_MS) {
-    enterIdlePause('idle');
+  if (idleManager.shouldSkipFrame(now)) {
     return;
   }
 

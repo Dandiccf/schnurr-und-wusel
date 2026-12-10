@@ -1,0 +1,1907 @@
+// Versteckspiel, Foto-Aufträge, Tierarzt, Tricks & Talent-Show, Beziehungen, Haus-Events & Umweltsteuerung
+import {
+  ROOMS,
+  SPECIES,
+  RELATIONSHIP_TIERS,
+  HOUSE_EVENTS,
+  HIDE_SPOTS,
+  PHOTO_COMMISSIONS
+} from '../../data/catalog.js?v=28';
+import { VET_CONDITIONS } from '../petMind.js?v=28';
+import { getFloorHeightAt } from '../navGraph.js?v=28';
+import {
+  SEASONS,
+  WEATHERS,
+  UPPER_LIGHT_ROOMS,
+  SEASON_META,
+  ROOM_GRAPH,
+  LIVING_RUG_POS,
+  TRICK_MAP,
+  clamp,
+  randRange,
+  pickRandom,
+  formatGameTime,
+  distXZ,
+  uid
+} from '../simShared.js?v=28';
+
+export const simActivitiesMethods = {
+  // ---------------------------------------------------------------------------
+  // Versteckspiel-Mini-Loop („Wo hat sich [Tier] versteckt?“)
+  // ---------------------------------------------------------------------------
+
+  startHideAndSeek(petId = null) {
+    if (this.activeHideAndSeek) {
+      return { ok: false, reason: 'already_active', hideAndSeek: this.activeHideAndSeek };
+    }
+
+    const unlockedSpots = (HIDE_SPOTS || []).filter((s) => this.unlockedRooms.has(s.room));
+    if (unlockedSpots.length === 0) {
+      return { ok: false, reason: 'no_spots' };
+    }
+
+    const ineligibleStates = new Set(['sleep', 'carried', 'petted', 'belly', 'stairs', 'jump', 'hiding']);
+    let pet = null;
+    if (petId) {
+      const candidate = this.getPetById(petId);
+      if (candidate && candidate.state !== 'carried') {
+        pet = candidate;
+      }
+    } else {
+      const awake = this.pets.filter((p) => p && !ineligibleStates.has(p.state) && !this._isRoboVacRider(p));
+      pet = pickRandom(awake);
+    }
+    if (!pet) {
+      return { ok: false, reason: 'no_pet_available' };
+    }
+
+    const petFloorY = ROOMS[pet.room]?.floorY ?? 0;
+    const neighborRooms = new Set(
+      (ROOM_GRAPH[pet.room] || []).filter(
+        (rId) => this.unlockedRooms.has(rId) && Math.abs((ROOMS[rId]?.floorY ?? 0) - petFloorY) < 0.5
+      )
+    );
+    const preferredSpots = unlockedSpots.filter((s) => s.room === pet.room || neighborRooms.has(s.room));
+    const spot = pickRandom(preferredSpots.length > 0 ? preferredSpots : unlockedSpots);
+    if (!spot) {
+      return { ok: false, reason: 'no_spots' };
+    }
+
+    // Tier sauber aus aktuellem Möbel/Weg lösen und ins gemütliche Versteck schicken
+    this._clearElevationRef(pet);
+    this._releaseFurniture(pet);
+    if (this.roboVacState?.riderPetId === pet.id) {
+      this._dismountRoboVacRider(pet, false);
+    }
+    pet.waypoints = [];
+    pet._climbPlan = null;
+    pet._poseGlide = null;
+    pet._jumpData = null;
+    pet._activeAction = null;
+    pet.vx = 0;
+    pet.vz = 0;
+    pet.speed = 0;
+    pet.room = spot.room;
+    pet.x = spot.x;
+    pet.y = spot.y;
+    pet.z = spot.z;
+    pet.state = 'hiding';
+    pet.stateTimer = 95;
+    pet.actionLabel = `Versteckt sich kichernd (${spot.label})`;
+    pet.reason = 'Spielt Versteckspiel – findest du es?';
+    this._setThought(pet, '🙈', 'Psst… findest du mich?', 4.6);
+
+    const hs = {
+      petId: pet.id,
+      petName: pet.name,
+      room: spot.room,
+      spotId: spot.id,
+      label: spot.label,
+      hint: spot.hint,
+      x: spot.x,
+      y: spot.y,
+      z: spot.z,
+      startedAt: this.time,
+      expiresAt: this.time + 95
+    };
+    this.activeHideAndSeek = hs;
+
+    this._addJournal('🙈', `Versteckspiel! ${pet.name} hat sich irgendwo versteckt – ${spot.hint}`);
+    this.emit('hideAndSeekStarted', { ...hs });
+    this.emit('stateChanged', { reason: 'hideAndSeekStarted', petId: pet.id, room: spot.room });
+    return { ok: true, hideAndSeek: hs };
+  },
+
+  tryFindHiddenPet(x, y, z, roomId = null, clickedPetId = null) {
+    if (!this.activeHideAndSeek) {
+      return { ok: false, reason: 'none_active' };
+    }
+    const hs = this.activeHideAndSeek;
+    const pet = this.getPetById(hs.petId);
+
+    const directHit = Boolean(clickedPetId && clickedPetId === hs.petId);
+    let coordHit = false;
+    if (!directHit && Number.isFinite(x) && Number.isFinite(z)) {
+      const sameRoom = !roomId || roomId === hs.room;
+      if (sameRoom) {
+        const dSpot = distXZ(x, z, hs.x, hs.z);
+        const dPet = pet ? distXZ(x, z, pet.x, pet.z) : Infinity;
+        const dyOk = !Number.isFinite(y) || Math.abs(y - hs.y) < 2.2;
+        if (dyOk && Math.min(dSpot, dPet) < 1.65) {
+          coordHit = true;
+        }
+      }
+    }
+
+    if (!directHit && !coordHit) {
+      return { ok: false, reason: 'miss' };
+    }
+
+    this.activeHideAndSeek = null;
+    this._nextHideAndSeekAt = this.time + 210;
+    this.hideAndSeekFoundCount = Math.max(0, Math.floor(this.hideAndSeekFoundCount || 0)) + 1;
+
+    const coins = Math.floor(randRange(26, 43));
+    const bells = this.hideAndSeekFoundCount % 3 === 0 ? 1 : 0;
+    this.coins += coins;
+    if (bells > 0) this.bells += bells;
+
+    if (pet) {
+      const safePos = this._clampSafeFloorWithFurniture(
+        hs.room,
+        hs.x,
+        hs.z,
+        SPECIES[pet.species]?.size ?? 0.45
+      );
+      pet.room = hs.room;
+      pet.x = safePos.x;
+      pet.z = safePos.z;
+      pet.y = getFloorHeightAt(hs.room, safePos.x, safePos.z, null);
+      pet.state = 'binky';
+      pet.stateTimer = 2.4;
+      pet.jumpY = 0.45;
+      pet.squash = 1.24;
+      pet.actionLabel = 'Springt jubelnd aus dem Versteck!';
+      pet.reason = 'Wurde beim Versteckspiel gefunden und freut sich riesig!';
+      pet.mind.addBond(6);
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.16, 0.16, 1.0);
+      pet.mind.play = clamp(pet.mind.play + 0.15, 0.1, 1.0);
+      this._setThought(pet, '🎉', 'Hihi, du hast mich gefunden!! 💕', 5.2);
+      this._addPetLog(pet, '🙈', `Wurde beim Versteckspiel (${hs.label}) gefunden!`);
+      this._syncPetExpression(pet);
+    }
+
+    const result = {
+      ok: true,
+      petId: hs.petId,
+      petName: hs.petName,
+      coins,
+      bells,
+      x: hs.x,
+      y: hs.y,
+      z: hs.z,
+      count: this.hideAndSeekFoundCount
+    };
+
+    this.emit('particles', { kind: 'confetti', x: hs.x, y: hs.y + 0.55, z: hs.z, count: 18 });
+    this.emit('coinGain', {
+      amount: coins,
+      bells,
+      reason: `Versteckspiel mit ${hs.petName}`,
+      x: hs.x,
+      y: hs.y + 0.65,
+      z: hs.z
+    });
+    const bellTxt = bells > 0 ? ` +${bells} 🔔` : '';
+    this._addJournal('🎉', `Gefunden! ${hs.petName} sprang jubelnd hervor (${hs.label})! (+${coins} 🪙${bellTxt})`);
+    this.emit('hideAndSeekFound', result);
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', { reason: 'hideAndSeekFound', petId: hs.petId, count: this.hideAndSeekFoundCount });
+    this.save();
+    return result;
+  },
+
+  // ---------------------------------------------------------------------------
+  // Nachbarschafts-Foto-Aufträge (`activePhotoCommission`) & Fotomodus-Posing
+  // ---------------------------------------------------------------------------
+
+  _getEligiblePhotoCommissions() {
+    return (PHOTO_COMMISSIONS || []).filter((c) => {
+      if (c.requiresRoom && !this.unlockedRooms.has(c.requiresRoom)) return false;
+      if (typeof c.minPets === 'number' && this.pets.length < c.minPets) return false;
+      return true;
+    });
+  },
+
+  _pickNextPhotoCommission(excludeId = null) {
+    const eligible = this._getEligiblePhotoCommissions();
+    if (eligible.length === 0) {
+      this.activePhotoCommission = null;
+      return null;
+    }
+    const pool = excludeId && eligible.length > 1
+      ? eligible.filter((c) => c.id !== excludeId)
+      : eligible;
+    const picked = pickRandom(pool) || eligible[0];
+    this.activePhotoCommission = { ...picked };
+    return this.activePhotoCommission;
+  },
+
+  _ensurePhotoCommission() {
+    const eligible = this._getEligiblePhotoCommissions();
+    if (
+      this.activePhotoCommission &&
+      eligible.some((c) => c.id === this.activePhotoCommission.id)
+    ) {
+      return this.activePhotoCommission;
+    }
+    return this._pickNextPhotoCommission(this.activePhotoCommission?.id || null);
+  },
+
+  _doesPhotoMatchCommission(commission, shotPets, cameraFocusRoom) {
+    if (!commission || !Array.isArray(shotPets) || shotPets.length === 0) return false;
+    switch (commission.checkKind) {
+      case 'happy':
+        return shotPets.some((p) => (p.mind?.happiness ?? 0) >= 0.62);
+      case 'elevated':
+        return shotPets.some(
+          (p) => Boolean(p.elevatedSpot) || p.y > (ROOMS[p.room]?.floorY ?? 0) + 0.22
+        );
+      case 'accessory':
+        return shotPets.some((p) => Boolean(p.accessory));
+      case 'room_kitchen':
+        return shotPets.some((p) => p.room === 'kitchen') || (cameraFocusRoom === 'kitchen' && shotPets.length > 0);
+      case 'room_garden':
+        return shotPets.some((p) => p.room === 'garden') || (cameraFocusRoom === 'garden' && shotPets.length > 0);
+      case 'duo':
+        return shotPets.length >= 2;
+      case 'room_loft':
+        return shotPets.some((p) => p.room === 'loft') || (cameraFocusRoom === 'loft' && shotPets.length > 0);
+      case 'sleep':
+        return shotPets.some((p) => p.state === 'sleep');
+      default:
+        return false;
+    }
+  },
+
+  savePhoto(dataUrl, cameraFocusRoom = 'living', visiblePetIds = []) {
+    const idSet = new Set(Array.isArray(visiblePetIds) ? visiblePetIds : []);
+    let shotPets = this.pets.filter((p) => idSet.has(p.id));
+    if (shotPets.length === 0 && cameraFocusRoom) {
+      shotPets = this.pets.filter((p) => p.room === cameraFocusRoom);
+    }
+
+    let stars = 1;
+    let coins = 5;
+    let highlightTitle = null;
+    const bonusReasons = [];
+
+    if (shotPets.length >= 1) {
+      stars = 2;
+      coins = 6;
+    }
+    if (shotPets.length >= 2) {
+      stars = 3;
+      coins = 7;
+      highlightTitle = 'Gruppenbild voller Herz';
+      bonusReasons.push(`${shotPets.length} Tiere im Bild`);
+    }
+
+    for (const pet of shotPets) {
+      const furn = pet.onFurnitureUid ? this.getFurnitureByUid(pet.onFurnitureUid) : null;
+      if (furn && furn.itemId === 'cardboardBox') {
+        stars = 3;
+        coins += 1;
+        highlightTitle = `${pet.name} im Pappkarton!`;
+        bonusReasons.push('Karton-Bonus');
+      } else if (pet.state === 'zoomies' || pet.state === 'gallop') {
+        stars = 3;
+        coins += 1;
+        highlightTitle = `${pet.name} im Flitz-Galopp!`;
+        bonusReasons.push('Zoomie-Bonus');
+      } else if (pet.state === 'cuddle' || pet.state === 'belly' || pet.state === 'mutualGroom' || pet.state === 'submit' || pet.state === 'knead') {
+        stars = 3;
+        coins += 1;
+        if (!highlightTitle) highlightTitle = `Herzensmoment mit ${pet.name}`;
+        bonusReasons.push('Herz-Bonus');
+      } else if (
+        pet.state === 'stretch' ||
+        pet.state === 'archBack' ||
+        pet.state === 'playBow' ||
+        pet.state === 'tailChase' ||
+        pet.state === 'requestPlayer' ||
+        pet.state === 'wallReach' ||
+        pet.state === 'binky' ||
+        pet.state === 'standUp' ||
+        pet.state === 'sing' ||
+        pet.state === 'shakeOff'
+      ) {
+        stars = 3;
+        coins += 1;
+        if (!highlightTitle) highlightTitle = `${pet.name} in perfekter Pose!`;
+        bonusReasons.push('Ausdrucks-Bonus');
+      } else if (pet.elevatedSpot) {
+        stars = 3;
+        coins += 1;
+        if (!highlightTitle) highlightTitle = `${pet.name} (${pet.elevatedSpot.label})`;
+        bonusReasons.push('Aussichts-Bonus');
+      } else if (pet.state === 'chaseButterfly' || pet.state === 'dig') {
+        stars = Math.max(stars, 2);
+        coins += 1;
+        bonusReasons.push('Garten-Abenteuer');
+      }
+    }
+
+    stars = clamp(stars, 1, 3);
+    coins = clamp(coins, 5, 9);
+
+    const roomName = ROOMS[cameraFocusRoom]?.name || 'Schnurr & Wusel';
+    const petNames = shotPets.map((p) => p.name);
+    const title =
+      highlightTitle ||
+      (petNames.length === 1
+        ? `Porträt von ${petNames[0]}`
+        : petNames.length > 1
+          ? `${petNames.slice(0, 2).join(' & ')}`
+          : `Gemütliches ${roomName}`);
+
+    const subtitle =
+      bonusReasons.length > 0
+        ? `${roomName} · ${bonusReasons.slice(0, 2).join(' + ')}`
+        : `${roomName} · ${formatGameTime(this.hour)} Uhr`;
+
+    const now = new Date();
+    const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}. · ${formatGameTime(this.hour)}`;
+
+    // Anti-Spam: Foto-Münzbonus & Foto-Quest höchstens alle 60 Sekunden (Polaroids ins Album gehen immer!)
+    const photoCooldownSec = 60.0;
+    const elapsedSincePhotoReward = this.time - (this._lastPhotoRewardAt ?? -60);
+    const canRewardPhoto = elapsedSincePhotoReward >= photoCooldownSec;
+    const awardedCoins = canRewardPhoto ? coins : 0;
+    const rewardCooldownLeft = canRewardPhoto ? 0 : Math.ceil(photoCooldownSec - elapsedSincePhotoReward);
+
+    const photo = {
+      id: uid('photo'),
+      dataUrl: typeof dataUrl === 'string' ? dataUrl : '',
+      title,
+      subtitle,
+      stars,
+      coins: awardedCoins,
+      rewardCooldownLeft,
+      dateStr,
+      petsInShot: petNames
+    };
+
+    this.album.unshift(photo);
+    if (this.album.length > 18) {
+      this.album.length = 18;
+    }
+
+    if (awardedCoins > 0) {
+      this._lastPhotoRewardAt = this.time;
+      this.coins += awardedCoins;
+      this.emit('coinGain', { amount: awardedCoins, reason: `Polaroid: ${title}` });
+      this.recordQuestEvent('photo', 1);
+    }
+
+    // Aktiven Nachbarschafts-Foto-Auftrag prüfen & belohnen!
+    this._ensurePhotoCommission();
+    const activeComm = this.activePhotoCommission;
+    if (activeComm && this._doesPhotoMatchCommission(activeComm, shotPets, cameraFocusRoom)) {
+      photo.commissionTitle = activeComm.title;
+      photo.commissionFrom = activeComm.from;
+      photo.commissionId = activeComm.id;
+      this.completedPhotoCommissions = Math.max(0, Math.floor(this.completedPhotoCommissions || 0)) + 1;
+      const commCoins = activeComm.rewardCoins || 30;
+      const bonusBellEvery3 = this.completedPhotoCommissions % 3 === 0 ? 1 : 0;
+      const commBells = Math.max(activeComm.rewardBells || 0, bonusBellEvery3);
+      this.coins += commCoins;
+      if (commBells > 0) this.bells += commBells;
+
+      const completedCommission = { ...activeComm };
+      this._pickNextPhotoCommission(completedCommission.id);
+
+      this.emit('coinGain', {
+        amount: commCoins,
+        bells: commBells,
+        reason: `Foto-Auftrag: ${completedCommission.title}`
+      });
+      const bellTxt = commBells > 0 ? ` +${commBells} 🔔` : '';
+      this._addJournal(
+        '📸',
+        `Foto-Auftrag von ${completedCommission.from} erfüllt: „${completedCommission.title}“ (+${commCoins} 🪙${bellTxt})!`
+      );
+      this.emit('photoCommissionCompleted', {
+        commission: completedCommission,
+        coins: commCoins,
+        bells: commBells,
+        nextCommission: this.activePhotoCommission,
+        completedCount: this.completedPhotoCommissions
+      });
+    }
+
+    this.emit('photoSaved', { photo });
+    this._addJournal('📸', `Neues Polaroid geknipst: „${title}“ (${'★'.repeat(stars)})!`);
+    this.unlockMoment('first_photo');
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', { reason: 'photoSaved' });
+    this.save();
+    return photo;
+  },
+
+  triggerPhotoPose(roomId = null) {
+    const targetRoom = roomId && ROOMS[roomId] ? roomId : (this._lastPlayerRoom || 'living');
+    const posedPetIds = [];
+
+    for (const pet of this.pets) {
+      if (pet.room !== targetRoom) continue;
+      if (
+        pet.state === 'sleep' ||
+        pet.state === 'carried' ||
+        pet.state === 'stairs' ||
+        pet.state === 'jump' ||
+        pet.state === 'toilet' ||
+        pet.state === 'groggy'
+      ) {
+        continue;
+      }
+
+      pet.waypoints = [];
+      pet._climbPlan = null;
+      pet._poseGlide = null;
+      pet._activeAction = null;
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+      pet.yaw = 0;
+      pet._focusTurnYaw = 0;
+      pet._focusTurnUntil = this.time + 3.2;
+      pet.lookAtPoint = { x: pet.x, y: pet.y + 0.65, z: pet.z + 4.5 };
+      pet._lookAtUntil = this.time + 3.2;
+
+      const learned = pet.mind.getLearnedTricks ? pet.mind.getLearnedTricks() : [];
+      if (learned.length > 0) {
+        const chosen = pickRandom(learned);
+        const trickDef = TRICK_MAP.get(chosen.id);
+        if (trickDef && (trickDef.animState !== 'trickRoll' || !pet.elevatedSpot)) {
+          if (trickDef.animState === 'trickRoll') {
+            const clear = this.findClearSpotForPose(pet, 0.85);
+            if (clear?.moved) {
+              pet.x = clear.x;
+              pet.z = clear.z;
+              this._syncGroundY(pet, 1);
+            }
+          }
+          pet.state = trickDef.animState;
+          pet.jumpY = trickDef.animState === 'trickJump' ? 0.48 : 0;
+        } else {
+          pet.state = 'sitWait';
+          pet.jumpY = 0;
+        }
+      } else {
+        const poseBySpecies = {
+          dog: 'sitWait',
+          cat: 'sit',
+          rabbit: 'standUp',
+          hamster: 'standUp',
+          bird: 'sing'
+        };
+        pet.state = poseBySpecies[pet.species] || 'sit';
+        pet.jumpY = 0;
+      }
+
+      pet.stateTimer = 3.2;
+      pet._decideCooldown = 3.2;
+      pet.squash = 1.1;
+      pet.actionLabel = 'Posiert süß für die Kamera!';
+      pet.reason = 'Schaut fröhlich in die Kamera für ein Erinnerungsfoto';
+      this._setThought(pet, '📸', '📸 Lächelt für die Kamera!', 3.6);
+      this._syncPetExpression(pet);
+      this.emit('particles', {
+        kind: 'sparkles',
+        x: pet.x,
+        y: pet.y + 0.55,
+        z: pet.z,
+        count: 6,
+        color: '#ffe9a8'
+      });
+      posedPetIds.push(pet.id);
+    }
+
+    this.emit('photoPoseTriggered', { roomId: targetRoom, posedPetIds });
+    return {
+      ok: true,
+      roomId: targetRoom,
+      posedPetIds,
+      count: posedPetIds.length
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Tageszeit, Raumlichter, Wetter, Jahreszeit, Demo-Glocken & Away-Report
+  // ---------------------------------------------------------------------------
+
+  addDemoBells(amount = 5) {
+    const safeAmt = Math.max(1, Math.floor(Number.isFinite(amount) ? amount : 5));
+    this.bells += safeAmt;
+    this.emit('coinGain', { amount: 0, bells: safeAmt, reason: 'Geschenk-Glöckchen' });
+    this.emit('stateChanged', { reason: 'demoBells' });
+    this.save();
+    return this.bells;
+  },
+
+  setTimeMode(mode) {
+    const valid = ['auto', 'morning', 'noon', 'dusk', 'night'];
+    if (!valid.includes(mode)) return this.timeMode;
+    this.timeMode = mode;
+    if (mode === 'morning') this.hour = 8.5;
+    else if (mode === 'noon') {
+      this.hour = 13.0;
+      for (const pet of this.pets) {
+        if (pet.species === 'hamster' && pet.state !== 'sleep' && pet.state !== 'stairs' && pet.state !== 'jump') {
+          pet._decideCooldown = 0.15;
+          pet.stateTimer = Math.min(pet.stateTimer, 0.6);
+        }
+      }
+    } else if (mode === 'dusk') this.hour = 18.75;
+    else if (mode === 'night') {
+      this.hour = 22.5;
+      for (const pet of this.pets) {
+        const isDaySleeper =
+          pet.species === 'dog' ||
+          pet.species === 'bird' ||
+          (pet.species === 'cat' && !pet.mind.hasQuirk('nightOwl'));
+        if (isDaySleeper && pet.state !== 'sleep' && pet.state !== 'stairs' && pet.state !== 'jump' && pet.state !== 'petted' && pet.state !== 'belly') {
+          pet._decideCooldown = 0.15;
+          pet.stateTimer = Math.min(pet.stateTimer, 0.5);
+          if (pet.state === 'idle' || pet.state === 'walk' || pet.state === 'playObject') {
+            pet.waypoints = [];
+            pet._climbPlan = null;
+            pet.state = 'idle';
+            pet.stateTimer = 0;
+          }
+        } else if (pet.species === 'hamster' && pet.state === 'sleep') {
+          pet.stateTimer = Math.min(pet.stateTimer, 0.5);
+          pet._decideCooldown = 0.2;
+        }
+      }
+    }
+    this._syncAutoRoomLights();
+    this.emit('stateChanged', { reason: 'timeMode', timeMode: this.timeMode, hour: this.hour });
+    this.save();
+    return this.timeMode;
+  },
+
+  _syncAutoRoomLights() {
+    if (!this.roomLights || typeof this.roomLights !== 'object') {
+      this.roomLights = { loft: true, bedroom: true, atelier: true };
+    }
+    if (!this._roomLightsManualOff || typeof this._roomLightsManualOff !== 'object') {
+      this._roomLightsManualOff = { loft: false, bedroom: false, atelier: false };
+    }
+    const isNightish = this.timeMode === 'night' || this.timeMode === 'dusk' || this.hour >= 19 || this.hour < 6;
+    const isMorning = this.timeMode !== 'night' && this.timeMode !== 'dusk' && this.hour >= 7.5 && this.hour < 19;
+
+    if (isNightish && this._lastLightPhase !== 'night') {
+      this._lastLightPhase = 'night';
+      for (const roomId of UPPER_LIGHT_ROOMS) {
+        if (!this.roomLights[roomId] && !this._roomLightsManualOff[roomId]) {
+          this.roomLights[roomId] = true;
+          this.emit('roomLightChanged', { roomId, on: true, auto: true });
+        }
+      }
+    } else if (isMorning && this._lastLightPhase === 'night') {
+      this._lastLightPhase = 'day';
+      for (const roomId of UPPER_LIGHT_ROOMS) {
+        this._roomLightsManualOff[roomId] = false;
+        if (this.roomLights[roomId]) {
+          this.roomLights[roomId] = false;
+          this.emit('roomLightChanged', { roomId, on: false, auto: true });
+        }
+      }
+    }
+  },
+
+  toggleRoomLight(roomId, forcedOn = null) {
+    if (!UPPER_LIGHT_ROOMS.includes(roomId)) {
+      return { ok: false, reason: 'invalid_room' };
+    }
+    if (!this.roomLights || typeof this.roomLights !== 'object') {
+      this.roomLights = { loft: true, bedroom: true, atelier: true };
+    }
+    if (!this._roomLightsManualOff || typeof this._roomLightsManualOff !== 'object') {
+      this._roomLightsManualOff = { loft: false, bedroom: false, atelier: false };
+    }
+
+    const on = typeof forcedOn === 'boolean' ? forcedOn : !this.roomLights[roomId];
+    this.roomLights[roomId] = on;
+    this._roomLightsManualOff[roomId] = !on;
+
+    const isEveningOrNight = this.timeMode === 'night' || this.timeMode === 'dusk' || this.hour >= 18.5 || this.hour < 6.5;
+    const reactedPets = [];
+
+    for (const pet of this.pets) {
+      const sameRoom = pet.room === roomId;
+      const adjacent2nd =
+        (roomId === 'bedroom' && pet.room === 'atelier') ||
+        (roomId === 'atelier' && pet.room === 'bedroom');
+      if (!sameRoom && !adjacent2nd) continue;
+      if (pet.state === 'carried' || pet.state === 'stairs' || pet.state === 'jump') continue;
+
+      if (on) {
+        if (pet.state === 'sleep') {
+          pet.squash = 0.92;
+          pet.actionLabel = 'Blinzelt verschlafen ins Licht';
+          pet.reason = 'Das Licht ging an – kurz verschlafen blinzeln!';
+          this._setThought(pet, '💡', 'Hey, Licht aus, ich schlafe!', 4.8);
+          this._addPetLog(pet, '💡', 'Blinzelte verschlafen auf, als das Licht angeschaltet wurde.');
+          reactedPets.push({ petId: pet.id, reaction: 'sleepyBlink', on: true });
+        } else {
+          pet.squash = 1.08;
+          pet.mind.happiness = clamp(pet.mind.happiness + 0.03, 0.16, 1.0);
+          pet.actionLabel = 'Schaut neugierig zur warmen Lampe';
+          pet.reason = 'Freut sich über das warme, gemütliche Lampenlicht';
+          this._setThought(pet, '✨', 'Oh, jetzt wird\'s gemütlich hell!', 4.6);
+          this._addPetLog(pet, '✨', 'Schaute neugierig hinauf, als das gemütliche Licht anging.');
+          reactedPets.push({ petId: pet.id, reaction: 'curiousLight', on: true });
+        }
+      } else {
+        const isPlayfulCat =
+          pet.species === 'cat' &&
+          pet.state !== 'sleep' &&
+          ((pet.mind.energy >= 0.42 && pet.mind.play >= 0.38) || pet.mind.hasQuirk('nightOwl'));
+        if (isPlayfulCat) {
+          pet.squash = 1.1;
+          pet.mind.play = clamp(pet.mind.play + 0.08, 0.08, 1.0);
+          pet.actionLabel = 'Aktiviert im Dunkeln den Nacht-Pirschmodus!';
+          pet.reason = 'Mit ausgeschaltetem Licht erwacht die echte Katzen-Nachtsicht';
+          this._setThought(pet, '👀', 'Nacht-Pirschmodus an!', 4.8);
+          this._addPetLog(pet, '👀', 'Schaltete im gedimmten Zimmer begeistert den Nacht-Pirschmodus ein!');
+          reactedPets.push({ petId: pet.id, reaction: 'nightStalk', on: false });
+        } else {
+          pet.mind.solitude = clamp(pet.mind.solitude - 0.08, 0, 0.88);
+          pet.mind.happiness = clamp(pet.mind.happiness + 0.06, 0.16, 1.0);
+          if (pet.state === 'sleep') {
+            pet.stateTimer = Math.max(pet.stateTimer, 10.0);
+          }
+          pet.actionLabel = 'Kuschelt sich im Dunkeln zufrieden ein';
+          pet.reason = 'Seufzt entspannt im gedimmten Licht und ruht sich wohlig aus';
+          this._setThought(pet, '🌙', 'Perfekt zum Schlummern!', 4.8);
+          this._addPetLog(pet, '🌙', 'Seufzte zufrieden im ausgeschalteten Licht und kuschelte sich tiefer ein.');
+          reactedPets.push({ petId: pet.id, reaction: 'cozyDark', on: false });
+        }
+      }
+      this._syncPetExpression(pet);
+    }
+
+    this.emit('roomLightChanged', { roomId, on, auto: false, isEveningOrNight, reactedPets });
+    this.emit('stateChanged', { reason: 'roomLightChanged', roomId, on });
+    this.save();
+    return { ok: true, roomId, on, isEveningOrNight, reactedPets };
+  },
+
+  setWeather(weather) {
+    if (weather === 'auto') {
+      this.weatherMode = 'auto';
+      this.weatherTimer = 90;
+    } else if (WEATHERS.includes(weather)) {
+      const prevWeather = this.weather;
+      this.weatherMode = weather;
+      this.weather = weather;
+      if (weather === 'rain') {
+        this._notifyRainShelter();
+      } else if (weather === 'storm') {
+        this._lightningTimer = randRange(7, 13);
+        if (prevWeather !== 'storm') {
+          this._addJournal('⛈️', 'Ein dramatisches Gewitter zieht auf – Blitze erhellen den Himmel!');
+        }
+        this._notifyStormShelter();
+      }
+    }
+    this.emit('stateChanged', { reason: 'weather', weather: this.weather, weatherMode: this.weatherMode });
+    this.save();
+    return this.weather;
+  },
+
+  setSeasonMode(mode) {
+    if (mode !== 'auto' && mode !== 'manual') return this.seasonMode;
+    this.seasonMode = mode;
+    if (mode === 'auto') {
+      this._seasonTimer = 260;
+    }
+    this.emit('stateChanged', { reason: 'seasonMode', seasonMode: this.seasonMode, season: this.season });
+    this.save();
+    return this.seasonMode;
+  },
+
+  setSeason(season, options = {}) {
+    if (season === 'auto') {
+      this.setSeasonMode('auto');
+      return this.season;
+    }
+    if (!SEASONS.includes(season)) return this.season;
+    if (!options?.fromAuto) {
+      this.seasonMode = 'manual';
+    }
+    const prevSeason = this.season;
+    this.season = season;
+    if (!this.seenSeasons) {
+      this.seenSeasons = new Set();
+    }
+    this.seenSeasons.add(season);
+    const meta = SEASON_META[season];
+
+    if (prevSeason !== season) {
+      const seasonLogs = {
+        spring: 'Der Frühling zieht ein – erste zarte Blüten öffnen sich im Garten!',
+        summer: 'Warmer Sommer! Die Sonne strahlt und unterm Apfelbaum lockt kühler Schatten.',
+        autumn: 'Goldener Herbst! Ein bunter, raschelnder Blätterhaufen lädt zum Toben ein.',
+        winter: 'Zauberhafter Winter! Frischer Tiefschnee glitzert im Garten.'
+      };
+      this._addJournal(meta.icon, seasonLogs[season] || `${meta.name} beginnt!`);
+    }
+
+    // Wachen Tieren einen sanften Neugier-Impuls geben, damit sie sofort auf die neue Jahreszeit reagieren!
+    for (const pet of this.pets) {
+      if (
+        pet.state !== 'sleep' &&
+        pet.state !== 'stairs' &&
+        pet.state !== 'jump' &&
+        pet.state !== 'petted' &&
+        pet.state !== 'belly' &&
+        pet.state !== 'eat' &&
+        pet.state !== 'drink' &&
+        pet.state !== 'toilet'
+      ) {
+        pet._decideCooldown = Math.min(pet._decideCooldown, 1.2);
+      }
+    }
+
+    this.emit('seasonChanged', {
+      season: this.season,
+      meta,
+      seasonMode: this.seasonMode,
+      auto: Boolean(options?.fromAuto)
+    });
+    this.checkAllStickers();
+    this.emit('stateChanged', { reason: 'season', season: this.season, meta, seasonMode: this.seasonMode });
+    this.save();
+    return this.season;
+  },
+
+  cycleSeason() {
+    const idx = SEASONS.indexOf(this.season);
+    const next = SEASONS[(idx + 1) % SEASONS.length];
+    return this.setSeason(next, { fromAuto: false });
+  },
+
+  dismissAwayReport() {
+    this.awayReport = null;
+    this.emit('stateChanged', { reason: 'awayReportDismissed' });
+  },
+
+  // ---------------------------------------------------------------------------
+  // Gemütliches Tierarzt- & Gesundheitssystem („Dr. Sonnenschein“)
+  // ---------------------------------------------------------------------------
+
+  _isMinorAilment(condition) {
+    return condition === 'pawSplinter' || condition === 'sniffles' || condition === 'tummyAche';
+  },
+
+  _hasAnyMinorAilment() {
+    return this.pets.some((p) => this._isMinorAilment(p.mind?.condition));
+  },
+
+  _canGetMinorAilment(pet) {
+    if (this._isOnboardingProtected()) return false;
+    if (!pet || !pet.mind) return false;
+    if (this._isMinorAilment(pet.mind.condition)) return false;
+    if (this.time < (this._globalAilmentCooldownUntil || 0)) return false;
+    if (this.time < (pet._vetImmunityUntil || 0)) return false;
+    if (this._hasAnyMinorAilment()) return false;
+    return true;
+  },
+
+  _assignVetCondition(pet, conditionId) {
+    const meta = VET_CONDITIONS[conditionId];
+    if (!pet || !pet.mind || !meta) return false;
+
+    pet.mind.condition = conditionId;
+    if (this._isMinorAilment(conditionId)) {
+      this._globalAilmentCooldownUntil = this.time + 420;
+      pet.mind.health = clamp(
+        Math.min(pet.mind.health, conditionId === 'tummyAche' ? 0.84 : 0.82),
+        0.58,
+        1.0
+      );
+    }
+
+    if (conditionId === 'pawSplinter') {
+      this._setThought(pet, '🩹', 'Au… kleiner Splitter in der Pfote! 🩹', 5.2);
+      this._addPetLog(pet, '🩹', 'Hat sich beim Toben einen winzigen Splitter eingetreten – läuft ganz vorsichtig.');
+      this._addJournal('🩹', `${pet.name} hat sich einen kleinen Splitter eingetreten – Dr. Sonnenschein kann sanft helfen!`);
+    } else if (conditionId === 'sniffles') {
+      this._setThought(pet, '🤧', 'Hatschi! Kleiner Schnupfen! 🤧', 5.2);
+      this._addPetLog(pet, '🤧', 'Niest niedlich und sucht ein kuschelig warmes Plätzchen drinnen.');
+      this._addJournal('🤧', `${pet.name} hat einen kleinen Schnupfen – ein warmer Kräutertee von Dr. Sonnenschein hilft!`);
+    } else if (conditionId === 'tummyAche') {
+      this._setThought(pet, '🫄', 'Grummel… mein Bäuchlein!', 5.2);
+      this._addPetLog(pet, '🫄', 'Hat ein kleines Bauchgrummeln nach vielen Snacks und ruht sich kurz aus.');
+      this._addJournal('🫄', `${pet.name} hat ein kleines Bauchgrummeln – sanfte Pflege von Dr. Sonnenschein tut gut!`);
+    } else if (conditionId === 'checkupDue') {
+      this._setThought(pet, '🩺', 'Zeit für einen kurzen Checkup bei Dr. Sonnenschein!', 4.8);
+      this._addPetLog(pet, '🩺', 'Dr. Sonnenschein empfiehlt eine gemütliche Routine-Kontrolle.');
+      this._addJournal('🩺', `Für ${pet.name} steht eine freundliche Routine-Kontrolle bei Dr. Sonnenschein an.`);
+    }
+
+    this._syncPetExpression(pet);
+    this.emit('stateChanged', { reason: 'vetCondition', petId: pet.id, condition: conditionId });
+    return true;
+  },
+
+  _tryTriggerPawSplinter(pet, chance = 0.018) {
+    if (!this._canGetMinorAilment(pet)) return false;
+    if (Math.random() < chance) {
+      return this._assignVetCondition(pet, 'pawSplinter');
+    }
+    return false;
+  },
+
+  _sendPetToWarmIndoorSpot(pet) {
+    if (!pet) return false;
+    this._releaseFurniture(pet);
+
+    // 1. Bevorzugt ein freies kuscheliges Körbchen / Sternenkissen drinnen
+    const indoorBed = this.furniture.find(
+      (f) =>
+        (f.itemId === 'plushBed' || f.itemId === 'royalPillow') &&
+        f.room !== 'garden' &&
+        this.unlockedRooms.has(f.room) &&
+        (!f.occupant || f.occupant === pet.id)
+    );
+    if (indoorBed) {
+      pet.actionLabel = 'Kuschelt sich verschnupft ins warme Körbchen';
+      pet.reason = 'Hat einen kleinen Schnupfen und sucht ein kuschelig warmes Plätzchen drinnen';
+      this._setThought(pet, '🤧', 'Hatschi! Schnell ins warme Körbchen…', 4.6);
+      return this._sendPetToSleepFurniture(pet, indoorBed, 'walk', {
+        type: 'sleepOnFurniture',
+        furnUid: indoorBed.uid,
+        itemId: indoorBed.itemId
+      });
+    }
+
+    // 2. Warmes Kuschel-Tipi (falls drinnen aufgestellt & frei)
+    const warmTent = this._resolveLoftAttraction('loft_tent');
+    if (warmTent && warmTent.room !== 'garden') {
+      const occ = this._loftAttractionOccupants.get('loft_tent');
+      if (!occ || occ === pet.id) {
+        pet.actionLabel = 'Schlüpft verschnupft ins warme Kuschel-Tipi';
+        pet.reason = 'Hat einen kleinen Schnupfen und kuschelt sich im warmen Tipi ein';
+        this._setThought(pet, '🤧', 'Hatschi! Ab ins warme Tipi…', 4.6);
+        return this._sendPetToLoftAttraction(pet, warmTent, { isRetreat: false });
+      }
+    }
+
+    // 3. Fallback: Warmes Wohnzimmer nahe Sofa / Teppich
+    const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+    const warmSpot = this._clampSafeFloor(
+      'living',
+      LIVING_RUG_POS.x + randRange(-0.55, 0.55),
+      LIVING_RUG_POS.z + randRange(-0.4, 0.4),
+      petRadius,
+      0.32
+    );
+    pet.actionLabel = 'Läuft verschnupft ins warme Wohnzimmer';
+    pet.reason = 'Hat einen kleinen Schnupfen und möchte ins warme Wohnzimmer';
+    this._setThought(pet, '🤧', 'Hatschi! Lieber rein ins Warme…', 4.6);
+    this._sendPetTo(pet, 'living', warmSpot.x, warmSpot.z, 'walk', { type: 'exploreDone', room: 'living' });
+    return true;
+  },
+
+  _stepVetHealthRoutine(dt) {
+    if (this._isOnboardingProtected()) return;
+    this._vetCheckAcc = (this._vetCheckAcc || 0) + dt;
+    if (this._vetCheckAcc < 30.0) return;
+    this._vetCheckAcc = 0;
+
+    if (!Array.isArray(this.pets) || this.pets.length === 0) return;
+
+    // Nur bei echter, anhaltender Vernachlässigung oder starker Schwächung tritt selten Unwohlsein auf!
+    const wellnessRiskMult = this.getMachineLevel('wellnessStation') >= 2 ? 0.5 : 1.0;
+    for (const pet of this.pets) {
+      if (!this._canGetMinorAilment(pet)) continue;
+      const m = pet.mind;
+      if ((m.neglectLevel || 0) >= 0.78) {
+        if ((m.hunger > 0.78 || this.litterDirt >= 0.65) && Math.random() < 0.06 * wellnessRiskMult) {
+          this._assignVetCondition(pet, 'tummyAche');
+          return;
+        }
+        if ((m.immunity < 0.45 || m.isLethargic) && Math.random() < 0.06 * wellnessRiskMult) {
+          this._assignVetCondition(pet, 'sniffles');
+          return;
+        }
+      } else if (m.isLethargic && !m.vaccinated && Math.random() < 0.03 * wellnessRiskMult) {
+        this._assignVetCondition(pet, 'sniffles');
+        return;
+      }
+    }
+
+    const hasCheckupDue = this.pets.some((p) => p.mind?.condition === 'checkupDue');
+    if (hasCheckupDue) return;
+
+    // Erster sanfter Starter-Checkup frühestens nach 5 Minuten (300 s) Spielzeit
+    if (!this._starterCheckupTriggered && this.time >= 300) {
+      this._starterCheckupTriggered = true;
+      const starter = this.pets.find(
+        (p) => p.mind && !p.mind.condition && (p.mind.vetCheckups || 0) === 0 && (p.mind.lastVetAt || 0) <= 0
+      );
+      if (starter) {
+        this._assignVetCondition(starter, 'checkupDue');
+        return;
+      }
+    }
+
+    // Regelmäßige Routine-Kontrolle erst nach 15 Minuten (900 s) seit `lastVetAt` (max. 1 Tier gleichzeitig)
+    const overdue = this.pets
+      .filter((p) => p.mind && !p.mind.condition && this.time - (p.mind.lastVetAt || 0) >= 900)
+      .sort((a, b) => (a.mind.lastVetAt || 0) - (b.mind.lastVetAt || 0));
+
+    if (overdue.length > 0) {
+      this._assignVetCondition(overdue[0], 'checkupDue');
+    }
+  },
+
+  visitVet(petId, service = 'checkup') {
+    const pet = this.getPetById(petId);
+    if (!pet) return { ok: false, reason: 'pet_not_found' };
+    if (service !== 'checkup' && service !== 'vaccinate' && service !== 'treat') {
+      return { ok: false, reason: 'invalid_service' };
+    }
+
+    const mind = pet.mind;
+    let coinsSpent = 0;
+    let bonusCoins = 0;
+    let healedCondition = null;
+    let message = '';
+    let bondRes = { leveledUp: false, level: mind.bondLevel };
+
+    if (service === 'treat') {
+      const cond = mind.condition;
+      if (!this._isMinorAilment(cond)) {
+        return { ok: false, reason: 'no_ailment' };
+      }
+      const meta = VET_CONDITIONS[cond];
+      const cost = meta?.treatCost ?? 20;
+      if (this.coins < cost) {
+        return { ok: false, reason: 'insufficient_coins', cost };
+      }
+      this.coins -= cost;
+      coinsSpent = cost;
+      healedCondition = cond;
+      mind.condition = null;
+      mind.health = 1.0;
+      mind.immunity = Math.max(mind.immunity || 0, mind.vaccinated ? 1.0 : 0.88);
+      mind.isLethargic = false;
+      mind.neglectLevel = 0;
+      mind.energy = Math.max(mind.energy, 0.75);
+      mind.happiness = clamp(mind.happiness + 0.28, 0.16, 1.0);
+      mind.recordPlayerCare(0.85);
+      bondRes = mind.addBond(4.0);
+      pet._vetImmunityUntil = this.time + 600;
+      this._globalAilmentCooldownUntil = Math.max(this._globalAilmentCooldownUntil || 0, this.time + 420);
+      pet._treatStreakCount = 0;
+      pet._fullTreatNagCount = 0;
+      pet._coldExposureAcc = 0;
+
+      bonusCoins = 5;
+      this.coins += bonusCoins;
+      this.emit('coinGain', {
+        amount: bonusCoins,
+        reason: 'Fürsorge-Dankeschön',
+        x: pet.x,
+        y: pet.y + 0.72,
+        z: pet.z
+      });
+
+      message = `Dr. Sonnenschein hat ${pet.name} sanft geholfen (${meta.treatLabel}) – wieder kerngesund! (+${bonusCoins} 🪙 Dankeschön)`;
+      this._addPetLog(pet, '🩺', `Dr. Sonnenschein hat liebevoll geholfen (${meta.treatLabel}) – wieder rundum fit!`);
+      this._addJournal('🩺', `${pet.name} wurde von Dr. Sonnenschein sanft versorgt (${meta.shortLabel} geheilt) und strahlt wieder!`);
+    } else if (service === 'vaccinate') {
+      if (mind.vaccinated) {
+        return { ok: false, reason: 'already_vaccinated' };
+      }
+      const cost = 25;
+      if (this.coins < cost) {
+        return { ok: false, reason: 'insufficient_coins', cost };
+      }
+      this.coins -= cost;
+      coinsSpent = cost;
+      mind.vaccinated = true;
+      mind.health = 1.0;
+      mind.immunity = 1.0;
+      mind.isLethargic = false;
+      mind.neglectLevel = clamp((mind.neglectLevel || 0) - 0.60, 0, 1);
+      mind.lastVetAt = this.time;
+      pet._lastVetVisitAt = this.time;
+      pet._vetImmunityUntil = Math.max(pet._vetImmunityUntil || 0, this.time + 600);
+      if (mind.condition === 'checkupDue') {
+        mind.condition = null;
+      }
+      bondRes = mind.addBond(3.0);
+      mind.happiness = clamp(mind.happiness + 0.20, 0.16, 1.0);
+      mind.recordPlayerCare(0.75);
+
+      message = `Dr. Sonnenschein hat ${pet.name} sanft geimpft – bester Schutz für alle Jahreszeiten!`;
+      this._addPetLog(pet, '🛡️', 'Bekam die sanfte Schutzimpfung von Dr. Sonnenschein und ein Extra-Leckerli!');
+      this._addJournal('🛡️', `${pet.name} ist jetzt von Dr. Sonnenschein rundum geschützt (Schutzimpfung aktiv)!`);
+    } else {
+      // service === 'checkup'
+      const effectiveLastVet =
+        mind.lastVetAt > 0
+          ? mind.lastVetAt
+          : typeof pet._lastVetVisitAt === 'number'
+            ? pet._lastVetVisitAt
+            : -999;
+      if (this.time - effectiveLastVet < 60 && mind.condition !== 'checkupDue' && mind.health > 0.95) {
+        return { ok: false, reason: 'recently_checked' };
+      }
+      const cost = 15;
+      if (this.coins < cost) {
+        return { ok: false, reason: 'insufficient_coins', cost };
+      }
+      this.coins -= cost;
+      coinsSpent = cost;
+      mind.health = 1.0;
+      mind.immunity = Math.max(mind.immunity || 0, mind.vaccinated ? 1.0 : 0.90);
+      mind.isLethargic = false;
+      mind.neglectLevel = clamp((mind.neglectLevel || 0) - 0.60, 0, 1);
+      mind.vetCheckups = (mind.vetCheckups || 0) + 1;
+      mind.lastVetAt = this.time;
+      pet._lastVetVisitAt = this.time;
+      pet._vetImmunityUntil = Math.max(pet._vetImmunityUntil || 0, this.time + 600);
+      if (mind.condition === 'checkupDue') {
+        mind.condition = null;
+      }
+      bondRes = mind.addBond(2.5);
+      mind.happiness = clamp(mind.happiness + 0.20, 0.16, 1.0);
+      mind.recordPlayerCare(0.70);
+
+      message = `Routine-Kontrolle bei ${pet.name} abgeschlossen – Herzchen schlägt kräftig, alles topfit!`;
+      this._addPetLog(pet, '🩺', `Dr. Sonnenschein war zur Routine-Kontrolle da – alles kerngesund!`);
+      this._addJournal('🩺', `Dr. Sonnenschein lobt ${pet.name} nach der Routine-Kontrolle: rundum fit & munter!`);
+    }
+
+    // Charaktergerechte 3D-Reaktion beim Hausbesuch!
+    if (pet.state !== 'stairs' && pet.state !== 'jump') {
+      pet.waypoints = [];
+      pet._climbPlan = null;
+      pet._poseGlide = null;
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+      pet.pettedTimer = 0;
+      pet.isRetreating = false;
+
+      const isCautiousCat = pet.species === 'cat' && mind.traits.caution > 0.1;
+      const isBoldOrDog = pet.species === 'dog' || mind.traits.caution <= 0.1;
+
+      if (isCautiousCat) {
+        pet.state = 'archBack';
+        pet.stateTimer = 1.5;
+        pet.squash = 1.16;
+        pet.actionLabel = 'Staunt kurz über das Stethoskop';
+        pet.reason = 'Vorsichtige Reaktion beim Hausbesuch – gleich gibt es ein Tierarzt-Leckerli!';
+        this._setThought(pet, '🩺', 'Oh nein, das Stethoskop!', 2.6);
+        pet._activeAction = { type: 'afterVetCaution', service, healedCondition };
+      } else if (isBoldOrDog) {
+        if (pet.species === 'dog') {
+          pet.state = Math.random() < 0.5 ? 'sitWait' : 'playBow';
+          pet.stateTimer = 2.6;
+          pet.jumpY = 0.16;
+          pet.squash = 1.15;
+          pet.actionLabel = 'Freut sich riesig über Dr. Sonnenschein!';
+          pet.reason = 'Begrüßt Dr. Sonnenschein fröhlich und hofft auf das Tierarzt-Leckerli';
+          this._setThought(pet, '🩺', 'Wuff! Dr. Sonnenschein gibt immer die besten Leckerlis!', 4.4);
+        } else if (pet.species === 'rabbit') {
+          pet.state = healedCondition ? 'binky' : 'standUp';
+          pet.stateTimer = 2.4;
+          pet.jumpY = healedCondition ? 0.45 : 0.12;
+          pet.squash = 1.14;
+          pet.actionLabel = 'Hüpft erleichtert nach Dr. Sonnenscheins Besuch!';
+          pet.reason = 'Fühlt sich nach Dr. Sonnenscheins Besuch pudelwohl';
+          this._setThought(pet, '🩺', 'Hui! Wieder ganz fit dank Dr. Sonnenschein!', 4.2);
+        } else if (pet.species === 'bird') {
+          pet.state = 'sing';
+          pet.stateTimer = 2.6;
+          pet.actionLabel = 'Zwitschert Dr. Sonnenschein ein Dankeschön!';
+          pet.reason = 'Freut sich rundum fit über den sanften Besuch';
+          this._setThought(pet, '🎵', 'Tschilp! Danke, Dr. Sonnenschein!', 4.2);
+        } else {
+          pet.state = 'sitWait';
+          pet.stateTimer = 2.4;
+          pet.squash = 1.12;
+          pet.actionLabel = 'Lässt sich brav von Dr. Sonnenschein untersuchen';
+          pet.reason = 'Fühlt sich bei Dr. Sonnenschein gut aufgehoben und genießt ein Leckerli';
+          this._setThought(pet, '🩺', 'Schnurr! Dr. Sonnenschein ist super sanft!', 4.2);
+        }
+        pet._activeAction = null;
+      } else {
+        pet.state = 'sitWait';
+        pet.stateTimer = 2.4;
+        pet.squash = 1.1;
+        pet.actionLabel = 'Lässt sich sanft von Dr. Sonnenschein helfen';
+        pet.reason = 'Erst etwas schüchtern, dann ganz erleichtert durch das Tierarzt-Leckerli';
+        this._setThought(pet, '🩺', 'Oh, ganz sanft… danke, Dr. Sonnenschein!', 4.2);
+        pet._activeAction = null;
+      }
+    }
+
+    // Herz- & Mint-Glitzer-Partikel + freundlicher Klang
+    this.emit('particles', { kind: 'hearts', x: pet.x, y: pet.y + 0.62, z: pet.z, count: 6 });
+    this.emit('particles', {
+      kind: 'sparkles',
+      x: pet.x,
+      y: pet.y + 0.48,
+      z: pet.z,
+      count: 10,
+      color: '#7de8c2'
+    });
+    this.emit('petSound', {
+      petId: pet.id,
+      species: pet.species,
+      kind: pet.species === 'cat' ? 'purr' : 'happy',
+      mood: 'happy',
+      purr: pet.species === 'cat',
+      x: pet.x,
+      y: pet.y,
+      z: pet.z
+    });
+
+    if (bondRes.leveledUp) {
+      this._onBondLevelUp(pet, bondRes.level);
+    }
+
+    this._syncPetExpression(pet);
+
+    const payload = {
+      petId: pet.id,
+      petName: pet.name,
+      service,
+      healedCondition,
+      coinsSpent,
+      bonusCoins,
+      message,
+      x: pet.x,
+      y: pet.y,
+      z: pet.z
+    };
+    this.emit('vetVisit', payload);
+    this.checkMusicUnlocks();
+    this.checkAllStickers();
+    this.checkStoryChapters();
+    this.emit('stateChanged', { reason: 'vetVisit', petId: pet.id, service });
+    this.save();
+
+    return {
+      ok: true,
+      ...payload,
+      healthSummary: mind.getHealthSummary()
+    };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Tricks & Nachbarschafts-Talent-Show
+  // ---------------------------------------------------------------------------
+
+  completeTrickTraining(petId, trickId, hits = 3, maxHits = 3) {
+    const pet = this.getPetById(petId);
+    if (!pet) return { ok: false, reason: 'pet_not_found' };
+    const trickDef = TRICK_MAP.get(trickId);
+    if (!trickDef) return { ok: false, reason: 'unknown_trick' };
+
+    const lastTrain = typeof pet._lastTrickTrainAt === 'number' ? pet._lastTrickTrainAt : -999;
+    if (this.time - lastTrain < 35) {
+      return {
+        ok: false,
+        reason: 'cooldown',
+        remaining: Math.max(1, Math.ceil(35 - (this.time - lastTrain)))
+      };
+    }
+
+    const safeMax = Math.max(1, Math.floor(Number.isFinite(maxHits) ? maxHits : 3));
+    const safeHits = clamp(Math.floor(Number.isFinite(hits) ? hits : 3), 0, safeMax);
+
+    if (safeHits < 2) {
+      this._setThought(pet, '🐾', 'Fast geschafft! Gleich nochmal!', 3.2);
+      return {
+        ok: false,
+        reason: 'not_enough_hits',
+        hits: safeHits,
+        maxHits: safeMax,
+        pet,
+        trick: trickDef
+      };
+    }
+
+    pet._lastTrickTrainAt = this.time;
+    const quality = safeHits / safeMax;
+    const adv = pet.mind.learnOrAdvanceTrick(trickId, quality);
+
+    const startTrickPose = () => {
+      pet.waypoints = [];
+      pet._climbPlan = null;
+      pet._poseGlide = null;
+      pet._activeAction = null;
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+      pet.state = trickDef.animState;
+      pet.stateTimer = 2.6;
+      pet._decideCooldown = 2.6;
+      pet.squash = 1.16;
+      pet.jumpY = trickDef.animState === 'trickJump' ? 0.52 : trickDef.animState === 'trickSpin' ? 0.14 : 0;
+      pet.actionLabel = `Führt „${trickDef.name}“ vor!`;
+      pet.reason = adv.isNew
+        ? `Hat gerade den neuen Trick „${trickDef.name}“ gemeistert!`
+        : `Trainiert voller Stolz „${trickDef.name}“ (Stufe ${adv.level})`;
+      this._setThought(
+        pet,
+        trickDef.icon || '🌟',
+        adv.isNew ? `Juhu! ${trickDef.name} gelernt!` : `🌟 ${trickDef.name} (St. ${adv.level})!`,
+        4.6
+      );
+      this._syncPetExpression(pet);
+    };
+
+    if (trickDef.animState === 'trickRoll' && !pet.elevatedSpot) {
+      const clear = this.findClearSpotForPose(pet, 0.85);
+      if (clear?.moved) {
+        pet.x = clear.x;
+        pet.z = clear.z;
+        this._syncGroundY(pet, 1);
+      }
+    }
+    startTrickPose();
+
+    const baseCoins = trickDef.rewardCoins || 10;
+    const coins =
+      adv.isNew || adv.leveledUp
+        ? Math.max(4, Math.round(baseCoins * (0.6 + 0.4 * quality) + (adv.leveledUp ? 3 : 0)))
+        : Math.max(3, Math.round(baseCoins * (0.45 + 0.25 * quality)));
+    this.coins += coins;
+    const bondRes = pet.mind.addBond(5);
+    pet.mind.happiness = clamp(pet.mind.happiness + 0.14, 0.16, 1.0);
+    pet.mind.learn('toy', 0.65, this.time);
+    if (bondRes.leveledUp) {
+      this._onBondLevelUp(pet, bondRes.level);
+    }
+
+    this._addJournal(
+      trickDef.icon || '🎓',
+      adv.isNew
+        ? `${pet.name} hat den neuen Trick „${trickDef.name}“ gelernt! (+${coins} 🪙)`
+        : `${pet.name} brilliert bei „${trickDef.name}“ (Stufe ${adv.level}, +${coins} 🪙)!`
+    );
+    this._addPetLog(
+      pet,
+      trickDef.icon || '🎓',
+      adv.isNew
+        ? `Lernte den neuen Trick „${trickDef.name}“!`
+        : `Übte erfolgreich „${trickDef.name}“ (Stufe ${adv.level}).`
+    );
+
+    this.emit('coinGain', {
+      amount: coins,
+      reason: `Trick: ${trickDef.name}`,
+      x: pet.x,
+      y: pet.y + 0.72,
+      z: pet.z
+    });
+    this.emit('particles', {
+      kind: 'sparkles',
+      x: pet.x,
+      y: pet.y + 0.55,
+      z: pet.z,
+      count: 12,
+      color: '#ffe07d'
+    });
+    this.emit('petSound', {
+      petId: pet.id,
+      species: pet.species,
+      kind: 'happy',
+      mood: 'happy',
+      x: pet.x,
+      y: pet.y,
+      z: pet.z
+    });
+
+    this.checkAllStickers();
+    this.checkMusicUnlocks();
+    this._advanceOnboardingIfMatches('first_care_or_trick');
+    this.checkStoryChapters();
+    this.emit('trickPerformed', {
+      pet,
+      trick: trickDef,
+      level: adv.level,
+      isNew: adv.isNew,
+      leveledUp: adv.leveledUp,
+      coins,
+      trained: true
+    });
+    this.emit('stateChanged', { reason: 'trickTrained', petId: pet.id, trickId });
+    this.save();
+
+    return {
+      ok: true,
+      pet,
+      trick: trickDef,
+      level: adv.level,
+      xp: adv.xp,
+      isNew: adv.isNew,
+      leveledUp: adv.leveledUp,
+      coins,
+      hits: safeHits,
+      maxHits: safeMax,
+      trained: true
+    };
+  },
+
+  performTrick(petId, trickId = null) {
+    const pet = this.getPetById(petId);
+    if (!pet) return { ok: false, reason: 'pet_not_found' };
+
+    const learned = pet.mind.getLearnedTricks();
+    if (learned.length === 0) {
+      return { ok: false, reason: 'no_learned_tricks' };
+    }
+
+    let chosen = null;
+    if (trickId) {
+      chosen = learned.find((t) => t.id === trickId) || null;
+      if (!chosen) return { ok: false, reason: 'trick_not_learned' };
+    } else {
+      chosen = pickRandom(learned);
+    }
+
+    const trickDef = TRICK_MAP.get(chosen.id);
+    if (!trickDef) return { ok: false, reason: 'unknown_trick' };
+
+    if (trickDef.animState === 'trickRoll' && !pet.elevatedSpot) {
+      const clear = this.findClearSpotForPose(pet, 0.85);
+      if (clear?.moved) {
+        pet.x = clear.x;
+        pet.z = clear.z;
+        this._syncGroundY(pet, 1);
+      }
+    }
+
+    pet.waypoints = [];
+    pet._climbPlan = null;
+    pet._poseGlide = null;
+    pet._activeAction = null;
+    pet.vx = 0;
+    pet.vy = 0;
+    pet.vz = 0;
+    pet.speed = 0;
+    pet.state = trickDef.animState;
+    pet.stateTimer = 2.5;
+    pet._decideCooldown = 2.5;
+    pet.squash = 1.14;
+    pet.jumpY = trickDef.animState === 'trickJump' ? 0.50 : trickDef.animState === 'trickSpin' ? 0.14 : 0;
+    pet.actionLabel = `Zeigt „${trickDef.name}“!`;
+    pet.reason = `Führt stolz seinen gelernten Trick „${trickDef.name}“ vor`;
+    this._setThought(pet, '🌟', `Schau mal: ${trickDef.name}!`, 4.0);
+    pet.mind.happiness = clamp(pet.mind.happiness + 0.04, 0.16, 1.0);
+    if (pet.mind.tricks[trickDef.id]) {
+      pet.mind.tricks[trickDef.id].count = (pet.mind.tricks[trickDef.id].count || 0) + 1;
+    }
+
+    this.emit('particles', {
+      kind: 'sparkles',
+      x: pet.x,
+      y: pet.y + 0.52,
+      z: pet.z,
+      count: 9,
+      color: '#ffe07d'
+    });
+    this.emit('petSound', {
+      petId: pet.id,
+      species: pet.species,
+      kind: 'happy',
+      mood: 'happy',
+      x: pet.x,
+      y: pet.y,
+      z: pet.z
+    });
+    this._syncPetExpression(pet);
+
+    this.emit('trickPerformed', {
+      pet,
+      trick: trickDef,
+      level: chosen.level,
+      isNew: false,
+      leveledUp: false,
+      coins: 0,
+      trained: false
+    });
+    this.emit('stateChanged', { reason: 'trickPerformed', petId: pet.id, trickId: trickDef.id });
+
+    return {
+      ok: true,
+      pet,
+      trick: trickDef,
+      level: chosen.level,
+      trained: false
+    };
+  },
+
+  enterTalentShow(petId) {
+    const pet = this.getPetById(petId);
+    if (!pet) return { ok: false, reason: 'pet_not_found' };
+
+    const lastShow = typeof this._lastTalentShowAt === 'number' ? this._lastTalentShowAt : -999;
+    if (this.time - lastShow < 180) {
+      return {
+        ok: false,
+        reason: 'cooldown',
+        remaining: Math.max(1, Math.ceil(180 - (this.time - lastShow)))
+      };
+    }
+    this._lastTalentShowAt = this.time;
+
+    const mind = pet.mind;
+    const learned = mind.getLearnedTricks();
+    const sortedTricks = [...learned].sort((a, b) => b.level - a.level || b.difficulty - a.difficulty);
+    const bestTrick = sortedTricks[0] || null;
+
+    // Transparente, faire Bewertung (0..100 -> 1..5 Sterne)
+    const trickPts = Math.min(
+      45,
+      learned.length * 8 + learned.reduce((sum, t) => sum + Math.max(0, t.level - 1) * 7, 0)
+    );
+    const bondPts = Math.min(20, (mind.bondLevel || 1) * 5);
+    const groomPts = Math.round(clamp(mind.hygiene || 0.5, 0, 1) * 15);
+    const healthPts = clamp(
+      Math.round(clamp(mind.health || 0.5, 0, 1) * 8) +
+        (mind.vaccinated ? 4 : 0) -
+        (this._isMinorAilment(mind.condition) ? 4 : 0),
+      0,
+      12
+    );
+    const mannersPts = Math.round(clamp(mind.manners || 0.42, 0, 1) * 8);
+    const totalScore = clamp(trickPts + bondPts + groomPts + healthPts + mannersPts, 0, 100);
+
+    const stars =
+      totalScore >= 82 ? 5 : totalScore >= 64 ? 4 : totalScore >= 46 ? 3 : totalScore >= 28 ? 2 : 1;
+
+    const jury = [
+      {
+        judge: 'Oma Erna',
+        icon: '👵',
+        comment:
+          groomPts >= 12 && bondPts >= 10
+            ? `Ach herrje, was für ein seidiges Fell und so viel Liebe zu dir – ${pet.name} hat mein Herz im Sturm erobert!`
+            : groomPts >= 9
+              ? `Ganz bezaubernd, mein Schatz! ${pet.name} strahlt richtig viel Charme auf der Bühne aus.`
+              : `So ein süßes Tierchen! Ein bisschen extra Bürsten vor der nächsten Show bringt noch mehr Glanz.`
+      },
+      {
+        judge: 'Bäcker Klaus',
+        icon: '👨‍🍳',
+        comment:
+          bestTrick && bestTrick.level >= 2
+            ? `Sapperlot! „${bestTrick.name}“ auf Stufe ${bestTrick.level} war knusprig-perfekt – das gibt stehende Ovationen!`
+            : bestTrick
+              ? `Toller Auftritt mit „${bestTrick.name}“! Mit ein, zwei weiteren Tricks wird ${pet.name} ein echter Star!`
+              : `Viel Naturtalent und gute Laune! Bringe ${pet.name} seinen ersten Trick bei, dann regnet es Sterne!`
+      },
+      {
+        judge: 'Dr. Sonnenschein',
+        icon: '🩺',
+        comment:
+          mind.vaccinated && healthPts >= 11 && mannersPts >= 5
+            ? `Vorbildliche Vitalität, top Impfschutz und wunderbare Manieren – medizinisch wie charakterlich eins A!`
+            : !this._isMinorAilment(mind.condition) && healthPts >= 8
+              ? `Kräftiges Herzchen und prima Ausstrahlung! ${mind.vaccinated ? 'Rundum geschützt!' : 'Mit Schutzimpfung gibt es nächste Mal Extrapunkte!'}`
+              : `Ein liebes Tierchen mit großem Potenzial – ein kurzer Wellness-Checkup macht ${pet.name} noch fitter für die Bühne!`
+      }
+    ];
+
+    if (bestTrick) {
+      this.performTrick(pet.id, bestTrick.id);
+    } else {
+      pet.waypoints = [];
+      pet._climbPlan = null;
+      pet._poseGlide = null;
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+      pet.state = pet.species === 'bird' ? 'sing' : 'playBow';
+      pet.stateTimer = 2.6;
+      pet._decideCooldown = 2.6;
+      this._setThought(pet, '🏆', 'Applaus für mich!', 4.2);
+      this._syncPetExpression(pet);
+    }
+
+    const coins = 8 + stars * 4;
+    const canAwardBell = stars >= 4 && this.time - (this._lastTalentBellAt ?? -999) >= 360;
+    const bells = canAwardBell ? 1 : 0;
+    if (bells > 0) {
+      this._lastTalentBellAt = this.time;
+    }
+    this.coins += coins;
+    this.bells += bells;
+    mind.talentShowBestStars = Math.max(mind.talentShowBestStars || 0, stars);
+    if (stars >= 3) {
+      mind.talentShowWins = (mind.talentShowWins || 0) + 1;
+    }
+    mind.happiness = clamp(mind.happiness + 0.16, 0.16, 1.0);
+    const bondRes = mind.addBond(3 + stars);
+    if (bondRes.leveledUp) {
+      this._onBondLevelUp(pet, bondRes.level);
+    }
+
+    this._addJournal(
+      '🏆',
+      `${pet.name} holte ${stars} ⭐ bei der Nachbarschafts-Talent-Show! (+${coins} 🪙${bells > 0 ? ` +${bells} 🔔` : ''})`
+    );
+    this._addPetLog(pet, '🏆', `Glänzte mit ${stars} Sternen bei der Nachbarschafts-Talent-Show!`);
+
+    this.emit('coinGain', {
+      amount: coins,
+      reason: `Talent-Show (${stars} ⭐)`,
+      x: pet.x,
+      y: pet.y + 0.8,
+      z: pet.z
+    });
+    this.emit('particles', {
+      kind: 'sparkles',
+      x: pet.x,
+      y: pet.y + 0.65,
+      z: pet.z,
+      count: 16,
+      color: '#ffd966'
+    });
+
+    if (stars >= 3) {
+      this.unlockSticker('talent_winner');
+    }
+    this.checkAllStickers();
+    this.checkMusicUnlocks();
+    this.checkStoryChapters();
+
+    const payload = {
+      pet,
+      stars,
+      coins,
+      bells,
+      jury,
+      bestTrick,
+      totalScore
+    };
+    this.emit('talentShowResult', payload);
+    this.emit('stateChanged', { reason: 'talentShowResult', petId: pet.id, stars });
+    this.save();
+
+    return { ok: true, ...payload };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Persistente Tier-zu-Tier-Freundschaften
+  // ---------------------------------------------------------------------------
+
+  _relKey(petIdA, petIdB) {
+    return [String(petIdA), String(petIdB)].sort().join('|');
+  },
+
+  _getRelationshipTier(score) {
+    const s = clamp(Number.isFinite(score) ? score : 0, 0, 100);
+    const tiers = Array.isArray(RELATIONSHIP_TIERS) ? RELATIONSHIP_TIERS : [];
+    for (let i = tiers.length - 1; i >= 0; i--) {
+      if (s >= tiers[i].min) return tiers[i];
+    }
+    return tiers[0] || { min: 0, id: 'strangers', label: 'Kennenlernen', icon: '👋', color: '#9c8a79' };
+  },
+
+  _initDefaultRelationships() {
+    if (!this.relationships || typeof this.relationships !== 'object') {
+      this.relationships = {};
+    }
+    const starterWarmScores = {
+      'fiete|momo': 30,
+      'fiete|nori': 34,
+      'momo|nori': 36
+    };
+    const pets = Array.isArray(this.pets) ? this.pets : [];
+    for (let i = 0; i < pets.length; i++) {
+      for (let j = i + 1; j < pets.length; j++) {
+        const a = pets[i];
+        const b = pets[j];
+        const key = this._relKey(a.id, b.id);
+        if (!this.relationships[key]) {
+          const mindA = a.mind?.friends?.[b.id];
+          const mindB = b.mind?.friends?.[a.id];
+          const hasLegacy = typeof mindA === 'number' || typeof mindB === 'number';
+          const legacyAvg = hasLegacy
+            ? Math.round((((mindA ?? 0.2) + (mindB ?? 0.2)) * 0.5) * 100)
+            : null;
+          const baseScore =
+            starterWarmScores[key] ??
+            (legacyAvg !== null ? clamp(legacyAvg, 15, 100) : 18);
+          this.relationships[key] = {
+            score: baseScore,
+            interactions: 0,
+            lastTogetherAt: 0
+          };
+        }
+        const sc = clamp(this.relationships[key].score, 0, 100);
+        if (a.mind) a.mind.friends[b.id] = Math.round((sc / 100) * 1000) / 1000;
+        if (b.mind) b.mind.friends[a.id] = Math.round((sc / 100) * 1000) / 1000;
+      }
+    }
+  },
+
+  getRelationshipScore(petIdA, petIdB) {
+    if (!petIdA || !petIdB || petIdA === petIdB) return 0;
+    const key = this._relKey(petIdA, petIdB);
+    if (!this.relationships[key]) {
+      this._initDefaultRelationships();
+    }
+    const entry = this.relationships[key];
+    return entry ? clamp(entry.score, 0, 100) : 18;
+  },
+
+  addRelationship(petIdA, petIdB, delta, reason = '') {
+    if (!petIdA || !petIdB || petIdA === petIdB) return null;
+    const petA = this.getPetById(petIdA);
+    const petB = this.getPetById(petIdB);
+    const key = this._relKey(petIdA, petIdB);
+    if (!this.relationships) this.relationships = {};
+    if (!this.relationships[key]) {
+      this.relationships[key] = { score: 20, interactions: 0, lastTogetherAt: 0 };
+    }
+
+    const entry = this.relationships[key];
+    const prevScore = clamp(Number.isFinite(entry.score) ? entry.score : 20, 0, 100);
+    const prevTier = this._getRelationshipTier(prevScore);
+    const safeDelta = Number.isFinite(delta) ? delta : 0;
+    const nextScore = Math.round(clamp(prevScore + safeDelta, 0, 100) * 10) / 10;
+
+    entry.score = nextScore;
+    entry.interactions = Math.max(0, Math.floor(entry.interactions || 0)) + 1;
+    entry.lastTogetherAt = Math.round(this.time * 10) / 10;
+
+    if (petA?.mind) petA.mind.friends[petIdB] = Math.round((nextScore / 100) * 1000) / 1000;
+    if (petB?.mind) petB.mind.friends[petIdA] = Math.round((nextScore / 100) * 1000) / 1000;
+
+    const nextTier = this._getRelationshipTier(nextScore);
+    const leveledUp = nextTier.min > prevTier.min;
+
+    if (leveledUp) {
+      const nameA = petA?.name || petIdA;
+      const nameB = petB?.name || petIdB;
+      this._addJournal(nextTier.icon || '💕', `${nameA} & ${nameB} sind jetzt ${nextTier.label}!`);
+      if (petA) this._addPetLog(petA, nextTier.icon || '💕', `Wurde mit ${nameB} zu „${nextTier.label}“!`);
+      if (petB) this._addPetLog(petB, nextTier.icon || '💕', `Wurde mit ${nameA} zu „${nextTier.label}“!`);
+      this.emit('relationshipLevelUp', {
+        key,
+        petIdA,
+        petIdB,
+        petA,
+        petB,
+        score: nextScore,
+        prevTier,
+        tier: nextTier,
+        reason
+      });
+      this.emit('stateChanged', { reason: 'relationshipLevelUp', key, tier: nextTier.id });
+    }
+
+    if (nextScore >= 72) {
+      this.unlockSticker('best_friends');
+    }
+
+    return {
+      key,
+      score: nextScore,
+      prevScore,
+      tier: nextTier,
+      prevTier,
+      leveledUp,
+      interactions: entry.interactions
+    };
+  },
+
+  getPetRelationships(petId) {
+    const me = this.getPetById(petId);
+    if (!me) return [];
+    const list = [];
+    for (const other of this.pets) {
+      if (other.id === petId) continue;
+      const key = this._relKey(petId, other.id);
+      if (!this.relationships?.[key]) {
+        this._initDefaultRelationships();
+      }
+      const entry = this.relationships[key] || { score: 20, interactions: 0, lastTogetherAt: 0 };
+      const score = Math.round(clamp(entry.score, 0, 100));
+      const tier = this._getRelationshipTier(score);
+      list.push({
+        otherPetId: other.id,
+        otherName: other.name,
+        otherSpecies: other.species,
+        score,
+        tier,
+        pct: score,
+        interactions: Math.max(0, Math.floor(entry.interactions || 0))
+      });
+    }
+    list.sort((a, b) => b.score - a.score);
+    return list;
+  },
+
+  // ---------------------------------------------------------------------------
+  // 4 Dynamische Überraschungs-Events im Haus & Garten
+  // ---------------------------------------------------------------------------
+
+  triggerHouseEvent(eventId = null) {
+    let chosenId = eventId && HOUSE_EVENTS[eventId] ? eventId : null;
+    if (!chosenId) {
+      const isNightish =
+        this.timeMode === 'night' || this.timeMode === 'dusk' || this.hour >= 19.5 || this.hour < 5.5;
+      const isNiceDay = !isNightish && this.weather !== 'storm' && this.weather !== 'rain';
+
+      if (isNightish && this._lastHouseEventId !== 'shootingStars' && Math.random() < 0.65) {
+        chosenId = 'shootingStars';
+      } else if (isNiceDay && this._lastHouseEventId !== 'goldenButterflies' && Math.random() < 0.45) {
+        chosenId = 'goldenButterflies';
+      } else {
+        const pool = ['mysteryParcel', 'fenceFestival'];
+        if (isNiceDay) pool.push('goldenButterflies');
+        if (isNightish) pool.push('shootingStars');
+        const filtered = pool.filter((id) => id !== this._lastHouseEventId);
+        chosenId = pickRandom(filtered.length > 0 ? filtered : pool) || 'mysteryParcel';
+      }
+    }
+
+    const def = HOUSE_EVENTS[chosenId];
+    if (!def) return { ok: false, reason: 'unknown_event' };
+
+    const duration = def.durationSec || 60;
+    this.activeHouseEvent = {
+      id: chosenId,
+      startedAt: Math.round(this.time * 10) / 10,
+      expiresAt: Math.round((this.time + duration) * 10) / 10,
+      claimed: false
+    };
+    this._lastHouseEventId = chosenId;
+    this._nextEventAt = this.time + duration + randRange(190, 260);
+
+    // Emergente Tier-Aufmerksamkeit beim Event-Start
+    for (const pet of this.pets) {
+      if (pet.state === 'sleep' || pet.state === 'carried' || pet.mind?.isLethargic) continue;
+      if (chosenId === 'goldenButterflies') {
+        this._setThought(pet, '🦋', 'Goldene Schmetterlinge!', 4.2);
+      } else if (chosenId === 'shootingStars') {
+        this._setThought(pet, '🌠', 'Schau mal, Sternschnuppen!', 4.2);
+      } else if (chosenId === 'fenceFestival') {
+        this._setThought(pet, '🎵', 'Zaunfest draußen!', 4.2);
+      } else if (chosenId === 'mysteryParcel' && (pet.species === 'dog' || pet.mind.traits.curiosity > 0)) {
+        this._setThought(pet, '📦', 'Ein Überraschungs-Paket!', 4.2);
+      }
+    }
+
+    this._addJournal(def.icon || '✨', `${def.title} ${def.desc}`);
+    this.emit('houseEventStarted', { event: def, state: this.activeHouseEvent });
+    this.emit('stateChanged', { reason: 'houseEventStarted', eventId: chosenId });
+
+    return { ok: true, event: def, state: this.activeHouseEvent };
+  },
+
+  claimActiveHouseEvent() {
+    if (!this.activeHouseEvent) {
+      return { ok: false, reason: 'no_active_event' };
+    }
+    if (this.activeHouseEvent.claimed) {
+      return { ok: false, reason: 'already_claimed' };
+    }
+    if (this.time > this.activeHouseEvent.expiresAt) {
+      const expiredId = this.activeHouseEvent.id;
+      this.activeHouseEvent = null;
+      this._nextEventAt = this.time + randRange(145, 200);
+      this.emit('houseEventEnded', { eventId: expiredId, claimed: false });
+      return { ok: false, reason: 'expired' };
+    }
+
+    // Sofort als beansprucht markieren -> 100 % Anti-Spam!
+    this.activeHouseEvent.claimed = true;
+    const eventId = this.activeHouseEvent.id;
+    const def = HOUSE_EVENTS[eventId];
+
+    let coins = 12;
+    let bells = 0;
+    let message = '';
+
+    if (eventId === 'mysteryParcel') {
+      coins = Math.floor(randRange(12, 17));
+      bells = Math.random() < 0.25 ? 1 : 0;
+      this.coins += coins;
+      this.bells += bells;
+      message =
+        bells > 0
+          ? `Überraschungs-Paket geöffnet! Darin lagen +${coins} 🪙 und +${bells} 🔔!`
+          : `Überraschungs-Paket geöffnet! Darin lagen +${coins} 🪙!`;
+      this.unlockSticker('mystery_parcel');
+    } else if (eventId === 'shootingStars') {
+      coins = 12;
+      bells = 1;
+      this.coins += coins;
+      this.bells += bells;
+      for (const pet of this.pets) {
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.14, 0.16, 1.0);
+        if (pet.state !== 'sleep' && pet.state !== 'carried') {
+          this._setThought(pet, '🌠', 'Was für ein schöner Wunsch!', 4.2);
+        }
+      }
+      message = `Sternschnuppen-Wunsch erfüllt! Alle Tiere strahlen vor Glück (+${coins} 🪙, +${bells} 🔔)!`;
+      this.unlockSticker('shooting_star');
+    } else if (eventId === 'fenceFestival') {
+      coins = 12;
+      bells = 0;
+      this.coins += coins;
+      for (const pet of this.pets) {
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.12, 0.16, 1.0);
+        const br = pet.mind.addBond(2.5);
+        if (br.leveledUp) this._onBondLevelUp(pet, br.level);
+        if (pet.state !== 'sleep' && pet.state !== 'carried') {
+          this._setThought(pet, '🎵', 'Applaus am Zaun!', 4.0);
+        }
+      }
+      message = `Großer Applaus beim Nachbarschafts-Zaunfest! +${coins} 🪙 & extra Freude für alle Tiere!`;
+    } else if (eventId === 'goldenButterflies') {
+      coins = 10;
+      bells = 0;
+      this.coins += coins;
+      for (const pet of this.pets) {
+        if (
+          pet.state === 'sleep' ||
+          pet.state === 'carried' ||
+          pet.state === 'stairs' ||
+          pet.state === 'jump' ||
+          pet.mind.isLethargic
+        ) {
+          continue;
+        }
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.10, 0.16, 1.0);
+        if (!this._isRainBlockingPet(pet)) {
+          const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+          const spot = this._clampSafeFloor('garden', randRange(9.2, 13.4), randRange(-0.2, 2.2), petRadius);
+          this._releaseFurniture(pet);
+          pet.actionLabel = 'Jagt goldene Glücks-Schmetterlinge!';
+          pet.reason = 'Flitzt begeistert zum goldenen Schmetterlings-Schwarm im Garten';
+          this._setThought(pet, '🦋', 'Goldene Schmetterlinge!!', 4.6);
+          this._sendPetTo(pet, 'garden', spot.x, spot.z, pet.species === 'bird' ? 'fly' : 'gallop', {
+            type: 'exploreDone',
+            room: 'garden'
+          });
+        }
+      }
+      message = `Der goldene Schmetterlings-Schwarm verzaubert den Garten! (+${coins} 🪙)`;
+    }
+
+    this.activeHouseEvent = null;
+    this._nextEventAt = this.time + randRange(190, 260);
+
+    this._addJournal(def?.icon || '✨', message);
+    this.emit('coinGain', { amount: coins, reason: def?.title || 'Haus-Event', x: 0, y: 1.2, z: 0 });
+    this.emit('houseEventClaimed', { eventId, coins, bells, message });
+    this.emit('houseEventEnded', { eventId, claimed: true });
+    this.emit('stateChanged', { reason: 'houseEventClaimed', eventId });
+    this.save();
+
+    return { ok: true, eventId, coins, bells, message };
+  }
+};

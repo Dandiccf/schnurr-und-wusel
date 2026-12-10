@@ -1,0 +1,1011 @@
+/* ============================================================================
+   Schnurr & Wusel — 5/5 Responsive: Alle @media-Regeln in Original-Kaskade
+   ============================================================================ */
+
+/* ============================================================================
+   ALLE RESPONSIVE @MEDIA-REGELN SAUBER GANZ AM DATEIENDE (PERFEKTE KASKADE!)
+   ============================================================================ */
+
+@media (max-width: 1120px) {
+  .brand-title { display: none; }
+  .brand-pill { padding: 5px; }
+  .room-pill { min-height: 32px; padding: 5px 8px; }
+  .status-alert-bar { max-width: calc(100vw - 24px); }
+}
+
+/* ============================================================================
+   Touch-First iPad & iPhone HUD (<= 1024px):
+   - > 80 % freie 3D-Bühne
+   - Oben NUR 1 schmale ruhige Zeile (St. X · 🪙 · 🔔 | Ziel-Chip | 🐾 + ⚙️)
+   - Rechts vertikaler 5-Button-Etagen-Wechsler (#floor-rail)
+   - KEINE Werkzeug-Leiste (#tool-bar)
+   - Unten NUR 1 einzige 4-Button-Dock (🏠 Haus · 🐾 Tiere · 🛍️ Shop · 📖 Buch)
+   - Panels als luftige Bottom-Sheets (max-height: 62dvh)
+   ============================================================================ */
+@media (max-width: 1024px) {
+  /* 1) Oben: NUR 1 einzige, ruhige, schmale Zeile! */
+  .topbar {
+    top: calc(8px + var(--safe-top));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+  }
+  .topbar-left,
+  .brand-pill,
+  .room-pills,
+  .pet-switcher-pill,
+  .quick-actions {
+    display: none !important;
+  }
+  .topbar-right {
+    flex: 1 1 100%;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+  }
+
+  /* Links: 1 kompakte vereinte Pille (St. X · 🪙 · 🔔) */
+  .topbar-info-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 9px;
+    min-height: 40px;
+    border-radius: 999px;
+    background: rgba(253, 247, 237, 0.95);
+    border: 1.6px solid var(--wood-border);
+    box-shadow: var(--shadow-pill);
+    flex: 0 0 auto;
+  }
+  .topbar-info-cluster .progress-pill {
+    flex-direction: row;
+    align-items: center;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 3px 6px 3px 6px;
+    min-width: auto;
+    height: auto;
+    border-radius: 999px;
+    gap: 4px;
+    overflow: visible;
+  }
+  .topbar-info-cluster .progress-pill-bar {
+    display: none;
+  }
+  .topbar-info-cluster .progress-pill-top {
+    font-size: 0.78rem;
+    font-weight: 850;
+  }
+  .topbar-info-cluster .currency-group {
+    gap: 2px;
+    padding-left: 4px;
+    border-left: 1.5px solid rgba(186, 152, 114, 0.45);
+  }
+  .topbar-info-cluster .currency-pill {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 3px 6px;
+    height: auto;
+    font-size: 0.79rem;
+    gap: 4px;
+  }
+  .topbar-info-cluster .coin-dot {
+    width: 17px;
+    height: 17px;
+    font-size: 0.64rem;
+  }
+
+  /* Mitte: 1 winziger, einzeiliger, antippbarer Ziel-Chip */
+  .mobile-goal-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 240px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: rgba(255, 252, 246, 0.96);
+    border: 1.6px solid #dfa956;
+    box-shadow: var(--shadow-pill);
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #5c3416;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-goal-chip.is-ready {
+    background: linear-gradient(180deg, #fff6db, #fce09b);
+    border-color: #d98e25;
+    box-shadow: 0 0 0 2px rgba(233, 180, 54, 0.3), var(--shadow-pill);
+  }
+
+  /* Rechts: NUR 2 runde Buttons (🐾 Tier-Fokus + ⚙️ Menü) */
+  .mobile-top-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+  }
+  .mobile-pet-focus-btn,
+  .mobile-menu-btn {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 252, 246, 0.96);
+    border: 1.6px solid var(--wood-border);
+    box-shadow: var(--shadow-pill);
+    font-size: 1.12rem;
+    flex: 0 0 auto;
+  }
+  .pet-focus-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 2px solid #fcf5e8;
+    background: #ebb02e;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  }
+  .pet-focus-dot.urgent {
+    background: #e24e3d;
+    animation: pulseBadge 1.5s infinite;
+  }
+  .pet-focus-dot.wish {
+    background: #ebad2d;
+  }
+  .mobile-quick-menu {
+    display: block;
+    top: calc(56px + var(--safe-top));
+    right: calc(10px + var(--safe-right));
+  }
+  .mobile-quick-menu[hidden] {
+    display: none;
+  }
+
+  /* 2) Desktop-Ballast auf Touch/iPad komplett ausblenden -> >80 % ruhige 3D-Welt! */
+  .tool-bar,
+  .chapter-guide,
+  .quest-stack,
+  .status-alert-bar,
+  .cam-controls,
+  .moment-ticker {
+    display: none !important;
+  }
+
+  /* 3) Vertikaler Etagen-Wechsler am rechten Bildschirmrand (#floor-rail) */
+  .floor-rail {
+    position: absolute;
+    right: calc(10px + var(--safe-right));
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 19;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 6px;
+    border-radius: 999px;
+    background: rgba(253, 247, 237, 0.94);
+    border: 1.5px solid rgba(216, 190, 158, 0.88);
+    box-shadow: 0 6px 20px rgba(72, 46, 26, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+  .app.cozy-mode .floor-rail {
+    transform: translateY(-50%) translateX(20px);
+  }
+  .mobile-toy-fab {
+    display: flex;
+    right: calc(12px + var(--safe-right));
+    bottom: calc(82px + var(--safe-bottom));
+  }
+  .hide-seek-chip {
+    top: calc(58px + var(--safe-top));
+    max-width: calc(100vw - 24px);
+    padding: 6px 11px;
+    font-size: 0.76rem;
+    gap: 6px;
+  }
+  .floor-btn {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(255, 251, 243, 0.86);
+    border: 1.5px solid rgba(216, 190, 158, 0.8);
+    color: var(--wood-dark);
+    font-size: 0.73rem;
+    font-weight: 850;
+    line-height: 1;
+    transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+  .floor-btn .fb-icon {
+    font-size: 1.16rem;
+    line-height: 1;
+  }
+  .floor-btn .fb-label {
+    letter-spacing: -0.02em;
+  }
+  .floor-btn .fb-lock {
+    display: none;
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #fcf5e8;
+    border: 1.2px solid #d7bb96;
+    font-size: 0.62rem;
+    line-height: 15px;
+    text-align: center;
+  }
+  .floor-btn.locked {
+    opacity: 0.72;
+    background: rgba(242, 231, 214, 0.72);
+  }
+  .floor-btn.locked .fb-lock {
+    display: block;
+  }
+  .floor-btn.locked.can-afford {
+    opacity: 1;
+    background: linear-gradient(180deg, #fff6db, #fce09a);
+    border-color: #df9c3b;
+    box-shadow: inset 0 0 0 1.3px #df9c3b, 0 0 12px rgba(233, 180, 54, 0.45);
+    animation: roomCanAffordGlow 2.1s ease-in-out infinite;
+  }
+  .floor-btn.active {
+    background: linear-gradient(180deg, #eaa144, #d6842b);
+    border-color: #c2721c;
+    color: #fffdf8;
+    box-shadow: 0 3px 10px rgba(197, 118, 34, 0.36);
+  }
+  .floor-btn:active {
+    transform: scale(0.92);
+  }
+
+  /* 4) Unten: NUR EINE EINZIGE, ruhige 4-Button-Dock (🏠 Haus · 🐾 Tiere · 🛍️ Shop · 📖 Buch) */
+  .dock-desktop-only,
+  .dock-adopt-btn,
+  .dock-adopt-sep,
+  .dock-sep {
+    display: none !important;
+  }
+  .dock-mobile-only {
+    display: inline;
+  }
+  .bottom-dock {
+    bottom: calc(10px + var(--safe-bottom));
+    width: min(440px, calc(100vw - 20px));
+    max-width: 100%;
+    padding: 5px 6px;
+    gap: 4px;
+    border-radius: 26px;
+    background: rgba(253, 247, 237, 0.96);
+  }
+  .dock-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 4px;
+    min-height: 52px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    line-height: 1.1;
+    border-radius: 20px;
+  }
+  .dock-icon {
+    font-size: 1.24rem;
+    line-height: 1;
+  }
+  .dock-vet-badge {
+    top: 3px;
+    right: 14%;
+    min-width: 17px;
+    height: 17px;
+    font-size: 0.62rem;
+  }
+
+  /* 5) Antippbare Wunsch-Blasen & Overhead-Stack über 3D-Tieren: extra klar & gut treffbar */
+  .thought-bubble.pet-wish-bubble,
+  .pet-action-shortcut {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .thought-bubble.pet-wish-bubble .psp-icon,
+  .pet-action-shortcut .pas-icon {
+    font-size: 1.3rem;
+  }
+  .pet-thought-text {
+    max-width: 210px;
+    font-size: 0.75rem;
+  }
+
+  /* 6) Panels als moderne, luftige Bottom-Sheets (man sieht oben das 3D-Haus & die Tiere!) */
+  .modal-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    background: rgba(44, 27, 14, 0.28);
+    backdrop-filter: blur(2px);
+  }
+  #modal-sheet,
+  .modal-sheet {
+    width: 100%;
+    max-width: 720px;
+    max-height: 68dvh;
+    border-radius: 26px 26px 0 0;
+    border: none;
+    background: #faf4ea;
+    margin: 0 auto;
+    padding-bottom: var(--safe-bottom);
+    box-shadow: 0 -10px 36px rgba(48, 29, 14, 0.22);
+    animation: bottomSheetRise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  @keyframes bottomSheetRise {
+    from { transform: translateY(28px); opacity: 0.8; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .sheet-grabber {
+    display: block;
+    width: 42px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: rgba(125, 85, 61, 0.26);
+    margin: 9px auto 2px;
+    flex: 0 0 auto;
+  }
+  .modal-header {
+    padding: 8px 16px 8px;
+    gap: 8px;
+    flex: 0 0 auto;
+    background: #faf4ea;
+  }
+  .modal-header h2 {
+    font-size: 1.06rem;
+    line-height: 1.24;
+    min-width: 0;
+  }
+  .modal-tabs {
+    padding: 6px 14px 8px;
+    gap: 6px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    flex: 0 0 auto;
+    min-height: 46px;
+    align-items: center;
+    background: #faf4ea;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-tab {
+    padding: 7px 13px;
+    font-size: 0.8rem;
+    border-radius: 999px;
+    margin-bottom: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .modal-tab.active {
+    margin-bottom: 0;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(72, 46, 26, 0.1);
+  }
+  #modal-body,
+  .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 14px 28px;
+    background: #faf4ea;
+  }
+  .shop-grid-2col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pets-lite-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sticker-album-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  /* Ruhige Positionen für Event, Kontext-Banner, Focus-Banner, Toasts & Drawer */
+  .event-banner {
+    top: calc(56px + var(--safe-top));
+    right: calc(64px + var(--safe-right));
+    width: min(236px, calc(100vw - 80px));
+  }
+  .context-banner {
+    top: calc(56px + var(--safe-top));
+    max-width: calc(100vw - 20px);
+  }
+  .context-banner.expanded {
+    width: min(520px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    padding: 8px 10px 9px;
+    border-radius: 18px;
+    gap: 6px;
+  }
+  .context-banner.expanded .context-banner-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .context-banner.expanded .context-room-chips {
+    flex: 1 1 100%;
+    padding: 1px 0 2px;
+  }
+  .context-banner.expanded .context-banner-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .context-banner.expanded .context-confirm-btn,
+  .context-banner.expanded .context-cancel-btn {
+    min-height: 38px;
+  }
+  .context-banner.expanded .context-confirm-btn {
+    flex: 1 1 auto;
+  }
+  .pet-focus-banner {
+    bottom: calc(76px + var(--safe-bottom));
+    max-width: min(440px, calc(100vw - 74px));
+    padding: 5px 10px;
+    gap: 7px;
+    border-radius: 999px;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .pet-focus-banner .pfb-body {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .pet-focus-banner .pfb-top {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pet-focus-banner .pfb-mood {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.76rem;
+  }
+  .pet-focus-banner .pfb-cue,
+  .pet-focus-banner .pfb-room,
+  .pet-focus-banner .pfb-follow-badge {
+    display: none !important;
+  }
+  .pet-focus-banner .mini-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 5px 10px;
+    font-size: 0.75rem;
+    min-height: 32px;
+  }
+  .toast-stack {
+    top: calc(56px + var(--safe-top));
+    max-width: min(360px, calc(100vw - 24px));
+  }
+  .toast {
+    padding: 8px 13px;
+    font-size: 0.8rem;
+  }
+  .drawer {
+    top: calc(56px + var(--safe-top));
+    right: calc(10px + var(--safe-right));
+    max-height: calc(100dvh - 150px - var(--safe-top) - var(--safe-bottom));
+  }
+  .trick-trainer-overlay {
+    bottom: calc(76px + var(--safe-bottom));
+    width: min(440px, calc(100vw - 20px));
+  }
+
+  .radial-center-hub {
+    width: 64px;
+    height: 64px;
+  }
+  .radial-btn-circle {
+    width: 50px;
+    height: 50px;
+  }
+
+  .intro-backdrop {
+    padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom));
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+  .intro-card {
+    padding: 18px 16px 16px;
+    border-radius: 22px;
+    margin: auto 0;
+  }
+}
+
+/* iPhone Portrait & schmale Smartphones (<= 640px) — Zero Clipping & Zero Horizontal Overflow */
+@media (max-width: 640px) {
+  .topbar {
+    top: calc(6px + var(--safe-top));
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    gap: 5px;
+  }
+  .topbar-right {
+    gap: 5px;
+    min-height: 36px;
+  }
+  .topbar-info-cluster {
+    min-height: 36px;
+    padding: 2px 5px;
+  }
+  .topbar-info-cluster .progress-pill-top {
+    font-size: 0.72rem;
+  }
+  .topbar-info-cluster .currency-pill {
+    font-size: 0.73rem;
+    padding: 2px 4px;
+  }
+  .topbar-info-cluster .coin-dot {
+    width: 15px;
+    height: 15px;
+    font-size: 0.58rem;
+  }
+  .mobile-goal-chip {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 0.72rem;
+    max-width: 146px;
+  }
+  .mobile-top-actions {
+    gap: 5px;
+  }
+  .mobile-pet-focus-btn,
+  .mobile-menu-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1rem;
+  }
+  .floor-rail {
+    right: calc(6px + var(--safe-right));
+    padding: 4.5px;
+    gap: 5px;
+  }
+  .mobile-toy-fab {
+    right: calc(8px + var(--safe-right));
+    bottom: calc(74px + var(--safe-bottom));
+  }
+  .floor-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 0.7rem;
+  }
+  .bottom-dock {
+    bottom: calc(8px + var(--safe-bottom));
+    width: calc(100vw - 14px);
+    padding: 4px 5px;
+  }
+  .dock-btn {
+    min-height: 48px;
+    font-size: 0.69rem;
+  }
+  .dock-icon {
+    font-size: 1.16rem;
+  }
+  .pet-focus-banner {
+    bottom: calc(70px + var(--safe-bottom));
+    max-width: calc(100vw - 24px);
+    padding: 5px 9px;
+    gap: 6px;
+  }
+  .pet-focus-banner .pfb-actions {
+    padding-left: 7px;
+    gap: 4px;
+  }
+  .pet-focus-banner .mini-btn {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
+  /* iPhone: kompakte 1-zeilige Gedankenblase + knackiger Action-Button nebeneinander */
+  .pet-overhead-stack {
+    gap: 5px;
+  }
+  .pet-overhead-stack.has-action {
+    gap: 6px;
+  }
+  .pet-thought-text {
+    max-width: 146px;
+    padding: 4px 9px 4.5px 8px;
+    border-radius: 13px;
+    font-size: 0.71rem;
+    line-height: 1.22;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .pet-thought-text .ptt-icon {
+    font-size: 0.84rem;
+    margin-top: 0;
+  }
+  .pet-thought-text .ptt-body {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-line-clamp: unset;
+  }
+  .pet-action-shortcut {
+    min-width: 42px;
+    min-height: 42px;
+    width: 42px;
+    height: 42px;
+  }
+  .pet-action-shortcut .pas-icon {
+    font-size: 1.24rem;
+  }
+  .thought-bubble.village-bubble {
+    max-width: 162px;
+    font-size: 0.7rem;
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+  .thought-bubble.village-bubble .tb-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pets-roster-grid,
+  .pet-cards-grid,
+  .pets-lite-grid,
+  .helper-list-grid,
+  .card-grid,
+  .shop-grid,
+  .machines-grid,
+  .milestones-grid,
+  .moments-grid,
+  .polaroid-grid,
+  .sticker-wall-grid,
+  .sticker-grid,
+  .tricks-grid,
+  .trick-grid,
+  .trc-jury-grid,
+  .intro-starter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  #modal-sheet,
+  .modal-sheet {
+    max-height: 72dvh;
+  }
+  .shop-grid-2col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .shop-tile {
+    padding: 12px 9px 10px;
+    border-radius: 16px;
+  }
+  .shop-tile-visual {
+    width: 50px;
+    height: 50px;
+    font-size: 1.65rem;
+  }
+  .shop-tile-avatar {
+    width: 52px;
+    height: 52px;
+  }
+  .shop-tile-swatch {
+    width: 70px;
+    height: 46px;
+  }
+  .shop-tile .sheet-btn {
+    min-height: 40px;
+    padding: 7px 8px;
+    font-size: 0.77rem;
+  }
+  .sticker-album-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sticker-album-tile {
+    padding: 10px 6px 9px;
+  }
+  .sat-medal {
+    width: 42px;
+    height: 42px;
+    font-size: 1.4rem;
+  }
+  .pet-lite-card {
+    padding: 13px;
+  }
+  .pet-lite-actions .sheet-btn {
+    min-height: 40px;
+    padding: 7px 6px;
+    font-size: 0.77rem;
+  }
+  .pet-detail-nav {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pet-detail-nav .pet-bond-badge {
+    display: none;
+  }
+  .pdp-pill {
+    font-size: 0.72rem;
+    padding: 6px 5px;
+  }
+
+  .persona-card,
+  .pet-card,
+  .pet-card-v2 {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 12px;
+    overflow: hidden;
+    gap: 9px;
+  }
+  .shop-card,
+  .placed-furniture-section,
+  .placed-furn-row,
+  .machine-card,
+  .milestone-card,
+  .trick-card,
+  .sticker-tile,
+  .moment-sticker,
+  .polaroid,
+  .story-chapter-card,
+  .unlock-room-card,
+  .jukebox-hero,
+  .jukebox-track-card,
+  .progress-hero-card,
+  .next-goal-card,
+  .stickers-hero,
+  .machines-intro-banner,
+  .story-journey-section {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pet-v2-header,
+  .pet-v2-top,
+  .pet-head-left,
+  .pet-v2-identity,
+  .pet-v2-name-row,
+  .pet-card-v2-head,
+  .pet-zone,
+  .pet-tab-panel,
+  .vet-pass-box,
+  .species-traits-row,
+  .body-lang-box,
+  .manners-row,
+  .acc-picker-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .pet-head-left { gap: 8px; }
+  .pet-avatar-badge.lg { width: 44px; height: 44px; }
+  .pet-v2-name-row { flex-wrap: wrap; gap: 4px; }
+  .pet-v2-name-row h3 { font-size: 1.05rem; }
+  .pet-v2-sub { font-size: 0.72rem; word-break: break-word; }
+  .mood-pill { padding: 3px 8px; font-size: 0.7rem; }
+  .pet-v2-quick-actions,
+  .pet-card-v2-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-width: 0;
+    width: 100%;
+    gap: 4px;
+  }
+  .pet-v2-quick-actions .pqa-full { display: none; }
+  .pet-v2-quick-actions .pqa-short { display: inline; }
+  .pet-v2-quick-actions .small-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    padding: 6px 3px;
+    font-size: 0.67rem;
+    min-height: 34px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .core-needs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .core-need-tile { min-width: 0; padding: 6px 8px; }
+  .cnt-head { font-size: 0.71rem; gap: 4px; min-width: 0; }
+  .wellbeing-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .wb-chip { min-width: 0; padding: 6px 8px; }
+  .wb-label { font-size: 0.68rem; }
+  .pet-mini-tabs,
+  .pet-card-v2-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px;
+  }
+  .pet-mini-tab {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.18;
+    padding: 6px 5px;
+    font-size: 0.66rem;
+    min-height: 32px;
+  }
+  .axis-row {
+    grid-template-columns: minmax(0, 74px) minmax(40px, 1fr) minmax(0, 74px);
+    gap: 5px;
+    font-size: 0.66rem;
+  }
+  .acc-picker-row { flex-wrap: wrap; }
+  .acc-picker-row select { max-width: 100%; min-width: 0; }
+  .species-trait-pill,
+  .vet-stat-pill,
+  .vet-btn { white-space: normal; max-width: 100%; }
+  .vet-btn { font-size: 0.71rem; padding: 6px 10px; min-height: 32px; }
+  .mib-progress-wrap,
+  .ngc-body { min-width: 0; flex-basis: 100%; }
+  .talent-show-banner { flex-direction: column; align-items: stretch; }
+  .talent-show-cta { width: 100%; text-align: center; }
+  .progress-machines-cta { flex-direction: column; align-items: stretch; }
+  .pmc-btn { width: 100%; justify-content: center; }
+  .jukebox-hero { padding: 14px; }
+  .jukebox-hero-top { gap: 12px; }
+  .jukebox-vinyl { width: 62px; height: 62px; }
+  .jukebox-vinyl-label { width: 28px; height: 28px; font-size: 1rem; }
+  .jukebox-now-title { font-size: 1.08rem; }
+  .jukebox-track-card { flex-wrap: wrap; padding: 10px 12px; }
+  .jukebox-track-right { margin-left: auto; }
+  .drawer {
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    width: auto;
+    max-width: calc(100vw - 16px);
+    padding: 12px;
+    overflow-x: hidden;
+  }
+
+  .intro-backdrop {
+    padding: calc(10px + var(--safe-top)) 10px calc(10px + var(--safe-bottom));
+  }
+  #intro-card,
+  .intro-card {
+    max-height: 90dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 14px;
+    border-radius: 22px;
+  }
+  .intro-title { font-size: 1.32rem; }
+  .intro-starter-card {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    column-gap: 11px;
+    text-align: left;
+    align-items: center;
+    padding: 11px 36px 11px 12px;
+    min-width: 0;
+  }
+  .isc-avatar { width: 54px; height: 54px; margin: 0; }
+  .isc-meta { align-items: flex-start; gap: 2px; }
+  .isc-name-line { justify-content: flex-start; }
+  .isc-check { top: 50%; right: 10px; transform: translateY(-50%); }
+  .intro-name-row { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+  .intro-name-input { width: 100%; }
+  .intro-start-btn { width: 100%; min-width: 0; max-width: 100%; }
+  .sc-top { flex-wrap: wrap; }
+  .sc-reward-pill { margin-left: auto; }
+
+  .placed-furn-header { padding: 10px 12px; flex-wrap: wrap; gap: 6px; }
+  .placed-furn-hint { display: none; }
+  .placed-furn-body { padding: 8px 10px 10px; }
+  .placed-furn-grid { grid-template-columns: minmax(0, 1fr); max-height: 220px; }
+  .placed-furn-row { flex-wrap: wrap; padding: 9px 10px; }
+  .placed-furn-actions { width: 100%; justify-content: flex-end; gap: 6px; }
+  .placed-furn-btn { flex: 1 1 0; min-height: 40px; padding: 7px 8px; font-size: 0.76rem; }
+  .atmo-extras-grid { grid-template-columns: minmax(0, 1fr); }
+  .prog-ms-row { flex-wrap: wrap; }
+  .pms-btn { width: 100%; }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .tt-kbd {
+    display: none !important;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1620px) {
+  .brand-title {
+    display: none;
+  }
+  .brand-pill {
+    padding: 5px;
+    gap: 0;
+  }
+  .topbar {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .topbar-left {
+    gap: 6px;
+    min-width: 0;
+  }
+  .room-pills {
+    gap: 2px;
+    padding: 3px 4px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .room-pill {
+    padding: 5px 8px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
+  .topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pet-switcher-pill {
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+  .quick-actions {
+    gap: 5px;
+  }
+  .quick-actions .icon-btn,
+  .mobile-menu-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 0.96rem;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1240px) {
+  .room-pill {
+    padding: 4.5px 6.5px;
+    font-size: 0.71rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .mobile-goal-chip {
+    max-width: 112px;
+    font-size: 0.68rem;
+    padding: 0 7px;
+  }
+  .pet-v2-quick-actions .small-pill-btn {
+    font-size: 0.62rem;
+    padding: 6px 2px;
+  }
+}

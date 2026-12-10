@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js?v=19';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=19';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=19';
+} from '../data/catalog.js?v=20';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=20';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=20';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,7 +53,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=19';
+} from './navGraph.js?v=20';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -4334,22 +4334,23 @@ export class WorldSim {
       const maxRange =
         tool === 'treat'
           ? isFoodie
-            ? 18
+            ? 24
             : sameRoom
-              ? 12
-              : 7.5
+              ? 16
+              : 18
           : sameRoom
             ? (isWallLaser ? 8.8 : 7.2) + Math.max(0, pet.mind.traits.playfulness) * 1.1
             : 4.5;
 
       const floorDelta = Math.abs(ROOMS[pet.room].floorY - ROOMS[toyRoom].floorY);
       const canClimbForToy =
-        toyRoom === 'loft' &&
-        this.unlockedRooms.has('loft') &&
-        (pet.room === 'living' || pet.room === 'kitchen') &&
-        (tool === 'treat' || tool === 'ball' || tool === 'laser' || tool === 'ribbon');
+        (tool === 'treat' && this.unlockedRooms.has(toyRoom) && d <= 22.0) ||
+        (toyRoom === 'loft' &&
+          this.unlockedRooms.has('loft') &&
+          (pet.room === 'living' || pet.room === 'kitchen') &&
+          (tool === 'ball' || tool === 'laser' || tool === 'ribbon'));
       if (floorDelta > 1.0 && !(tool === 'treat' && isFoodie) && !canClimbForToy) continue;
-      if (d > (canClimbForToy ? 18.0 : maxRange) && !matchesRequest) continue;
+      if (d > (canClimbForToy ? 22.0 : maxRange) && !matchesRequest) continue;
 
       const interestScore = pet.mind.interest(tool === 'treat' ? 'treat' : tool === 'laser' ? 'laser' : 'toy', this.time);
       if (interestScore < 0.25 && tool !== 'treat' && !matchesRequest) continue;
@@ -8977,25 +8978,40 @@ export class WorldSim {
     pet._fullLogShown = false;
     const isFoodie = pet.mind.hasQuirk('foodie');
     let best = null;
-    let bestDist = Infinity;
+    let bestScore = Infinity;
     for (const treat of this.treats) {
       if (treat.eaten) continue;
-      const canSmellLoftTreat =
-        treat.room === 'loft' &&
-        this.unlockedRooms.has('loft') &&
-        (pet.room === 'living' || pet.room === 'kitchen');
-      if (!isFoodie && treat.room !== pet.room && !canSmellLoftTreat) {
-        const floorDelta = Math.abs(ROOMS[pet.room].floorY - ROOMS[treat.room].floorY);
-        if (floorDelta > 1) continue;
-        if (distXZ(pet.x, pet.z, treat.x, treat.z) > 6.5) continue;
-      }
+      if (!this.unlockedRooms.has(treat.room)) continue;
       const d = distXZ(pet.x, pet.z, treat.x, treat.z);
-      if (d < bestDist) {
-        bestDist = d;
+      const floorDelta = Math.abs((ROOMS[pet.room]?.floorY ?? 0) - (ROOMS[treat.room]?.floorY ?? 0));
+      const maxDist = isFoodie ? 28 : treat.room === pet.room ? 18 : floorDelta > 1 ? 18 : 16;
+      if (d > maxDist) continue;
+      // Leckerlis im selben Raum klar bevorzugen, andere Räume/Etagen aber zuverlässig wittern!
+      const score = d + (treat.room === pet.room ? 0 : 4.5) + (floorDelta > 1 ? 3.5 : 0);
+      if (score < bestScore) {
+        bestScore = score;
         best = treat;
       }
     }
     return best;
+  }
+
+  consumeTreatNear(x, z, pet) {
+    if (!pet) return null;
+    const desire = pet.mind.evaluateTreatDesire(this.time);
+    if (desire.level === 'full') return null;
+    const treat = this.treats.find(
+      (t) => !t.eaten && Math.hypot(t.x - x, t.z - z) < 0.95 && Math.abs((t.y ?? 0) - (pet.y ?? 0)) < 0.8
+    );
+    if (!treat) return null;
+    treat.eaten = true;
+    pet.mind.eatTreat(0.28);
+    pet.mind.happiness = clamp(pet.mind.happiness + 0.16, 0, 1);
+    pet.mind.addBond(1.6);
+    this.recordQuestEvent('treat', 1);
+    this.emit('treatEaten', { treatId: treat.id, x: treat.x, y: treat.y, z: treat.z, petId: pet.id });
+    this.emit('stateChanged', { reason: 'treatEaten' });
+    return treat;
   }
 
   // ---------------------------------------------------------------------------
@@ -11528,8 +11544,10 @@ export class WorldSim {
             break;
           }
           treat.eaten = true;
+          this.emit('treatEaten', { treatId: treat.id, x: treat.x, y: treat.y, z: treat.z, petId: pet.id });
+          const hasMoreTreats = this.treats.some((t) => !t.eaten && t.id !== treat.id);
           pet.state = 'eat';
-          pet.stateTimer = randRange(9.0, 13.0);
+          pet.stateTimer = hasMoreTreats ? randRange(2.2, 3.2) : randRange(4.8, 7.2);
           pet.squash = 1.18;
           const eatRes = pet.mind.eatTreat(0.30);
           if (this.time - (pet._lastTreatEatenAt || -999) <= 95) {

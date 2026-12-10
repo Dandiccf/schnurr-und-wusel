@@ -1,16 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=19';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=19';
-import { WorldSim } from './sim/worldSim.js?v=19';
-import { HouseBuilder } from './render/houseBuilder.js?v=19';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=19';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=19';
-import * as PetMeshMod from './render/petMesh.js?v=19';
-import { PetMesh } from './render/petMesh.js?v=19';
-import { EffectsManager } from './render/effects.js?v=19';
-import { CameraRig } from './render/cameraRig.js?v=19';
-import { SoundEngine } from './audio/soundEngine.js?v=19';
-import { HudController } from './ui/hud.js?v=19';
+import * as Catalog from './data/catalog.js?v=20';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=20';
+import { WorldSim } from './sim/worldSim.js?v=20';
+import { HouseBuilder } from './render/houseBuilder.js?v=20';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=20';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=20';
+import * as PetMeshMod from './render/petMesh.js?v=20';
+import { PetMesh } from './render/petMesh.js?v=20';
+import { EffectsManager } from './render/effects.js?v=20';
+import { CameraRig } from './render/cameraRig.js?v=20';
+import { SoundEngine } from './audio/soundEngine.js?v=20';
+import { HudController } from './ui/hud.js?v=20';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2623,9 +2623,14 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
     const rc = ROOMS[targetRoom]?.center || { x: -5.5, z: 0.4 };
     const fy = ROOMS[targetRoom]?.floorY ?? 0;
     for (let i = 0; i < Math.min(3, ev.treatsToSpawn); i++) {
-      const tx = rc.x + (i - 1) * 0.7;
-      const tz = rc.z + 0.5;
-      effects.spawnTreat?.([tx, fy + 0.12, tz]);
+      const tx = rc.x + (i - 1) * 0.75;
+      const tz = rc.z + 0.55;
+      const spawned = sim.spawnTreatAt?.(tx, fy, tz, targetRoom);
+      if (spawned && spawned.ok !== false) {
+        const dest = new THREE.Vector3(spawned.x ?? tx, spawned.y ?? fy, spawned.z ?? tz);
+        const from = new THREE.Vector3(gx, fy + 1.9, gz);
+        effects.throwTreat?.(from, dest);
+      }
     }
   }
   effects.spawnSparkles([gx, 1.15, gz], 16, ev.accent || '#ffe07d');
@@ -2650,6 +2655,25 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
     hud.toast(`${ev.icon || '🎁'} ${ev.title || 'Überraschung!'} (${rewards.join(' · ')})`, 'reward');
   }
   hud.refreshAll();
+});
+
+sim.on('treatEaten', ({ x, y, z } = {}) => {
+  const activeToysNow = effects.getActiveToys?.();
+  if (activeToysNow?.treats?.length) {
+    let best = null;
+    let bestD = 1.35;
+    for (const t of activeToysNow.treats) {
+      const d = Math.hypot((t.x ?? 0) - (x ?? 0), (t.z ?? 0) - (z ?? 0));
+      if (d < bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    if (best) {
+      effects.consumeTreat(best.id);
+    }
+  }
+  sound.playCrunch?.();
 });
 
 sim.on('relationshipLevelUp', (ev = {}) => {
@@ -4946,9 +4970,14 @@ canvas.addEventListener('pointerup', (e) => {
         hud.toast('🍤 Es liegen schon genug Leckerlis bereit – lass die Bande erstmal knuspern!');
         return;
       }
-      const from = cameraRig.camera.position.clone().lerp(floorHit.point, 0.45);
-      from.y = Math.max(floorHit.point.y + 1.6, 2.0);
-      effects.throwTreat(from, floorHit.point);
+      const treatDest = new THREE.Vector3(
+        treatRes?.x ?? floorHit.point.x,
+        treatRes?.y ?? floorHit.point.y,
+        treatRes?.z ?? floorHit.point.z
+      );
+      const from = cameraRig.camera.position.clone().lerp(treatDest, 0.45);
+      from.y = Math.max(treatDest.y + 1.6, 2.0);
+      effects.throwTreat(from, treatDest);
       sound.playPop();
       if (e.pointerType === 'touch') spawnTouchRipple(e.clientX, e.clientY, 'treat');
       return;
@@ -5361,17 +5390,21 @@ function animate(now) {
     simToy = { tool: 'ball', pos: activeToys.ball };
   }
 
-  // Prüfen ob ein Tier ein Leckerli erreicht hat (für 3D-Cleanup)
+  // Prüfen ob ein hungriges/appetitliches Tier direkt über ein 3D-Leckerli läuft (synchron mit sim.treats!)
   if (activeToys.treats && activeToys.treats.length) {
     for (const t of activeToys.treats) {
       for (const pet of sim.pets) {
-        if (Math.hypot(pet.x - t.x, pet.z - t.z) < 0.72 && Math.abs(pet.y - t.y) < 0.6) {
+        if (Math.hypot(pet.x - t.x, pet.z - t.z) < 0.58 && Math.abs(pet.y - t.y) < 0.6) {
+          if (pet.mind?.evaluateTreatDesire?.(sim.time)?.level === 'full') continue;
+          const eaten = sim.consumeTreatNear?.(t.x, t.z, pet);
           effects.consumeTreat(t.id);
           effects.spawnCrumbs([t.x, t.y + 0.15, t.z], 6);
           sound.playCrunch();
-          pet.mind.hunger = Math.max(0, pet.mind.hunger - 0.18);
-          pet.mind.happiness = Math.min(1, pet.mind.happiness + 0.14);
-          pet.mind.addBond(1.2);
+          if (!eaten) {
+            pet.mind.hunger = Math.max(0, pet.mind.hunger - 0.18);
+            pet.mind.happiness = Math.min(1, pet.mind.happiness + 0.14);
+            pet.mind.addBond(1.2);
+          }
           break;
         }
       }

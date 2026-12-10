@@ -446,6 +446,62 @@ export const NAV_SURFACE_NODES = [
     topic: 'scratch',
     icon: '🧗',
     isWallShelf: true
+  },
+  {
+    id: 'kitchen_herb_table',
+    room: 'kitchen',
+    x: 0.20,
+    y: 0.66,
+    z: -2.10,
+    approachX: 0.20,
+    approachZ: -1.32,
+    species: ['cat', 'bird'],
+    label: 'Auf dem Kräutertisch',
+    topic: 'kitchen',
+    icon: '🌿',
+    surfaceGroup: 'kitchen_herb_table'
+  },
+  {
+    id: 'kitchen_counter_left',
+    room: 'kitchen',
+    x: 1.24,
+    y: 1.045,
+    z: -2.96,
+    approachX: 1.24,
+    approachZ: -2.18,
+    species: ['cat'],
+    label: 'Links auf der Küchenzeile',
+    topic: 'kitchen',
+    icon: '🍳',
+    surfaceGroup: 'kitchen_counter'
+  },
+  {
+    id: 'kitchen_counter_mid',
+    room: 'kitchen',
+    x: 1.78,
+    y: 1.045,
+    z: -2.96,
+    approachX: 2.25,
+    approachZ: -2.18,
+    species: ['cat'],
+    label: 'Mitten auf der Küchenzeile',
+    topic: 'kitchen',
+    icon: '🍳',
+    surfaceGroup: 'kitchen_counter'
+  },
+  {
+    id: 'kitchen_counter_glass',
+    room: 'kitchen',
+    x: 3.38,
+    y: 1.045,
+    z: -2.98,
+    approachX: 3.45,
+    approachZ: -2.18,
+    species: ['cat'],
+    label: 'Auf der Küchenzeile beim Wasserglas',
+    topic: 'kitchen',
+    icon: '🥛',
+    surfaceGroup: 'kitchen_counter'
   }
 ];
 
@@ -477,6 +533,20 @@ export function isCouchNode(node) {
 export function isCouchSeatNode(node) {
   if (!node) return false;
   return node.id === 'couch_left' || node.id === 'couch_mid' || node.id === 'couch_right';
+}
+
+export function isKitchenCounterNode(node) {
+  if (!node) return false;
+  return node.surfaceGroup === 'kitchen_counter' || String(node.id).startsWith('kitchen_counter_');
+}
+
+export function isKitchenHerbTableNode(node) {
+  if (!node) return false;
+  return node.id === 'kitchen_herb_table' || node.surfaceGroup === 'kitchen_herb_table';
+}
+
+export function isKitchenSurfaceNode(node) {
+  return isKitchenCounterNode(node) || isKitchenHerbTableNode(node);
 }
 
 // -----------------------------------------------------------------------------
@@ -1042,7 +1112,8 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
 // -----------------------------------------------------------------------------
 const WALK_SURFACE_PAIRS = [
   ['couch_left', 'couch_mid'],
-  ['couch_mid', 'couch_right']
+  ['couch_mid', 'couch_right'],
+  ['kitchen_counter_left', 'kitchen_counter_mid']
 ];
 
 const CAT_FLOOR_ENTRY_IDS = new Set([
@@ -1052,7 +1123,11 @@ const CAT_FLOOR_ENTRY_IDS = new Set([
   'couch_arm_r',
   'shelf_low',
   'bedroom_bed',
-  'atelier_skywalk'
+  'atelier_skywalk',
+  'kitchen_herb_table',
+  'kitchen_counter_left',
+  'kitchen_counter_mid',
+  'kitchen_counter_glass'
 ]);
 
 const CAT_STATIC_JUMP_PAIRS = [
@@ -1066,7 +1141,9 @@ const CAT_STATIC_JUMP_PAIRS = [
   ['couch_back', 'window'],
   ['couch_back', 'couch_left'],
   ['couch_back', 'couch_right'],
-  ['couch_back', 'shelf_low']
+  ['couch_back', 'shelf_low'],
+  ['kitchen_herb_table', 'kitchen_counter_left'],
+  ['kitchen_counter_mid', 'kitchen_counter_glass']
 ];
 
 const DOG_RABBIT_FLOOR_ENTRY_IDS = new Set(['couch_left', 'couch_mid', 'couch_right', 'bedroom_bed']);
@@ -1186,7 +1263,12 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
       if (!na || !nb) continue;
       const d3 = dist3D(na.x, na.y, na.z, nb.x, nb.y, nb.z);
       const bothShelves = na.isWallShelf && nb.isWallShelf;
-      const cost = bothShelves ? 0.65 + d3 * 0.35 : 0.95 + d3 * 0.45;
+      const isKitchenChain = isKitchenSurfaceNode(na) && isKitchenSurfaceNode(nb);
+      const cost = bothShelves
+        ? 0.65 + d3 * 0.35
+        : isKitchenChain
+          ? 0.52 + d3 * 0.28
+          : 0.95 + d3 * 0.45;
       addBidirectional(a, b, 'jump', cost);
     }
 

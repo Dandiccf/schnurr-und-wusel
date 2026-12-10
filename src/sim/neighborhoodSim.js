@@ -61,6 +61,78 @@ const WALKER_DEFS = [
   { id: 'otto', name: 'Nachbar Otto', speed: 1.25 }
 ];
 
+export const SHOP_DELIVERY_COOLDOWN_SEC = 95;
+
+export const SHOP_DELIVERY_DEFS = {
+  bakery: {
+    shopId: 'bakery',
+    characterId: 'bruno',
+    senderName: 'Bäcker Bruno',
+    shopName: 'Bäckerei Krümel',
+    icon: '🥐',
+    speechIcon: '🥐',
+    walkSpeech: 'Frische Knusper-Leckerlis für euch!',
+    arriveSpeech: 'Frische Knusper-Leckerlis für euch!',
+    farewellSpeech: 'Lasst es euch schmecken, ihr Lieben!',
+    startPos: [-13.0, 0, 5.82],
+    targetPos: [3.4, 0, 5.82],
+    insideFencePos: [3.4, 0, 4.15],
+    transitZ: 6.58,
+    speed: 3.35,
+    cooldownMessage: (sec) =>
+      `🥐 „Bäcker Bruno schiebt gerade frische Brezeln in den Ofen – in ${sec} Sek. wieder bereit!“`,
+    busyMessage: '🥐 „Bäcker Bruno ist schon mit dem Keks-Korb zu euch unterwegs!“'
+  },
+  iceCream: {
+    shopId: 'iceCream',
+    characterId: 'bella',
+    senderName: 'Eis-Bella',
+    shopName: 'Eis-Bude Bella',
+    icon: '🍨',
+    speechIcon: '🍨',
+    walkSpeech: 'Kühles Tier-Eis für die ganze Bande!',
+    arriveSpeech: 'Kühles Tier-Eis für die ganze Bande!',
+    farewellSpeech: 'Bis zum nächsten Schleck-Besuch!',
+    startPos: [-11.5, 0, 6.36],
+    targetPos: [4.5, 0, 5.82],
+    insideFencePos: [4.5, 0, 4.15],
+    transitZ: 6.58,
+    speed: 3.25,
+    cooldownMessage: (sec) =>
+      `🍨 „Eis-Bella rührt gerade frisches Tier-Eis an – in ${sec} Sek. wieder bereit!“`,
+    busyMessage: '🍨 „Eis-Bella ist schon mit einer kühlen Eis-Überraschung unterwegs!“'
+  },
+  florist: {
+    shopId: 'florist',
+    characterId: 'liesl',
+    senderName: 'Blumen-Liesl',
+    shopName: 'Blumen-Liesl',
+    icon: '🌷',
+    speechIcon: '💐',
+    walkSpeech: 'Ein bunter Blumen-Gruß für euch!',
+    arriveSpeech: 'Ein bunter Blumen-Gruß für euch!',
+    farewellSpeech: 'Genießt den frischen Blütenduft!',
+    startPos: [24.5, 0, 5.82],
+    targetPos: [14.5, 0, 5.82],
+    insideFencePos: [14.5, 0, 4.15],
+    transitZ: 6.52,
+    speed: 2.45,
+    cooldownMessage: (sec) =>
+      `🌷 „Blumen-Liesl bindet gerade einen frischen Wiesenstrauß – in ${sec} Sek. wieder bereit!“`,
+    busyMessage: '💐 „Blumen-Liesl spaziert schon mit ihrem Blumenstrauß über die Brücke!“'
+  }
+};
+
+function normalizeShopId(shopId) {
+  const key = String(shopId || '').trim();
+  if (SHOP_DELIVERY_DEFS[key]) return key;
+  const low = key.toLowerCase();
+  if (low === 'bakery' || low === 'bäckerei' || low === 'baeckerei' || low === 'kruemel') return 'bakery';
+  if (low === 'icecream' || low === 'ice_cream' || low === 'ice-cream' || low === 'eisladen' || low === 'eisbude') return 'iceCream';
+  if (low === 'florist' || low === 'flowershop' || low === 'flower_shop' || low === 'flowers' || low === 'blumenladen' || low === 'blumenliesl') return 'florist';
+  return null;
+}
+
 const POSTCARD_POOL = [
   {
     sender: 'Bäckerin Clara',
@@ -279,6 +351,43 @@ export class NeighborhoodSim {
         _cooldown: 17.0
       }
     };
+
+    // Nachbarschafts-Laden-Lieferanten (Bäcker Bruno, Eis-Bella, Blumen-Liesl)
+    this.onShopDeliveryArrived = null;
+    this.delivery = null;
+    this._shopCooldownUntil = {
+      bakery: 0,
+      iceCream: 0,
+      florist: 0
+    };
+    this.shopDeliveries = Object.values(SHOP_DELIVERY_DEFS).map((def) => ({
+      id: def.characterId,
+      characterId: def.characterId,
+      shopId: def.shopId,
+      name: def.senderName,
+      senderName: def.senderName,
+      shopName: def.shopName,
+      icon: def.icon,
+      speechIcon: def.speechIcon,
+      speed: def.speed,
+      transitZ: def.transitZ,
+      startPos: [...def.startPos],
+      targetPos: [...def.targetPos],
+      insideFencePos: [...def.insideFencePos],
+      active: false,
+      state: 'away', // 'away' | 'arriving' | 'delivering' | 'leaving'
+      phase: 'away', // 'away' | 'approaching' | 'at_fence' | 'leaving'
+      arrived: false,
+      carryingGoodie: false,
+      x: def.startPos[0],
+      z: def.startPos[2],
+      yaw: def.targetPos[0] >= def.startPos[0] ? Math.PI / 2 : -Math.PI / 2,
+      waving: false,
+      delighted: false,
+      speech: { icon: '', text: '', until: 0 },
+      _waypoints: [],
+      _holdTimer: 0
+    }));
   }
 
   _isDaytime(hour) {
@@ -369,6 +478,29 @@ export class NeighborhoodSim {
         dirX: w.state === 'walking' ? w._dir : 0,
         prevX: w.x,
         prevZ: w.z
+      });
+    }
+
+    for (const d of this.shopDeliveries) {
+      if (!d.active || d.phase === 'away') continue;
+      let dirX = 0;
+      if ((d.phase === 'approaching' || d.phase === 'leaving') && d._waypoints && d._waypoints.length > 0) {
+        const dx = d._waypoints[0].x - d.x;
+        if (Math.abs(dx) > 0.12) dirX = Math.sign(dx);
+      }
+      list.push({
+        id: d.id,
+        kind: 'shopDelivery',
+        actor: d,
+        walking: d.phase === 'approaching' || d.phase === 'leaving',
+        anchored: d.phase === 'at_fence',
+        softAnchored: false,
+        isSitting: false,
+        isAtMailbox: false,
+        baseLaneZ: d.transitZ,
+        dirX,
+        prevX: d.x,
+        prevZ: d.z
       });
     }
 
@@ -1059,6 +1191,224 @@ export class NeighborhoodSim {
     }
   }
 
+  _buildShopDeliveryApproachWaypoints(def) {
+    const [sx, , sz] = def.startPos;
+    const [tx, , tz] = def.targetPos;
+    const wps = [];
+    if (Math.abs(sz - def.transitZ) > 0.12) {
+      wps.push({ x: sx, z: def.transitZ, transit: true });
+    }
+    wps.push({ x: tx, z: def.transitZ, transit: true });
+    wps.push({ x: tx, z: tz, transit: false });
+    return wps;
+  }
+
+  _buildShopDeliveryLeaveWaypoints(def) {
+    const [sx, , sz] = def.startPos;
+    const [tx] = def.targetPos;
+    const wps = [
+      { x: tx, z: def.transitZ, transit: true },
+      { x: sx, z: def.transitZ, transit: true },
+      { x: sx, z: sz, transit: false }
+    ];
+    return wps;
+  }
+
+  _estimateWaypointsDuration(startX, startZ, waypoints, speed) {
+    let dist = 0;
+    let cx = startX;
+    let cz = startZ;
+    for (const wp of waypoints) {
+      dist += distXZ(cx, cz, wp.x, wp.z);
+      cx = wp.x;
+      cz = wp.z;
+    }
+    return dist / Math.max(0.5, speed || 2.5);
+  }
+
+  getShopCooldownRemaining(shopId) {
+    const canonical = normalizeShopId(shopId);
+    if (!canonical) return 0;
+    return Math.max(0, (this._shopCooldownUntil[canonical] || 0) - this.time);
+  }
+
+  triggerShopDelivery(shopId) {
+    const canonical = normalizeShopId(shopId);
+    if (!canonical) {
+      return {
+        ok: false,
+        onCooldown: false,
+        busy: false,
+        remainingSec: 0,
+        shopName: '',
+        message: 'Diesen Nachbarschafts-Laden kennen wir noch nicht.'
+      };
+    }
+
+    const def = SHOP_DELIVERY_DEFS[canonical];
+    const actor = this.shopDeliveries.find((d) => d.shopId === canonical);
+    if (!actor) {
+      return { ok: false, onCooldown: false, busy: false, remainingSec: 0, shopName: def.shopName, message: def.busyMessage };
+    }
+
+    const remaining = Math.max(0, (this._shopCooldownUntil[canonical] || 0) - this.time);
+    const remainingSec = Math.ceil(remaining);
+
+    // Falls der Lieferant gerade schon auf dem Hinweg oder am Zaun ist -> freundlich melden!
+    if (actor.active && (actor.phase === 'approaching' || actor.phase === 'at_fence')) {
+      return {
+        ok: false,
+        onCooldown: false,
+        busy: true,
+        remainingSec,
+        shopId: canonical,
+        characterId: def.characterId,
+        senderName: def.senderName,
+        shopName: def.shopName,
+        icon: def.icon,
+        message: def.busyMessage
+      };
+    }
+
+    // Gemütlicher 95-Sekunden-Cooldown pro Laden
+    if (remaining > 0) {
+      return {
+        ok: false,
+        onCooldown: true,
+        busy: false,
+        remainingSec,
+        shopId: canonical,
+        characterId: def.characterId,
+        senderName: def.senderName,
+        shopName: def.shopName,
+        icon: def.icon,
+        message: def.cooldownMessage(remainingSec)
+      };
+    }
+
+    const wps = this._buildShopDeliveryApproachWaypoints(def);
+    const etaSec = Math.max(3, Math.round(this._estimateWaypointsDuration(def.startPos[0], def.startPos[2], wps, def.speed)));
+
+    this._shopCooldownUntil[canonical] = this.time + SHOP_DELIVERY_COOLDOWN_SEC;
+
+    actor.active = true;
+    actor.phase = 'approaching';
+    actor.state = 'arriving';
+    actor.arrived = false;
+    actor.carryingGoodie = true;
+    actor.x = def.startPos[0];
+    actor.z = def.startPos[2];
+    actor.yaw = def.targetPos[0] >= def.startPos[0] ? Math.PI / 2 : -Math.PI / 2;
+    actor.waving = false;
+    actor.delighted = false;
+    actor._holdTimer = 0;
+    actor._waypoints = wps;
+    this._setSpeech(actor, def.speechIcon, `${def.senderName}: „${def.walkSpeech}“`, etaSec + 2.5);
+
+    this.delivery = {
+      shopId: canonical,
+      characterId: def.characterId,
+      senderName: def.senderName,
+      shopName: def.shopName,
+      icon: def.icon,
+      arrived: false,
+      startedAt: this.time,
+      etaSec
+    };
+
+    return {
+      ok: true,
+      shopId: canonical,
+      characterId: def.characterId,
+      senderName: def.senderName,
+      shopName: def.shopName,
+      icon: def.icon,
+      etaSec
+    };
+  }
+
+  _stepShopDeliveries(dt, events) {
+    for (const d of this.shopDeliveries) {
+      this._clearExpiredSpeech(d);
+      if (!d.active || d.phase === 'away') continue;
+
+      const def = SHOP_DELIVERY_DEFS[d.shopId];
+      if (d.phase === 'approaching') {
+        const arrived = this._moveAlongWaypoints(d, dt, d.transitZ, false);
+        if (arrived) {
+          d.phase = 'at_fence';
+          d.state = 'delivering';
+          d.arrived = true;
+          d.x = d.targetPos[0];
+          d.z = d.targetPos[2];
+          d.yaw = Math.PI;
+          d.waving = true;
+          d.delighted = true;
+          d._holdTimer = 6.0;
+          this._setSpeech(d, def.speechIcon, `${def.senderName}: „${def.arriveSpeech}“`, 6.2);
+
+          if (this.delivery && this.delivery.shopId === d.shopId) {
+            this.delivery.arrived = true;
+          }
+
+          const payload = {
+            shopId: d.shopId,
+            characterId: d.characterId,
+            senderName: d.senderName,
+            shopName: d.shopName,
+            icon: d.icon,
+            speechIcon: d.speechIcon,
+            x: d.x,
+            z: d.z,
+            insideFencePos: [...d.insideFencePos]
+          };
+          events.push({
+            type: 'shopDeliveryArrived',
+            ...payload
+          });
+          if (typeof this.onShopDeliveryArrived === 'function') {
+            try {
+              this.onShopDeliveryArrived(payload);
+            } catch (_) {
+              // Callback-Fehler dürfen die Simulation nie anhalten
+            }
+          }
+        }
+      } else if (d.phase === 'at_fence') {
+        d.x = d.targetPos[0];
+        d.z = d.targetPos[2];
+        d.yaw = lerpAngle(d.yaw, Math.PI, dt * 8);
+        d.waving = true;
+        d.delighted = true;
+        d._holdTimer -= dt;
+        if (d._holdTimer <= 0) {
+          d.phase = 'leaving';
+          d.state = 'leaving';
+          d.waving = false;
+          d.delighted = false;
+          d.carryingGoodie = false;
+          d._waypoints = this._buildShopDeliveryLeaveWaypoints(def);
+          this._setSpeech(d, '👋', `${def.senderName}: ${def.farewellSpeech}`, 3.8);
+        }
+      } else if (d.phase === 'leaving') {
+        const done = this._moveAlongWaypoints(d, dt, d.transitZ, false);
+        if (done) {
+          d.active = false;
+          d.phase = 'away';
+          d.state = 'away';
+          d.waving = false;
+          d.delighted = false;
+          d.carryingGoodie = false;
+          d.x = d.startPos[0];
+          d.z = d.startPos[2];
+          if (this.delivery && this.delivery.shopId === d.shopId) {
+            this.delivery = null;
+          }
+        }
+      }
+    }
+  }
+
   _pushOutOfObstacles(ped) {
     if (ped.anchored && !ped.isSitting) return;
     if (ped.isSitting) return;
@@ -1278,6 +1628,7 @@ export class NeighborhoodSim {
     this._stepVisitors(safeDt, hour, weather, pets, events);
     this._stepMailman(safeDt, hour, events);
     this._stepWalkers(safeDt, hour);
+    this._stepShopDeliveries(safeDt, events);
     this._resolvePedestrianCollisions(safeDt, preSnapshots);
     this._stepVehicles(safeDt, hour);
 
@@ -1426,10 +1777,55 @@ export class NeighborhoodSim {
     };
   }
 
+  _serializeShopDelivery(d) {
+    return {
+      id: d.id,
+      characterId: d.characterId,
+      shopId: d.shopId,
+      name: d.name,
+      senderName: d.senderName,
+      shopName: d.shopName,
+      icon: d.icon,
+      active: d.active,
+      visible: d.active,
+      state: d.state,
+      phase: d.phase,
+      arrived: d.arrived,
+      carryingGoodie: d.carryingGoodie,
+      x: d.x,
+      z: d.z,
+      yaw: d.yaw,
+      waving: d.waving,
+      delighted: d.delighted,
+      targetPos: [...d.targetPos],
+      insideFencePos: [...d.insideFencePos],
+      speech: {
+        icon: d.speech.icon,
+        text: d.speech.text,
+        until: d.speech.until
+      }
+    };
+  }
+
   getState() {
     const visitors = this.visitors.map((v) => this._serializeVisitor(v));
     const fenceVisitors = visitors.filter((v) => v.state === 'watching');
     const m = this.mailman;
+    const walkers = this.walkers.map((w) => ({
+      id: w.id,
+      name: w.name,
+      active: w.active,
+      state: w.state,
+      x: w.x,
+      z: w.z,
+      yaw: w.yaw
+    }));
+    const shopDeliveries = this.shopDeliveries.map((d) => this._serializeShopDelivery(d));
+    const activeDeliveries = shopDeliveries.filter((d) => d.active);
+    const byCharId = {};
+    for (const d of shopDeliveries) {
+      byCharId[d.id] = d;
+    }
 
     return {
       visitors,
@@ -1449,15 +1845,18 @@ export class NeighborhoodSim {
           until: m.speech.until
         }
       },
-      walkers: this.walkers.map((w) => ({
-        id: w.id,
-        name: w.name,
-        active: w.active,
-        state: w.state,
-        x: w.x,
-        z: w.z,
-        yaw: w.yaw
-      })),
+      walkers,
+      npcs: [...walkers, ...shopDeliveries],
+      shopDeliveries,
+      deliveries: shopDeliveries,
+      activeDeliveries,
+      delivery: this.delivery ? { ...this.delivery } : null,
+      shopCooldowns: {
+        bakery: Math.ceil(this.getShopCooldownRemaining('bakery')),
+        iceCream: Math.ceil(this.getShopCooldownRemaining('iceCream')),
+        florist: Math.ceil(this.getShopCooldownRemaining('florist'))
+      },
+      ...byCharId,
       vehicles: {
         bike: {
           active: this.vehicles.bike.active,

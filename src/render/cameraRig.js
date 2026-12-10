@@ -542,24 +542,101 @@ export class CameraRig {
   }
 
   /**
-   * Butterweiches Rein- und Rauszoomen per Mausrad, Trackpad, Pinch oder +/- Buttons.
-   * Akzeptiert rohe WheelEvent.deltaY (±100 / Trackpad ±15..60) UND Button-Werte (±1.2).
+   * Butterweiches, komplett nahtloses Rein- und Rauszoomen per Mausrad, Trackpad, Touch-Pinch oder +/- Buttons.
+   * Akzeptiert rohe WheelEvent.deltaY (±100 / Trackpad ±15..60), Pinch-Deltas UND Button-Werte (±1.2).
    * Positives delta = weiter weg, negatives delta = näher ran.
+   * Geht ohne jeden Kamerasprung von 'pet' → 'room' → 'overview' über und erlaubt tiefes Reinzoomen bis ins Zimmer.
    */
   zoom(delta) {
     if (!delta || !Number.isFinite(delta)) return;
     this._panVel.set(0, 0, 0);
     const rawSteps = Math.abs(delta) > 5 ? delta / 100 : delta;
-    const steps = THREE.MathUtils.clamp(rawSteps, -3.5, 3.5);
+    let steps = THREE.MathUtils.clamp(rawSteps, -3.5, 3.5);
 
-    if (this._mode === 'intro') return;
+    if (this._mode === 'intro' || this._mode === 'cozy') return;
+
+    const PET_MIN_DIST = 2.0;
+    const PET_MAX_DIST = 9.5;
+    const PET_STEP = 0.65;
+    const ROOM_MIN_DIST = 2.6;
+    const ROOM_MAX_DIST = 15.5;
+    const ROOM_STEP = 1.15;
+    const OVERVIEW_MIN_ZOOM = 0.24;
+    const OVERVIEW_MAX_ZOOM = 1.95;
+    const OVERVIEW_STEP = 0.14;
+
+    if (this._mode === 'pet') {
+      const nextPetDist = this._petDist + steps * PET_STEP;
+      if (nextPetDist <= PET_MAX_DIST) {
+        this._petDist = Math.max(PET_MIN_DIST, nextPetDist);
+        return;
+      }
+      // Nahtloser Übergang vom Tier-Fokus in den freien Raum-Modus beim Weiter-Rauszoomen
+      const prevPetDist = this._petDist;
+      const petWorldAtLimit = PET_MAX_DIST * this._getPetAspectScale();
+      const stepsToLimit = Math.max(0, (PET_MAX_DIST - prevPetDist) / PET_STEP);
+      const remainingSteps = Math.max(0, steps - stepsToLimit);
+      const roomAspect = Math.max(0.5, this._getRoomAspectScale());
+
+      this._detachPetToFreeRoom();
+      // Distanz exakt an der Übergangsgrenze ansetzen, damit kein Rücksprung bei aktivem Damping entsteht
+      this._roomDist = THREE.MathUtils.clamp(petWorldAtLimit / roomAspect, ROOM_MIN_DIST, ROOM_MAX_DIST);
+      steps = remainingSteps;
+      if (steps <= 1e-6) return;
+    }
+
+    if (this._mode === 'room') {
+      const nextRoomDist = this._roomDist + steps * ROOM_STEP;
+      if (nextRoomDist <= ROOM_MAX_DIST) {
+        this._roomDist = Math.max(ROOM_MIN_DIST, nextRoomDist);
+        return;
+      }
+      // Nahtloser Übergang vom Raum-Modus in die Gesamtansicht ('overview') ohne Kamerasprung
+      const prevRoomDist = this._roomDist;
+      const roomAspect = Math.max(0.5, this._getRoomAspectScale());
+      const transitionWorldDist = Math.max(prevRoomDist, ROOM_MAX_DIST) * roomAspect;
+      const stepsToLimit = Math.max(0, (ROOM_MAX_DIST - prevRoomDist) / ROOM_STEP);
+      const remainingSteps = Math.max(0, steps - stepsToLimit);
+
+      const base = this._getActiveOverviewBase();
+      const overviewDenom = Math.max(1e-4, base.dist * this._getOverviewAspectScale());
+      const exactOverviewZoom = transitionWorldDist / overviewDenom;
+
+      const roomTarget = this._getCurrentRoomTarget(this._tmpTarget);
+      this._overviewPan.copy(roomTarget).sub(base.target);
+      this._clampOverviewPan();
+
+      this._overviewYaw = THREE.MathUtils.clamp(this._roomYaw, -0.58, 0.58);
+      this._overviewPitch = THREE.MathUtils.clamp(this._roomPitch, 0.12, 0.88);
+      this._overviewZoom = THREE.MathUtils.clamp(exactOverviewZoom, OVERVIEW_MIN_ZOOM, OVERVIEW_MAX_ZOOM);
+
+      this._mode = 'overview';
+      this._prevNonCozyMode = 'overview';
+      this._activeRoom = null;
+      this._focusPetId = null;
+
+      steps = remainingSteps;
+      if (steps <= 1e-6) return;
+    }
 
     if (this._mode === 'overview') {
-      this._overviewZoom = THREE.MathUtils.clamp(this._overviewZoom + steps * 0.14, 0.36, 1.85);
-    } else if (this._mode === 'room') {
-      this._roomDist = THREE.MathUtils.clamp(this._roomDist + steps * 1.15, 2.6, 15.5);
-    } else if (this._mode === 'pet') {
-      this._petDist = THREE.MathUtils.clamp(this._petDist + steps * 0.65, 2.0, 9.5);
+      const prevZoom = this._overviewZoom;
+      const nextZoom = THREE.MathUtils.clamp(
+        prevZoom + steps * OVERVIEW_STEP,
+        OVERVIEW_MIN_ZOOM,
+        OVERVIEW_MAX_ZOOM
+      );
+      this._overviewZoom = nextZoom;
+
+      // Beim weiteren Rauszoomen sanft zurück Richtung ganzer Hausansicht gleiten
+      const zoomOutDelta = nextZoom - prevZoom;
+      if (zoomOutDelta > 0) {
+        const base = this._getActiveOverviewBase();
+        const pull = 1 - Math.exp(-zoomOutDelta * 2.2);
+        this._overviewPan.multiplyScalar(1 - pull);
+        this._overviewYaw = THREE.MathUtils.lerp(this._overviewYaw, 0, pull * 0.55);
+        this._overviewPitch = THREE.MathUtils.lerp(this._overviewPitch, base.pitch, pull * 0.45);
+      }
     }
   }
 
@@ -744,6 +821,9 @@ export class CameraRig {
   // ---------------------------------------------------------------------------
 
   _clampOverviewPan() {
+    const base = this._getActiveOverviewBase();
+    const minY = WORLD_TARGET_BOUNDS.minY - base.target.y;
+    const maxY = WORLD_TARGET_BOUNDS.maxY - base.target.y;
     this._overviewPan.x = THREE.MathUtils.clamp(
       this._overviewPan.x,
       OVERVIEW_PAN_BOUNDS.minX,
@@ -751,8 +831,8 @@ export class CameraRig {
     );
     this._overviewPan.y = THREE.MathUtils.clamp(
       this._overviewPan.y,
-      OVERVIEW_PAN_BOUNDS.minY,
-      OVERVIEW_PAN_BOUNDS.maxY
+      minY,
+      maxY
     );
     this._overviewPan.z = THREE.MathUtils.clamp(
       this._overviewPan.z,

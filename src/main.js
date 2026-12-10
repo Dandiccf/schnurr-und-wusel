@@ -1,15 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js';
-import { WorldSim } from './sim/worldSim.js';
-import { HouseBuilder } from './render/houseBuilder.js';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js';
-import * as PetMeshMod from './render/petMesh.js';
-import { PetMesh } from './render/petMesh.js';
-import { EffectsManager } from './render/effects.js';
-import { CameraRig } from './render/cameraRig.js';
-import { SoundEngine } from './audio/soundEngine.js';
-import { HudController } from './ui/hud.js';
+import * as Catalog from './data/catalog.js?v=18';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=18';
+import { WorldSim } from './sim/worldSim.js?v=18';
+import { HouseBuilder } from './render/houseBuilder.js?v=18';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=18';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=18';
+import * as PetMeshMod from './render/petMesh.js?v=18';
+import { PetMesh } from './render/petMesh.js?v=18';
+import { EffectsManager } from './render/effects.js?v=18';
+import { CameraRig } from './render/cameraRig.js?v=18';
+import { SoundEngine } from './audio/soundEngine.js?v=18';
+import { HudController } from './ui/hud.js?v=18';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -64,14 +65,20 @@ function applyPetVisualAccessory(mesh, accessoryId) {
 
 const canvas = document.getElementById('scene-canvas');
 
-// 1. Three.js Renderer (warmes Filz- & Puppenhaus-Lighting + Screenshots aktiviert)
+// 1. Three.js Renderer (warmes Filz- & Puppenhaus-Lighting; preserveDrawingBuffer:false für Safari/Metal Fast-Path)
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
   powerPreference: 'high-performance',
-  preserveDrawingBuffer: true
+  preserveDrawingBuffer: false
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+function applyRendererPixelRatio() {
+  const isTouchOrSmall =
+    window.innerWidth <= 1024 ||
+    Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchOrSmall ? 1.5 : 2));
+}
+applyRendererPixelRatio();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -218,6 +225,9 @@ function applySeasonVisuals(season) {
   effects.setSeason?.(s);
 }
 applySeasonVisuals(sim.season || 'spring');
+
+// Statische 3D-Welt einmalig optimieren (Shadow-Pruning, Material-Dedup, Bucket-Batching, Matrix-Freeze)
+const staticWorldOptStats = optimizeStaticWorld(scene, { house, neighborhood });
 
 // 3. 3D-Tier-Meshes synchron halten
 const petMeshes = new Map();
@@ -1607,24 +1617,52 @@ const hud = new HudController(sim, {
       const level = res.level ?? Number(sim.machines?.[machineId]) ?? 1;
       const tier = res.tier || def.tiers?.[level - 1] || null;
       const floorY = ROOMS[def.room]?.floorY ?? 0;
-      sound.playBell();
+      const roomName = ROOMS[def.room]?.name || 'deinem Haus';
+      const roomIcon = ROOMS[def.room]?.icon || '🏡';
+      const machinePos = [def.x ?? 0, floorY + 0.85, def.z ?? 0];
       syncMachinesIfNeeded(true);
       house.pulseMachine?.(machineId);
-      // Modal schließen & Kamera direkt zur neuen/ausgebauten Smart-Helfer-Maschine schwenken!
-      if (def.room && ROOMS[def.room] && sim.unlockedRooms.has(def.room)) {
-        hud.closeSheet?.();
-        cameraRig.focusRoom(def.room);
-        hud.setActiveViewPill(def.room);
-        hud.setActivePetIndicator(null);
-      }
-      effects.spawnSparkles?.({ x: def.x ?? 0, y: floorY + 0.65, z: def.z ?? 0 }, 16, '#ffe07d');
-      effects.spawnConfetti?.([def.x ?? 0, floorY + 0.85, def.z ?? 0], 22);
-      hud.toast(`🤖 ${def.name} (Stufe ${level}) steht jetzt in ${ROOMS[def.room]?.name || 'deinem Haus'}!`, 'reward');
       hud.bumpCurrency('coins');
       if ((tier?.costBells || 0) > 0) {
         hud.bumpCurrency('bells');
       }
       hud.refreshAll();
+      const isNew = level <= 1;
+      const revealed = hud.showCelebrationReveal?.({
+        eyebrow: isNew ? '🤖 Neuer Smart-Helfer!' : `🤖 Helfer-Upgrade Stufe ${level}!`,
+        icon: def.icon || '🤖',
+        title: isNew ? `${def.name} gebaut!` : `${def.name} · Stufe ${level}!`,
+        subtitle: tier?.perk || tier?.desc || def.desc || `Hilft ab sofort fleißig in ${roomName}!`,
+        rewardPill: `📍 ${roomIcon} ${roomName} · Stufe ${level}`,
+        accent: 'gold',
+        primaryLabel: '👀 Helfer anschauen!',
+        onPrimary: () => {
+          hud.closeSheet?.();
+          if (def.room && ROOMS[def.room] && sim.unlockedRooms.has(def.room)) {
+            cameraRig.focusRoom(def.room);
+            hud.setActiveViewPill(def.room);
+            hud.setActivePetIndicator(null);
+          }
+          house.pulseMachine?.(machineId);
+          effects.spawnSparkles?.({ x: def.x ?? 0, y: floorY + 0.65, z: def.z ?? 0 }, 16, '#ffe07d');
+          effects.spawnConfetti?.(machinePos, 22);
+        },
+        secondaryLabel: 'Im Shop bleiben',
+        confettiPos: machinePos,
+        soundKind: 'fanfare'
+      });
+      if (!revealed) {
+        sound.playBell();
+        if (def.room && ROOMS[def.room] && sim.unlockedRooms.has(def.room)) {
+          hud.closeSheet?.();
+          cameraRig.focusRoom(def.room);
+          hud.setActiveViewPill(def.room);
+          hud.setActivePetIndicator(null);
+        }
+        effects.spawnSparkles?.({ x: def.x ?? 0, y: floorY + 0.65, z: def.z ?? 0 }, 16, '#ffe07d');
+        effects.spawnConfetti?.(machinePos, 22);
+        hud.toast(`🤖 ${def.name} (Stufe ${level}) steht jetzt in ${roomName}!`, 'reward');
+      }
       return res;
     }
     sound.playPop();
@@ -1698,6 +1736,7 @@ const hud = new HudController(sim, {
       hud.activeTool = 'pet';
       hud.renderToolBar();
       hud.setActivePetIndicator(null);
+      hud.syncKnownHouseLevel?.(1);
       hud.refreshAll();
       hud.showIntroModal?.();
     } else {
@@ -1827,6 +1866,57 @@ const hud = new HudController(sim, {
   },
   onClaimHouseEvent(eventId) {
     handleClaimHouseEvent(eventId);
+  },
+  onTryNewAccessory(petId) {
+    const pet = sim.getPetById(petId);
+    if (!pet) return;
+    effects.spawnConfetti?.([pet.x, pet.y + 0.9, pet.z], 20);
+    effects.spawnSparkles?.([pet.x, pet.y + 0.72, pet.z], 14, '#ff9ec8');
+    sound.playPetSound?.(pet.species, 'happy');
+  },
+  onCelebrationOpen(opts = {}) {
+    sound.unlock();
+    const kind = opts.soundKind || 'fanfare';
+    if (kind === 'track') {
+      if (typeof sound.playTrackUnlockFanfare === 'function') sound.playTrackUnlockFanfare();
+      else sound.playBell?.();
+    } else if (kind === 'sticker') {
+      if (typeof sound.playStickerChime === 'function') sound.playStickerChime();
+      else sound.playBell?.();
+    } else if (kind === 'wish') {
+      if (typeof sound.playShootingStarWish === 'function') sound.playShootingStarWish();
+      else sound.playBell?.();
+    } else if (kind === 'adopt') {
+      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+      else sound.playBell?.();
+      if (opts.petSpecies) sound.playPetSound?.(opts.petSpecies, 'happy');
+    } else if (kind === 'levelUp') {
+      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+      else if (typeof sound.playTrackUnlockFanfare === 'function') sound.playTrackUnlockFanfare();
+      else sound.playBell?.();
+    } else {
+      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+      else if (typeof sound.playTrackUnlockFanfare === 'function') sound.playTrackUnlockFanfare();
+      else sound.playBell?.();
+    }
+
+    let pos = Array.isArray(opts.confettiPos) ? opts.confettiPos : null;
+    if (!pos) {
+      const target = cameraRig.currentTarget;
+      if (target && Number.isFinite(target.x)) {
+        pos = [target.x, (target.y ?? 1.0) + 0.65, target.z];
+      } else {
+        const activeRoom = ROOMS[cameraRig.getActiveRoom?.()] || ROOMS.living;
+        const c = activeRoom?.center || { x: -5.5, y: 1.2, z: 0 };
+        pos = [c.x, (activeRoom?.floorY ?? 0) + 1.15, c.z];
+      }
+    }
+    const sparkleColor =
+      opts.accent === 'rose' ? '#ff9ec8' :
+      opts.accent === 'mint' ? '#86ebd9' :
+      '#ffe07d';
+    effects.spawnConfetti?.(pos, 26);
+    effects.spawnSparkles?.(pos, 14, sparkleColor);
   }
 });
 
@@ -1875,6 +1965,7 @@ function handleStoryStarted(payload = {}) {
   } else {
     hud.toast('🏡 Willkommen in Schnurr & Wusel! Dein Einzug startet!', 'reward');
   }
+  hud.syncKnownHouseLevel?.();
   hud.refreshAll();
 }
 
@@ -1910,11 +2001,51 @@ hud.updateMusicBadge?.(sim.unseenTrackUnlocks || 0);
 sim.on('musicUnlocked', ({ track, unlockedCount, totalCount } = {}) => {
   if (!track) return;
   sound.setUnlockedTracks?.([...sim.unlockedTracks]);
-  sound.playTrackUnlockFanfare?.();
   const title = track.title || track.name || track.id;
-  hud.toast(`🎶 Neues Stück freigeschaltet: „${title}“ (${unlockedCount}/${totalCount})!`, 'reward');
   hud.updateMusicBadge?.(sim.unseenTrackUnlocks);
   hud.refreshJukeboxIfOpen?.();
+  const countPill = Number.isFinite(unlockedCount) && Number.isFinite(totalCount)
+    ? `💿 Sammlung: ${unlockedCount}/${totalCount}`
+    : '';
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🎵 Neue Schallplatte!',
+    icon: track.icon || '💿',
+    title: `„${title}“ freigeschaltet!`,
+    subtitle: track.genre
+      ? `${track.genre} · Deine Haus-Jukebox hat eine neue Lieblingsplatte!`
+      : 'Eine zauberhafte neue Melodie für deine Haus-Jukebox!',
+    rewardPill: countPill,
+    accent: 'mint',
+    primaryLabel: '🎵 Direkt anhören!',
+    onPrimary: () => {
+      sound.unlock();
+      if (sound.muted) {
+        sound.toggleMute();
+        hud.syncAudioButton?.(!sound.muted);
+      }
+      if (!sound.musicEnabled) {
+        sound.setMusic(true);
+      }
+      sound.setUnlockedTracks?.([...sim.unlockedTracks]);
+      sound.setTrack?.(track.id, { manual: true });
+      sim.setMusicSelection?.(track.id, sound.getPlaylistMode?.() || sim.musicMode);
+      sim.markMusicUnlocksSeen?.();
+      sim.unseenTrackUnlocks = 0;
+      hud.updateMusicBadge?.(0);
+      hud.refreshJukeboxIfOpen?.();
+      const t = cameraRig.currentTarget;
+      if (t && Number.isFinite(t.x)) {
+        spawnMusicNotes([t.x, (t.y ?? 1.0) + 0.8, t.z], 5);
+      }
+      hud.toast(`🎶 Jetzt läuft „${title}“!`, 'reward');
+    },
+    secondaryLabel: 'Später',
+    soundKind: 'track'
+  });
+  if (!revealed) {
+    sound.playTrackUnlockFanfare?.();
+    hud.toast(`🎶 Neues Stück freigeschaltet: „${title}“ (${unlockedCount}/${totalCount})!`, 'reward');
+  }
 });
 sim.on('petSound', ({ species, mood, purr }) => {
   if (purr) sound.playPurr(0.55);
@@ -1991,6 +2122,31 @@ sim.on('momentUnlocked', ({ moment, coins, bells }) => {
   if (bells > 0) hud.bumpCurrency('bells');
   const rewardStr = bells > 0 ? `+${coins} 🪙 +${bells} 🔔` : `+${coins} 🪙`;
   hud.toast(`🏆 Neuer Wusel-Moment entdeckt: ${moment.icon} ${moment.name}! (${rewardStr})`, 'moment');
+  hud.refreshAll();
+});
+
+sim.on('houseLevelUp', (payload = {}) => {
+  const lvl = Number(payload.level || payload.houseLevel || sim.getHouseProgress?.()?.level || 1);
+  const title = payload.title || sim.getHouseProgress?.()?.title || `Stufe ${lvl}`;
+  const icon = payload.icon || sim.getHouseProgress?.()?.icon || '🌟';
+  hud.syncKnownHouseLevel?.(lvl);
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🌟 Neue Haus-Stufe!',
+    icon,
+    title: `Haus-Stufe ${lvl} erreicht!`,
+    subtitle: `Dein Puppenhaus ist jetzt „${title}“! Neue Möbel, Accessoires & Abenteuer warten auf dich.`,
+    rewardPill: `⭐ Haus-Stufe ${lvl}`,
+    accent: 'gold',
+    primaryLabel: '✨ Weiter!',
+    secondaryLabel: '🏆 Fortschritt ansehen',
+    onSecondary: () => hud.openSheet('progress'),
+    soundKind: 'levelUp'
+  });
+  if (!revealed) {
+    if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+    else sound.playBell();
+    hud.toast(`🌟 Haus-Stufe ${lvl} erreicht: ${title}!`, 'reward');
+  }
   hud.refreshAll();
 });
 
@@ -2074,16 +2230,37 @@ sim.on('chapterCompleted', ({ chapter, nextChapter } = {}) => {
 sim.on('roomUnlocked', ({ roomId, room, upgrade } = {}) => {
   syncAllRoomStates();
   house.syncFurniture(sim.furniture);
-  if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
-  else sound.playBell();
 
   if (upgrade === 'treehouse') {
     house.setGardenUpgraded(true);
     cameraRig.focusRoom('garden');
     hud.setActiveViewPill('garden');
-    effects.spawnConfetti?.([14.5, 1.6, 0.5], 26);
-    effects.spawnSparkles([14.5, 1.5, 0.5], 18, '#ffd966');
-    hud.toast('🏮 Baumhaus & Teich-Pavillon im Garten freigeschaltet!', 'reward');
+    const pos = [14.5, 1.5, 0.5];
+    const revealed = hud.showCelebrationReveal?.({
+      eyebrow: '🏮 Garten-Ausbau!',
+      icon: '🏮',
+      title: 'Baumhaus & Teich-Pavillon!',
+      subtitle: 'Ein gemütliches Baumhaus und ein schimmernder Teich-Pavillon schmücken jetzt deinen Sonnengarten!',
+      accent: 'gold',
+      primaryLabel: '🏡 Garten entdecken!',
+      onPrimary: () => {
+        hud.closeSheet?.();
+        cameraRig.focusRoom('garden');
+        hud.setActiveViewPill('garden');
+        hud.setActivePetIndicator(null);
+        effects.spawnConfetti?.(pos, 26);
+        effects.spawnSparkles(pos, 18, '#ffd966');
+      },
+      confettiPos: pos,
+      soundKind: 'fanfare'
+    });
+    if (!revealed) {
+      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+      else sound.playBell();
+      effects.spawnConfetti?.(pos, 26);
+      effects.spawnSparkles(pos, 18, '#ffd966');
+      hud.toast('🏮 Baumhaus & Teich-Pavillon im Garten freigeschaltet!', 'reward');
+    }
   } else {
     const roomMeta = room || ROOMS[roomId] || null;
     if (roomId && ROOMS[roomId]) {
@@ -2091,13 +2268,42 @@ sim.on('roomUnlocked', ({ roomId, room, upgrade } = {}) => {
       hud.setActiveViewPill(roomId);
     }
     const center = roomMeta?.center || { x: 0, y: 1.4, z: 0 };
-    effects.spawnConfetti?.([center.x, (center.y ?? 1.2) + 0.35, center.z], 28);
-    effects.spawnSparkles([center.x, center.y ?? 1.2, center.z], 20, roomId === 'atelier' ? '#9ee8ff' : '#ffe07d');
+    const pos = [center.x, (center.y ?? 1.2) + 0.35, center.z];
     if (roomId === 'atelier') {
       effects.spawnSoapBubbles?.([center.x, (center.y ?? 9.4) + 0.1, center.z], 12);
     }
-    const label = roomMeta ? `${roomMeta.icon || '✨'} ${roomMeta.name}` : roomId;
-    hud.toast(`🎉 Neues Zimmer freigeschaltet: ${label}!`, 'reward');
+    const revealed = hud.showCelebrationReveal?.({
+      eyebrow: '🏡 Neues Zimmer!',
+      icon: roomMeta?.icon || '🏡',
+      title: `${roomMeta?.name || roomId} eröffnet!`,
+      subtitle: roomMeta?.description || 'Ein brandneuer Bereich deines Puppenhauses wartet auf dich und deine Tiere!',
+      accent: roomId === 'atelier' ? 'mint' : 'gold',
+      primaryLabel: '🏡 Raum entdecken!',
+      onPrimary: () => {
+        hud.closeSheet?.();
+        if (roomId && ROOMS[roomId]) {
+          cameraRig.focusRoom(roomId);
+          sim.notifyPlayerRoomChange?.(roomId);
+          hud.setActiveViewPill(roomId);
+          hud.setActivePetIndicator(null);
+        }
+        effects.spawnConfetti?.(pos, 24);
+        effects.spawnSparkles(pos, 18, roomId === 'atelier' ? '#9ee8ff' : '#ffe07d');
+        if (roomId === 'atelier') {
+          effects.spawnSoapBubbles?.([center.x, (center.y ?? 9.4) + 0.1, center.z], 14);
+        }
+      },
+      confettiPos: pos,
+      soundKind: 'fanfare'
+    });
+    if (!revealed) {
+      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+      else sound.playBell();
+      effects.spawnConfetti?.(pos, 28);
+      effects.spawnSparkles([center.x, center.y ?? 1.2, center.z], 20, roomId === 'atelier' ? '#9ee8ff' : '#ffe07d');
+      const label = roomMeta ? `${roomMeta.icon || '✨'} ${roomMeta.name}` : roomId;
+      hud.toast(`🎉 Neues Zimmer freigeschaltet: ${label}!`, 'reward');
+    }
   }
   hud.renderToolBar();
   hud.refreshAll();
@@ -2124,8 +2330,6 @@ sim.on('litterStink', ({ x, y, z } = {}) => {
 
 sim.on('petAdopted', ({ pet }) => {
   syncPetMeshes();
-  sound.playBell();
-  sound.playPetSound(pet.species, 'happy');
   // Modal schließen & Kamera sofort zum brandneuen Mitbewohner schwenken, damit man den Einzug live sieht!
   hud.closeSheet?.();
   if (pet && ROOMS[pet.room]) {
@@ -2133,11 +2337,38 @@ sim.on('petAdopted', ({ pet }) => {
     hud.setActiveViewPill(pet.room);
     hud.setActivePetIndicator(pet);
   }
-  effects.spawnHearts([pet.x, pet.y + 0.7, pet.z], 10);
-  effects.spawnSparkles([pet.x, pet.y + 0.7, pet.z], 14, '#ffd966');
-  effects.spawnConfetti?.([pet.x, pet.y + 0.9, pet.z], 26);
   const roomName = ROOMS[pet.room]?.name || 'deinem Haus';
-  hud.toast(`🐾 Willkommen zu Hause, ${pet.name}! Schau mal in ${roomName}!`, 'reward');
+  const spMeta = SPECIES[pet.species] || { icon: '🐾', label: 'Dein neuer Freund' };
+  const petPos = [pet.x, pet.y + 0.85, pet.z];
+  effects.spawnHearts([pet.x, pet.y + 0.7, pet.z], 10);
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🐾 Neuer Mitbewohner!',
+    icon: spMeta.icon || '🐾',
+    petForAvatar: pet,
+    petSpecies: pet.species,
+    title: `Willkommen, ${pet.name}!`,
+    subtitle: `${spMeta.label} ist gerade in ${roomName} eingezogen und freut sich riesig auf dich!`,
+    accent: 'rose',
+    primaryLabel: '💛 Hallo sagen!',
+    onPrimary: () => {
+      cameraRig.focusPet(pet.id, pet);
+      sim.notifyPlayerFocus?.(pet.id, cameraRig.camera.position);
+      hud.setActiveViewPill(pet.room);
+      hud.setActivePetIndicator(pet);
+      sound.playPetSound?.(pet.species, 'happy');
+      effects.spawnHearts([pet.x, pet.y + 0.78, pet.z], 8);
+      effects.spawnSparkles([pet.x, pet.y + 0.72, pet.z], 12, '#ff9ec8');
+    },
+    confettiPos: petPos,
+    soundKind: 'adopt'
+  });
+  if (!revealed) {
+    sound.playBell();
+    sound.playPetSound(pet.species, 'happy');
+    effects.spawnSparkles([pet.x, pet.y + 0.7, pet.z], 14, '#ffd966');
+    effects.spawnConfetti?.(petPos, 26);
+    hud.toast(`🐾 Willkommen zu Hause, ${pet.name}! Schau mal in ${roomName}!`, 'reward');
+  }
   hud.refreshAll();
 });
 
@@ -2269,23 +2500,38 @@ function handleClaimHouseEvent(eventIdOverride = null) {
   const res = sim.claimActiveHouseEvent?.();
   if (res?.ok) {
     const finalId = res.eventId || evId;
+    const meta = HOUSE_EVENTS[finalId] || {};
+    let confettiPos = [6.2, 1.3, 4.8];
+    let soundKind = 'fanfare';
+    let accent = 'gold';
+    let eyebrow = '🎉 Haus-Überraschung!';
+    let icon = meta.icon || '🎁';
+    let title = meta.title || 'Überraschung erhalten!';
+    let subtitle = res.message || meta.desc || 'Ein funkelnder Bonus für dein gemütliches Puppenhaus!';
+
     if (finalId === 'shootingStars') {
-      if (typeof sound.playShootingStarWish === 'function') sound.playShootingStarWish();
-      else sound.playBell();
       effects.spawnShootingStar?.();
-      effects.spawnSparkles([0, 3.2, 0], 18, '#ffe985');
+      confettiPos = [0, 3.0, 0];
+      soundKind = 'wish';
+      accent = 'mint';
+      eyebrow = '🌠 Sternschnuppen-Wunsch!';
+      icon = '🌠';
+      title = 'Dein Wunsch wird wahr!';
+      subtitle = res.message || 'Eine glitzernde Sternschnuppe hat dir ein Geschenk gebracht!';
     } else if (finalId === 'mysteryParcel') {
-      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
-      else sound.playBell();
       house.setMysteryParcelVisible?.(false);
-      effects.spawnConfetti?.([6.0, 1.0, 5.2], 26);
-      effects.spawnSparkles([6.0, 0.9, 5.2], 14, '#ffe07d');
-    } else {
-      if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
-      else sound.playBell();
-      const confettiPos = finalId === 'goldenButterflies' ? [11.0, 1.25, 0.2] : [6.2, 1.3, 4.8];
-      effects.spawnConfetti?.(confettiPos, 22);
+      confettiPos = [6.0, 1.0, 5.2];
+      eyebrow = '🎁 Überraschungs-Paket!';
+      icon = '🎁';
+      title = 'Paket ausgepackt!';
+      subtitle = res.message || 'Was für eine tolle Überraschung vor deiner Haustür!';
+    } else if (finalId === 'goldenButterflies') {
+      confettiPos = [11.0, 1.25, 0.2];
+      eyebrow = '🦋 Garten-Zauber!';
+      icon = meta.icon || '🦋';
+      title = meta.title || 'Goldene Schmetterlinge!';
     }
+
     const rewards = [];
     if (res.coins > 0) {
       hud.bumpCurrency('coins');
@@ -2295,9 +2541,33 @@ function handleClaimHouseEvent(eventIdOverride = null) {
       hud.bumpCurrency('bells');
       rewards.push(`+${res.bells} 🔔`);
     }
-    const rewardSuffix = rewards.length ? ` (${rewards.join(' · ')})` : '';
-    const baseMsg = res.message || (HOUSE_EVENTS[finalId]?.title ? `${HOUSE_EVENTS[finalId].icon} ${HOUSE_EVENTS[finalId].title}` : '🎉 Event-Bonus eingesammelt!');
-    hud.toast(`${baseMsg}${baseMsg.includes('🪙') || baseMsg.includes('🔔') ? '' : rewardSuffix}`, 'reward');
+    const rewardPill = rewards.length ? rewards.join(' · ') : '✨ Überraschungs-Bonus!';
+
+    const revealed = hud.showCelebrationReveal?.({
+      eyebrow,
+      icon,
+      title,
+      subtitle,
+      rewardPill,
+      accent,
+      primaryLabel: '✨ Juhu!',
+      confettiPos,
+      soundKind
+    });
+    if (!revealed) {
+      if (finalId === 'shootingStars') {
+        if (typeof sound.playShootingStarWish === 'function') sound.playShootingStarWish();
+        else sound.playBell();
+        effects.spawnSparkles([0, 3.2, 0], 18, '#ffe985');
+      } else {
+        if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+        else sound.playBell();
+        effects.spawnConfetti?.(confettiPos, 24);
+      }
+      const rewardSuffix = rewards.length ? ` (${rewards.join(' · ')})` : '';
+      const baseMsg = res.message || (meta.title ? `${meta.icon} ${meta.title}` : '🎉 Event-Bonus eingesammelt!');
+      hud.toast(`${baseMsg}${baseMsg.includes('🪙') || baseMsg.includes('🔔') ? '' : rewardSuffix}`, 'reward');
+    }
     syncHouseEventVisuals(true);
     hud.refreshHouseEventBanner?.();
     hud.refreshAll();
@@ -2335,6 +2605,53 @@ sim.on('talentShowResult', (ev = {}) => {
   hud.refreshAll();
 });
 
+sim.on('neighborhoodShopGoodie', (ev = {}) => {
+  const gx = ev.x ?? 4.5;
+  const gz = ev.z ?? 5.6;
+  const rewards = [];
+  if (ev.rewardCoins > 0) {
+    hud.bumpCurrency('coins');
+    rewards.push(`+${ev.rewardCoins} 🪙`);
+  }
+  if (ev.rewardBells > 0) {
+    hud.bumpCurrency('bells');
+    rewards.push(`+${ev.rewardBells} 🔔`);
+  }
+  if (ev.treatsToSpawn > 0) {
+    rewards.push(`+${ev.treatsToSpawn} 🍪 Leckerlis`);
+    const targetRoom = sim.unlockedRooms?.has('garden') ? 'garden' : 'living';
+    const rc = ROOMS[targetRoom]?.center || { x: -5.5, z: 0.4 };
+    const fy = ROOMS[targetRoom]?.floorY ?? 0;
+    for (let i = 0; i < Math.min(3, ev.treatsToSpawn); i++) {
+      const tx = rc.x + (i - 1) * 0.7;
+      const tz = rc.z + 0.5;
+      effects.spawnTreat?.([tx, fy + 0.12, tz]);
+    }
+  }
+  effects.spawnSparkles([gx, 1.15, gz], 16, ev.accent || '#ffe07d');
+  effects.spawnConfetti?.([gx, 1.35, gz], 22);
+
+  const accentTheme =
+    ev.shopId === 'florist' ? 'rose' : ev.shopId === 'iceCream' ? 'mint' : 'gold';
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🎁 Nachbarschafts-Überraschung!',
+    icon: ev.icon || '🎁',
+    title: ev.title || 'Kleine Überraschung!',
+    subtitle: ev.subtitle || `${ev.senderName || 'Ein Nachbar'} hat dir etwas vorbeigebracht!`,
+    rewardPill: rewards.length ? rewards.join(' · ') : '💛 Freude für alle Tiere!',
+    accent: accentTheme,
+    primaryLabel: '✨ Juhu!',
+    confettiPos: [gx, 1.4, gz],
+    soundKind: 'fanfare'
+  });
+  if (!revealed) {
+    if (typeof sound.playTalentShowFanfare === 'function') sound.playTalentShowFanfare();
+    else sound.playBell();
+    hud.toast(`${ev.icon || '🎁'} ${ev.title || 'Überraschung!'} (${rewards.join(' · ')})`, 'reward');
+  }
+  hud.refreshAll();
+});
+
 sim.on('relationshipLevelUp', (ev = {}) => {
   if (typeof sound.playStickerChime === 'function') sound.playStickerChime();
   else sound.playBell();
@@ -2353,19 +2670,36 @@ sim.on('relationshipLevelUp', (ev = {}) => {
 
 sim.on('stickerUnlocked', ({ sticker, unlockedCount, totalCount } = {}) => {
   if (!sticker) return;
-  if (typeof sound.playStickerChime === 'function') sound.playStickerChime();
-  else sound.playBell();
   hud.markStickerUnlocked?.(1);
   if (sticker.rewardCoins > 0) hud.bumpCurrency('coins');
   if (sticker.rewardBells > 0) hud.bumpCurrency('bells');
   const rewardParts = [];
   if (sticker.rewardCoins > 0) rewardParts.push(`+${sticker.rewardCoins} 🪙`);
   if (sticker.rewardBells > 0) rewardParts.push(`+${sticker.rewardBells} 🔔`);
-  const rewardStr = rewardParts.length ? ` (${rewardParts.join(' · ')})` : '';
-  const countStr = Number.isFinite(unlockedCount) && Number.isFinite(totalCount)
-    ? ` [${unlockedCount}/${totalCount}]`
-    : '';
-  hud.toast(`🏅 Sticker entdeckt${countStr}: ${sticker.icon || '✨'} ${sticker.title}${rewardStr}`, 'moment');
+  if (Number.isFinite(unlockedCount) && Number.isFinite(totalCount)) {
+    rewardParts.push(`🏅 ${unlockedCount}/${totalCount}`);
+  }
+  const rewardPill = rewardParts.join(' · ');
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🏅 Neuer Sticker!',
+    icon: sticker.icon || '🏅',
+    title: `${sticker.title || 'Entdecker-Sticker'} entdeckt!`,
+    subtitle: sticker.desc || sticker.hint || 'Ein glänzender neuer Sticker für dein Sammel-Album!',
+    rewardPill,
+    accent: 'gold',
+    primaryLabel: '🏅 Im Album ansehen',
+    onPrimary: () => {
+      hud.openSheet('album', 'stickers');
+    },
+    secondaryLabel: '✨ Klasse!',
+    soundKind: 'sticker'
+  });
+  if (!revealed) {
+    if (typeof sound.playStickerChime === 'function') sound.playStickerChime();
+    else sound.playBell();
+    const rewardStr = rewardPill ? ` (${rewardPill})` : '';
+    hud.toast(`🏅 Sticker entdeckt: ${sticker.icon || '✨'} ${sticker.title}${rewardStr}`, 'moment');
+  }
   hud.refreshAll();
 });
 
@@ -2514,13 +2848,23 @@ sim.on('roomStyleChanged', ({ roomId, styleId, style } = {}) => {
   hud.refreshAll();
 });
 
-sim.on('journal', () => hud.refreshAll());
+let hudRefreshQueued = false;
+function scheduleHudRefresh() {
+  if (hudRefreshQueued) return;
+  hudRefreshQueued = true;
+  requestAnimationFrame(() => {
+    hudRefreshQueued = false;
+    hud.refreshAll();
+  });
+}
+
+sim.on('journal', () => scheduleHudRefresh());
 sim.on('stateChanged', () => {
   syncUpperFloorState();
   syncPetMeshes();
-  syncMachinesIfNeeded(true);
-  syncMischiefPropsIfNeeded(true);
-  syncCarryItemsIfNeeded(true);
+  syncMachinesIfNeeded(false);
+  syncMischiefPropsIfNeeded(false);
+  syncCarryItemsIfNeeded(false);
   if (sim.roomLights) {
     house.setRoomLights?.(sim.roomLights);
   }
@@ -2529,7 +2873,7 @@ sim.on('stateChanged', () => {
     sound.setWeatherAmbience?.(sim.weather);
     hud.syncWeatherButton?.();
   }
-  hud.refreshAll();
+  scheduleHudRefresh();
 });
 
 // 7. Polaroid-Fotomodus
@@ -2596,9 +2940,17 @@ function takePolaroidPhoto() {
 // 8. Raycasting & Eingabe (Maus & Touch)
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
+let cachedCanvasRect = canvas.getBoundingClientRect();
+function refreshCanvasRect() {
+  cachedCanvasRect = canvas.getBoundingClientRect();
+}
+window.addEventListener('scroll', refreshCanvasRect, { passive: true });
 
 function setRayFromClient(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
+  const rect =
+    cachedCanvasRect && cachedCanvasRect.width > 0
+      ? cachedCanvasRect
+      : (cachedCanvasRect = canvas.getBoundingClientRect());
   pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, cameraRig.camera);
@@ -3618,11 +3970,13 @@ function getHoverLingerMs(info) {
 
 function updateDesktopHover(clientX, clientY, force = false) {
   const introEl = document.getElementById('intro-backdrop');
+  const celebEl = document.getElementById('celebration-backdrop');
   const uiBlocking =
     !document.getElementById('modal-backdrop').hidden ||
     !document.getElementById('pet-drawer').hidden ||
     Boolean(hud.isRadialMenuOpen?.()) ||
-    Boolean(introEl && !introEl.hidden);
+    Boolean(introEl && !introEl.hidden) ||
+    Boolean(celebEl && !celebEl.hidden);
   if (isPointerDown || placingItemId || uiBlocking || hud.cozyMode) {
     clearDesktopHover(true);
     return;
@@ -3831,6 +4185,23 @@ function executeSpecialInteractable(inter) {
     hud.refreshAll();
     return true;
   }
+  if (inter.interact === 'neighborhoodShop') {
+    const res = sim.requestNeighborhoodShopGoodie?.(inter.shopId);
+    const pt = inter.point || { x: 0, y: 1.5, z: 4.5 };
+    if (res?.ok) {
+      sound.playBell();
+      effects.spawnSparkles([pt.x, (pt.y ?? 1.2) + 0.6, pt.z], 14, '#ffe07d');
+      hud.toast(
+        res.message || `${res.icon || '🎁'} ${res.senderName || 'Jemand'} macht sich mit einer Überraschung auf den Weg!`,
+        'reward'
+      );
+      hud.refreshAll();
+    } else {
+      sound.playPop();
+      hud.toast(res?.message || '🥐 Gerade wird noch vorbereitet – schau gleich wieder vorbei!');
+    }
+    return true;
+  }
   if (inter.interact === 'mailbox') {
     const res = sim.collectMailbox?.();
     const mailText =
@@ -3987,6 +4358,8 @@ window.addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   const introEl = document.getElementById('intro-backdrop');
   if (introEl && !introEl.hidden) return;
+  const celebEl = document.getElementById('celebration-backdrop');
+  if (celebEl && !celebEl.hidden) return;
   const trainerEl = document.getElementById('trick-trainer-overlay');
   if (trainerEl && !trainerEl.hidden) return;
   keysPressed.add(e.key.toLowerCase());
@@ -4749,8 +5122,10 @@ canvas.addEventListener('touchcancel', () => {
 });
 
 window.addEventListener('resize', () => {
+  applyRendererPixelRatio();
   renderer.setSize(window.innerWidth, window.innerHeight);
   cameraRig.resize(window.innerWidth, window.innerHeight);
+  refreshCanvasRect();
 });
 
 // 9. Haupt-Game-Loop (60 fps, stabiles dt)
@@ -4838,18 +5213,103 @@ function collectNeighborhoodBubbles(nbState, simTime) {
   return bubbles;
 }
 
+// Opt-in Live-Leistungsmessung (?perf=1) — 0 Overhead im Normalbetrieb
+const PERF_ENABLED = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('perf') === '1';
+const perfState = PERF_ENABLED
+  ? {
+      el: null,
+      frameTimes: [],
+      simMs: 0,
+      worldMs: 0,
+      renderMs: 0,
+      hudMs: 0,
+      totalMs: 0,
+      maxTotalMs: 0,
+      samples: 0,
+      lastReportAt: 0,
+      sceneStats: { meshes: 0, shadowCasters: 0, lights: 0, shadowLights: 0 },
+      lastSceneScanAt: -10000
+    }
+  : null;
+
+function updatePerfOverlay(now) {
+  if (!perfState) return;
+  if (!perfState.el) {
+    const pre = document.createElement('pre');
+    pre.id = 'perf-overlay';
+    pre.style.cssText =
+      'position:fixed;left:8px;bottom:84px;z-index:99999;margin:0;padding:8px 10px;' +
+      'background:rgba(18,16,22,0.88);color:#e9ffdb;font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,monospace;' +
+      'border-radius:10px;border:1px solid rgba(255,255,255,0.18);pointer-events:none;white-space:pre;';
+    document.body.appendChild(pre);
+    perfState.el = pre;
+  }
+  if (now - perfState.lastSceneScanAt >= 2500) {
+    perfState.lastSceneScanAt = now;
+    let meshes = 0;
+    let shadowCasters = 0;
+    let lights = 0;
+    let shadowLights = 0;
+    scene.traverse((obj) => {
+      if (obj.isMesh) {
+        meshes++;
+        if (obj.castShadow) shadowCasters++;
+      } else if (obj.isLight) {
+        lights++;
+        if (obj.castShadow) shadowLights++;
+      }
+    });
+    perfState.sceneStats = { meshes, shadowCasters, lights, shadowLights };
+  }
+  if (now - perfState.lastReportAt < 500 || perfState.samples === 0) return;
+  perfState.lastReportAt = now;
+  const n = perfState.samples;
+  const fts = perfState.frameTimes;
+  const avgFrame = fts.reduce((a, b) => a + b, 0) / Math.max(1, fts.length);
+  const sorted = [...fts].sort((a, b) => b - a);
+  const p1Frame = sorted[Math.max(0, Math.floor(sorted.length * 0.02))] || avgFrame;
+  const fps = avgFrame > 0 ? 1000 / avgFrame : 0;
+  const fps1Low = p1Frame > 0 ? 1000 / p1Frame : 0;
+  const info = renderer.info;
+  const ss = perfState.sceneStats;
+  const mem = performance.memory ? `${(performance.memory.usedJSHeapSize / 1048576).toFixed(1)} MB` : 'n/a';
+  perfState.el.textContent =
+    `PERF MONITOR (M5/Browser)\n` +
+    `FPS: ${fps.toFixed(1)}  |  1%-Low: ${fps1Low.toFixed(1)}  |  Frame: ${avgFrame.toFixed(2)} ms\n` +
+    `JS:  ${(perfState.totalMs / n).toFixed(2)} ms (max ${perfState.maxTotalMs.toFixed(2)} ms)\n` +
+    `  sim: ${(perfState.simMs / n).toFixed(2)} | world: ${(perfState.worldMs / n).toFixed(2)} | render: ${(perfState.renderMs / n).toFixed(2)} | hud: ${(perfState.hudMs / n).toFixed(2)}\n` +
+    `GPU: calls=${info.render.calls}  tris=${info.render.triangles}  geo=${info.memory.geometries}  tex=${info.memory.textures}\n` +
+    `SCN: meshes=${ss.meshes}  shadowCasters=${ss.shadowCasters}  lights=${ss.lights} (shadow=${ss.shadowLights})\n` +
+    `RES: ${renderer.domElement.width}x${renderer.domElement.height} (dpr=${renderer.getPixelRatio().toFixed(2)})  pets=${sim.pets.length}  heap=${mem}`;
+  perfState.simMs = 0;
+  perfState.worldMs = 0;
+  perfState.renderMs = 0;
+  perfState.hudMs = 0;
+  perfState.totalMs = 0;
+  perfState.maxTotalMs = 0;
+  perfState.samples = 0;
+}
+
+// Häufig geprüfte Overlay-DOM-Elemente einmalig cachen (kein getElementById im 120-Hz-Loop!)
+const modalBackdropEl = document.getElementById('modal-backdrop');
+const petDrawerEl = document.getElementById('pet-drawer');
+const introBackdropEl = document.getElementById('intro-backdrop');
+const celebrationBackdropEl = document.getElementById('celebration-backdrop');
+
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+  const frameDeltaMs = now - prevTime;
+  const dt = Math.min(0.05, Math.max(0.001, frameDeltaMs / 1000));
   prevTime = now;
+  const _t0 = perfState ? performance.now() : 0;
 
-  // Spielzeuge aktualisieren (pausiert wenn Modal/Drawer/Intro offen ist)
-  const introEl = document.getElementById('intro-backdrop');
+  // Spielzeuge aktualisieren (pausiert wenn Modal/Drawer/Intro/Enthüllung offen ist)
   const uiBlocking =
-    !document.getElementById('modal-backdrop').hidden ||
-    !document.getElementById('pet-drawer').hidden ||
+    Boolean(modalBackdropEl && !modalBackdropEl.hidden) ||
+    Boolean(petDrawerEl && !petDrawerEl.hidden) ||
     Boolean(hud.isRadialMenuOpen?.()) ||
-    Boolean(introEl && !introEl.hidden);
+    Boolean(introBackdropEl && !introBackdropEl.hidden) ||
+    Boolean(celebrationBackdropEl && !celebrationBackdropEl.hidden);
   if (uiBlocking) {
     ribbonActive = false;
     laserActive = false;
@@ -4919,7 +5379,9 @@ function animate(now) {
   }
 
   // KI- & Weltsimulation einen Schritt weiterführen
+  const _tSim0 = perfState ? performance.now() : 0;
   sim.step(dt, simToy);
+  const _tSim1 = perfState ? performance.now() : 0;
   if (!sim.carriedPetId && lastPetDropSpot) {
     lastPetDropSpot = null;
     house.setPetDropZone?.(null);
@@ -5060,9 +5522,12 @@ function animate(now) {
   }
 
   // Rendern!
+  const _tRen0 = perfState ? performance.now() : 0;
   renderer.render(scene, cameraRig.camera);
+  const _tRen1 = perfState ? performance.now() : 0;
 
   // Gedankenblasen & Nachbarschafts-Sprechblasen-Overlay aktualisieren
+  const _tHud0 = perfState ? performance.now() : 0;
   const nbBubbles = collectNeighborhoodBubbles(nbState, sim.time);
   hud.updateThoughtBubbles(projections, sim.time, nbBubbles);
 
@@ -5071,6 +5536,23 @@ function animate(now) {
   if (uiSyncTimer >= 0.8) {
     uiSyncTimer = 0;
     hud.refreshLiveStatus?.();
+  }
+  const _tHud1 = perfState ? performance.now() : 0;
+
+  if (perfState) {
+    if (frameDeltaMs > 0 && frameDeltaMs < 500) {
+      perfState.frameTimes.push(frameDeltaMs);
+      if (perfState.frameTimes.length > 120) perfState.frameTimes.shift();
+    }
+    const tot = _tHud1 - _t0;
+    perfState.simMs += _tSim1 - _tSim0;
+    perfState.worldMs += _tRen0 - _tSim1;
+    perfState.renderMs += _tRen1 - _tRen0;
+    perfState.hudMs += _tHud1 - _tHud0;
+    perfState.totalMs += tot;
+    if (tot > perfState.maxTotalMs) perfState.maxTotalMs = tot;
+    perfState.samples++;
+    updatePerfOverlay(now);
   }
 
   // Periodischer Atmosphären-Musik- & Wetter-Sync (~alle 1s)
@@ -5172,8 +5654,10 @@ if (isStandalonePwa) {
   const handleFsResize = () => {
     syncFullscreenBtn();
     setTimeout(() => {
+      applyRendererPixelRatio();
       renderer.setSize(window.innerWidth, window.innerHeight);
       cameraRig.resize(window.innerWidth, window.innerHeight);
+      refreshCanvasRect();
     }, 60);
   };
   document.addEventListener('fullscreenchange', handleFsResize);
@@ -5184,4 +5668,4 @@ if (isStandalonePwa) {
 }
 
 // Globale Debug-Referenz für schnelle Browser-Checks
-window.__SCHNURR = { sim, house, neighborhood, effects, cameraRig, hud, sound };
+window.__SCHNURR = { sim, house, neighborhood, effects, cameraRig, hud, sound, staticWorldOptStats };

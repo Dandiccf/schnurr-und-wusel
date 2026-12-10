@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js';
-import { PetMind, VET_CONDITIONS } from './petMind.js';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js';
+} from '../data/catalog.js?v=18';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=18';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=18';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -48,9 +48,12 @@ import {
   buildDynamicSurfaceNodes,
   isCouchNode,
   isCouchSeatNode,
+  isKitchenCounterNode,
+  isKitchenHerbTableNode,
+  isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js';
+} from './navGraph.js?v=18';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -155,12 +158,13 @@ const MISCHIEF_GLASS_SPOTS = {
   kitchen: {
     spotId: 'kitchen',
     room: 'kitchen',
-    x: 3.7,
-    y: 0.96,
+    x: 3.70,
+    y: 1.048,
     z: -2.85,
-    standX: 3.7,
-    standY: 0,
-    standZ: -2.35,
+    standX: 3.38,
+    standY: 1.045,
+    standZ: -2.98,
+    nodeId: 'kitchen_counter_glass',
     label: 'auf der Küchenzeile'
   }
 };
@@ -1188,6 +1192,8 @@ export class WorldSim {
           s.id === 'couch_back' ||
           s.id === 'couch_arm_r' ||
           s.id === 'tree_branch' ||
+          isKitchenCounterNode(s) ||
+          isKitchenHerbTableNode(s) ||
           s.itemId === 'scratchTower' ||
           s.itemId === 'birdPerch'
         ) {
@@ -2291,8 +2297,13 @@ export class WorldSim {
       pet._progressCheckAcc = 0;
       pet._stuckTimer = 0;
       pet._stuckRecoveries = 0;
-      pet.actionLabel = `Läuft entspannt über die Couch (${node.label})`;
-      pet.reason = `Spaziert gemütlich über die weichen Kissen (${node.label})`;
+      const onKitchenCounter = isKitchenCounterNode(node);
+      pet.actionLabel = onKitchenCounter
+        ? `Stolziert neugierig über die Küchenzeile (${node.label})`
+        : `Läuft entspannt über die Couch (${node.label})`;
+      pet.reason = onKitchenCounter
+        ? `Schnuppert und balanciert vergnügt über die Arbeitsplatte (${node.label})`
+        : `Spaziert gemütlich über die weichen Kissen (${node.label})`;
       return true;
     }
 
@@ -2616,6 +2627,8 @@ export class WorldSim {
       const sleepPressure = pet.mind.getCircadianSleepPressure(this.hour, this.timeMode);
       const isDeepSleep = sleepPressure >= 0.55 && this.time >= (pet._awakeGraceUntil || 0);
       const onCouch = isCouchNode(spot);
+      const onKitchenCounter = isKitchenCounterNode(spot);
+      const onKitchenHerbTable = isKitchenHerbTableNode(spot);
       const onCanopyBed = spot.id === 'bedroom_bed';
       const onSkywalk = spot.id === 'atelier_skywalk';
       const onScratchTower = spot.itemId === 'scratchTower';
@@ -2627,7 +2640,7 @@ export class WorldSim {
         !onSkywalk &&
         (action.forceSleep ||
           isDeepSleep ||
-          pet.mind.energy < (onCanopyBed ? 0.72 : onScratchTower ? 0.66 : 0.48) ||
+          pet.mind.energy < (onCanopyBed ? 0.72 : onScratchTower ? 0.66 : onKitchenCounter || onKitchenHerbTable ? 0.30 : 0.48) ||
           (onCanopyBed && Math.random() < 0.68) ||
           (onScratchTower && Math.random() < 0.52) ||
           ((onCouch || spot.id === 'shelf_low' || spot.id === 'shelf_mid') && Math.random() < 0.38));
@@ -2671,74 +2684,125 @@ export class WorldSim {
         this._addPetLog(pet, spot.icon || '🐦', `Landete hoch oben (${spot.label}) und begann fröhlich zu singen!`);
         return;
       } else {
-        pet.state = onScratchTower ? 'sit' : 'playObject';
-        pet.stateTimer = onScratchTower ? randRange(15.0, 24.0) : randRange(13.0, 22.0);
+        pet.state = onScratchTower || ((onKitchenCounter || onKitchenHerbTable) && Math.random() < 0.52) ? 'sit' : 'playObject';
+        pet.stateTimer = onKitchenHerbTable
+          ? randRange(5.5, 9.5)
+          : onKitchenCounter
+            ? randRange(6.5, 11.5)
+            : onScratchTower
+              ? randRange(15.0, 24.0)
+              : randRange(13.0, 22.0);
+        const kitchenGlassStanding = onKitchenCounter && !this._hasKnockedGlassAt('kitchen');
+        const kitchenHerbThoughts = [
+          'Mmmh, hier duftet es nach frischem Basilikum!',
+          'Von hier komme ich super auf die Küchenzeile!',
+          'Schnupper, schnupper… frische Küchenkräuter!'
+        ];
+        const kitchenCounterThoughts =
+          spot.id === 'kitchen_counter_glass' && kitchenGlassStanding
+            ? [
+                'Ooh… dieses Wasserglas steht so nah am Rand…',
+                'Hier oben riecht’s spannend…',
+                'Mal schauen, was passiert, wenn ich tippe…'
+              ]
+            : [
+                'Hier oben riecht’s spannend…',
+                'Beste Aussicht in der Küche!',
+                'Schnupper, schnupper… was steht denn hier?'
+              ];
         const elevatedLabel =
           spot.id === 'window'
             ? 'Beobachtet draußen die Welt'
-            : onCanopyBed
-              ? 'Kuschelt vergnügt auf dem Himmelbett'
-              : onSkywalk
-                ? 'Genießt die Aussicht vom Klettersteg'
-                : spot.id === 'shelf_low'
-                  ? 'Balanciert stolz auf dem unteren Wandregal'
-                  : spot.id === 'shelf_mid'
-                    ? 'Thront hoch oben auf dem Wandregal'
-                    : spot.id === 'bookshelf_top'
-                      ? 'Überblickt das Wohnzimmer vom Bücherregal'
-                      : spot.isStairPerch
-                        ? 'Späht neugierig von der Holztreppe aus'
-                        : spot.id === 'couch_back'
-                          ? 'Balanciert gemütlich auf der Couch-Lehne'
-                          : spot.id === 'couch_arm_r'
-                            ? 'Sitzt stolz auf der Couch-Armlehne'
-                            : spot.id === 'tree_branch'
-                              ? 'Sitzt vergnügt im Apfelbaum'
-                              : spot.itemId === 'birdPerch'
-                                ? 'Schaukelt gemütlich auf dem Naturast'
-                                : onScratchTower
-                                  ? spot.tier === 'mid'
-                                    ? 'Schaut entspannt von der mittleren Kratzbaum-Liegefläche'
-                                    : 'Thront stolz auf der oberen Kratzbaum-Liegefläche'
-                                  : spot.itemId === 'cardboardBox'
-                                    ? 'Sitzt königlich im Pappkarton'
-                                    : 'Genießt den Platz auf der blauen Couch';
+            : onKitchenHerbTable
+              ? 'Schnuppert neugierig an den Küchenkräutern'
+              : onKitchenCounter
+                ? spot.id === 'kitchen_counter_glass'
+                  ? 'Späht neugierig am Wasserglas auf der Küchenzeile'
+                  : 'Schnuppert stolz auf der Küchenzeile herum'
+                : onCanopyBed
+                ? 'Kuschelt vergnügt auf dem Himmelbett'
+                : onSkywalk
+                  ? 'Genießt die Aussicht vom Klettersteg'
+                  : spot.id === 'shelf_low'
+                    ? 'Balanciert stolz auf dem unteren Wandregal'
+                    : spot.id === 'shelf_mid'
+                      ? 'Thront hoch oben auf dem Wandregal'
+                      : spot.id === 'bookshelf_top'
+                        ? 'Überblickt das Wohnzimmer vom Bücherregal'
+                        : spot.isStairPerch
+                          ? 'Späht neugierig von der Holztreppe aus'
+                          : spot.id === 'couch_back'
+                            ? 'Balanciert gemütlich auf der Couch-Lehne'
+                            : spot.id === 'couch_arm_r'
+                              ? 'Sitzt stolz auf der Couch-Armlehne'
+                              : spot.id === 'tree_branch'
+                                ? 'Sitzt vergnügt im Apfelbaum'
+                                : spot.itemId === 'birdPerch'
+                                  ? 'Schaukelt gemütlich auf dem Naturast'
+                                  : onScratchTower
+                                    ? spot.tier === 'mid'
+                                      ? 'Schaut entspannt von der mittleren Kratzbaum-Liegefläche'
+                                      : 'Thront stolz auf der oberen Kratzbaum-Liegefläche'
+                                    : spot.itemId === 'cardboardBox'
+                                      ? 'Sitzt königlich im Pappkarton'
+                                      : 'Genießt den Platz auf der blauen Couch';
         pet.actionLabel = elevatedLabel;
-        pet.reason = onSkywalk
-          ? 'Späht stolz vom erhöhten Atelier-Klettersteg über den Wintergarten'
-          : onCanopyBed
-            ? 'Macht es sich auf der fluffigen Steppdecke des Himmelbetts bequem'
-            : onScratchTower
-              ? 'Beobachtet stolz von der Kratzbaum-Liegefläche aus das ganze Zimmer'
-              : `Hält von oben alles im Blick (${spot.label})`;
+        pet.reason = onKitchenHerbTable
+          ? 'Erkundet die duftenden Kräutertöpfe auf dem Beistelltisch und späht zur Küchenzeile'
+          : onKitchenCounter
+            ? 'Erkundet neugierig die Aussicht und Gerüche hoch oben auf der Küchenzeile'
+            : onSkywalk
+            ? 'Späht stolz vom erhöhten Atelier-Klettersteg über den Wintergarten'
+            : onCanopyBed
+              ? 'Macht es sich auf der fluffigen Steppdecke des Himmelbetts bequem'
+              : onScratchTower
+                ? 'Beobachtet stolz von der Kratzbaum-Liegefläche aus das ganze Zimmer'
+                : `Hält von oben alles im Blick (${spot.label})`;
         this._setThought(
           pet,
-          onCanopyBed ? '🛏️' : onSkywalk ? '🧗' : onScratchTower ? '🪵' : spot.icon || '✨',
-          onCanopyBed
-            ? 'Mmmh, das weiche Himmelbett!'
-            : onSkywalk
-              ? 'Aussicht vom Klettersteg!'
-              : onScratchTower
-                ? 'Beste Aussicht vom Kratzbaum!'
-                : spot.id === 'window'
-                  ? 'Was draußen wohl los ist?'
-                  : spot.isStairPerch
-                    ? 'Was wohl oben auf dem Dachboden ist?'
-                    : spot.id === 'shelf_mid' || spot.id === 'bookshelf_top'
-                      ? 'Ganz oben ist die beste Aussicht!'
-                      : spot.id === 'tree_branch'
-                        ? 'Frische Luft im Apfelbaum!'
-                        : spot.itemId === 'cardboardBox'
-                          ? 'Wenn ich passe, sitze ich!'
-                          : onCouch
-                            ? 'So schön weich hier auf der Couch!'
-                            : 'Beste Aussicht im Haus!',
+          onKitchenHerbTable
+            ? '🌿'
+            : onKitchenCounter
+              ? spot.id === 'kitchen_counter_glass' && kitchenGlassStanding
+                ? '😼'
+                : '🐱'
+              : onCanopyBed
+                ? '🛏️'
+                : onSkywalk
+                  ? '🧗'
+                  : onScratchTower
+                    ? '🪵'
+                    : spot.icon || '✨',
+          onKitchenHerbTable
+            ? pickRandom(kitchenHerbThoughts)
+            : onKitchenCounter
+              ? pickRandom(kitchenCounterThoughts)
+              : onCanopyBed
+              ? 'Mmmh, das weiche Himmelbett!'
+              : onSkywalk
+                ? 'Aussicht vom Klettersteg!'
+                : onScratchTower
+                  ? 'Beste Aussicht vom Kratzbaum!'
+                  : spot.id === 'window'
+                    ? 'Was draußen wohl los ist?'
+                    : spot.isStairPerch
+                      ? 'Was wohl oben auf dem Dachboden ist?'
+                      : spot.id === 'shelf_mid' || spot.id === 'bookshelf_top'
+                        ? 'Ganz oben ist die beste Aussicht!'
+                        : spot.id === 'tree_branch'
+                          ? 'Frische Luft im Apfelbaum!'
+                          : spot.itemId === 'cardboardBox'
+                            ? 'Wenn ich passe, sitze ich!'
+                            : onCouch
+                              ? 'So schön weich hier auf der Couch!'
+                              : 'Beste Aussicht im Haus!',
           5.0
         );
         if (onSkywalk || onCanopyBed || onScratchTower) {
           pet.mind.happiness = clamp(pet.mind.happiness + 0.06, 0.34, 1.0);
         }
       }
+      const kitchenGlassSpot = MISCHIEF_GLASS_SPOTS.kitchen;
       pet.yaw =
         spot.id === 'window'
           ? Math.PI
@@ -2746,7 +2810,11 @@ export class WorldSim {
             ? Math.PI * 0.5
             : spot.isStairPerch
               ? Math.PI
-              : 0;
+              : onKitchenHerbTable
+                ? 0.45
+                : spot.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen')
+                  ? Math.atan2(kitchenGlassSpot.x - spot.x, kitchenGlassSpot.z - spot.z)
+                  : 0;
       pet._activeAction = {
         type: 'finishElevated',
         spotId: spot.id,
@@ -5279,6 +5347,41 @@ export class WorldSim {
       if (spot.id === 'bookshelf_top') {
         score += (pet.species === 'cat' ? 0.34 : 0.32) + Math.max(0, mind.traits.curiosity) * 0.12;
       }
+      if (isKitchenCounterNode(spot) && pet.species === 'cat') {
+        const isAlertAndFed = mind.energy >= 0.38 && mind.hunger < 0.66;
+        const counterCuriosity = Math.max(0, mind.traits.curiosity) * 0.28;
+        const counterPlay = mind.play * 0.24;
+        const counterMannersPull = (1 - (mind.manners ?? 0.5)) * 0.28;
+        const glassLure =
+          spot.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen') && (mind.manners ?? 0.5) < 0.85
+            ? 0.32
+            : 0;
+        score +=
+          (isAlertAndFed ? 0.64 : 0.22) +
+          counterCuriosity +
+          counterPlay +
+          counterMannersPull +
+          glassLure +
+          (isCatEveningPeak ? 0.18 : 0) +
+          (pet.room === 'kitchen' ? (isAlertAndFed ? 0.52 : 0.18) : isAlertAndFed ? 0.18 : 0);
+        // Süßer Zwischensprung vom Kräutertisch direkt hoch auf die Küchenzeile!
+        if (pet.elevatedSpot && isKitchenHerbTableNode(pet.elevatedSpot)) {
+          score += 0.58;
+        }
+        // Natürliches Weiterstolzieren über die Küchenzeile, wenn die Katze schon oben ist!
+        if (pet.elevatedSpot && isKitchenCounterNode(pet.elevatedSpot)) {
+          score += 0.38 + (spot.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen') ? 0.22 : 0);
+        }
+      }
+      if (isKitchenHerbTableNode(spot) && pet.species === 'cat') {
+        const isAlertAndFed = mind.energy >= 0.38 && mind.hunger < 0.66;
+        score +=
+          (isAlertAndFed ? 0.58 : 0.18) +
+          Math.max(0, mind.traits.curiosity) * 0.26 +
+          mind.play * 0.22 +
+          (isCatEveningPeak ? 0.14 : 0) +
+          (pet.room === 'kitchen' ? (isAlertAndFed ? 0.48 : 0.14) : isAlertAndFed ? 0.14 : 0);
+      }
       if (spot.id === 'bedroom_bed') {
         const bedRepeatPenalty = pet._lastSecondFloorAttractionId === 'bedroom_bed' ? -0.55 : 0;
         score +=
@@ -6069,32 +6172,48 @@ export class WorldSim {
       );
 
     if (mischiefAllowed) {
-      // 1. knockGlass (Katze): stößt frech das Wasserglas auf der Wohnzimmer-Fensterbank oder Küchenzeile um!
+      // 1. knockGlass (Katze): stößt frech das Wasserglas auf der Wohnzimmer-Fensterbank oder oben auf der Küchenzeile um!
+      const onKitchenCounter = isKitchenCounterNode(pet.elevatedSpot);
       if (
         pet.species === 'cat' &&
         this.mischiefProps.length < MISCHIEF_PROP_MAX_TOTAL &&
         (pet.elevatedSpot?.id === 'window' ||
-          ((pet.room === 'living' || pet.room === 'kitchen') && mind.play > 0.52))
+          onKitchenCounter ||
+          ((pet.room === 'living' || pet.room === 'kitchen') && mind.play > 0.45))
       ) {
         const winFree = !this._hasKnockedGlassAt('window');
         const kitFree = this.unlockedRooms.has('kitchen') && !this._hasKnockedGlassAt('kitchen');
         let chosenSpotId = null;
-        if (pet.elevatedSpot?.id === 'window' && winFree) {
+        if (onKitchenCounter && kitFree) {
+          chosenSpotId = 'kitchen';
+        } else if (pet.elevatedSpot?.id === 'window' && winFree) {
           chosenSpotId = 'window';
         } else if (pet.room === 'kitchen' && kitFree) {
           chosenSpotId = 'kitchen';
         } else if (pet.room === 'living' && winFree) {
           chosenSpotId = 'window';
-        } else if (winFree) {
-          chosenSpotId = 'window';
         } else if (kitFree) {
           chosenSpotId = 'kitchen';
+        } else if (winFree) {
+          chosenSpotId = 'window';
         }
-        if (chosenSpotId && Math.random() < mind.evaluateMischiefChance('knockGlass')) {
+        const baseChance = mind.evaluateMischiefChance('knockGlass');
+        // Wenn eine Katze ohnehin oben auf der Küchenzeile sitzt und ihre Manieren noch nicht perfekt sind,
+        // bekommt sie einen spürbaren, aber natürlichen Unfug-Impuls!
+        const effectiveChance =
+          chosenSpotId === 'kitchen' && onKitchenCounter
+            ? Math.min(0.88, baseChance * (pet.elevatedSpot?.id === 'kitchen_counter_glass' ? 2.4 : 1.75) + 0.14)
+            : baseChance;
+        if (chosenSpotId && Math.random() < effectiveChance) {
           const score =
             2.45 +
-            (1 - mind.manners) * 0.45 +
+            (1 - mind.manners) * 0.48 +
             (pet.elevatedSpot?.id === 'window' ? 0.35 : 0) +
+            (chosenSpotId === 'kitchen' && onKitchenCounter
+              ? pet.elevatedSpot?.id === 'kitchen_counter_glass'
+                ? 0.65
+                : 0.45
+              : 0) +
             randRange(0, 0.24);
           candidates.push({ type: 'mischiefKnockGlass', spotId: chosenSpotId, score });
         }
@@ -7773,9 +7892,9 @@ export class WorldSim {
       choice.type === 'jumpSpot' &&
       pet.elevatedSpot &&
       this.canChainClimb(pet, pet.elevatedSpot, choice.spot);
-    const keepElevatedForMischiefWindow =
+    const keepElevatedForMischiefGlass =
       choice.type === 'mischiefKnockGlass' &&
-      choice.spotId === 'window' &&
+      (choice.spotId === 'window' || choice.spotId === 'kitchen') &&
       Boolean(pet.elevatedSpot);
     if (
       choice.type !== 'groom' &&
@@ -7784,7 +7903,7 @@ export class WorldSim {
       choice.type !== 'binky' &&
       choice.type !== 'sitWait' &&
       !keepElevatedForChain &&
-      !keepElevatedForMischiefWindow &&
+      !keepElevatedForMischiefGlass &&
       !(choice.type === 'knead' && isCouchSeatNode(pet.elevatedSpot) && choice.softSpot?.kind === 'couch')
     ) {
       this._releaseFurniture(pet);
@@ -8672,7 +8791,8 @@ export class WorldSim {
             pet.species,
             allNodes,
             this._elevatedOccupants,
-            pet.id
+            pet.id,
+            { startX: pet.x, startZ: pet.z, startRoom: pet.room }
           );
           if (plan) {
             pet.actionLabel = 'Schleicht schelmisch Richtung Fensterbank-Glas';
@@ -8683,23 +8803,36 @@ export class WorldSim {
             });
             break;
           }
-          if (!this._hasKnockedGlassAt('kitchen')) {
+          if (this.unlockedRooms.has('kitchen') && !this._hasKnockedGlassAt('kitchen')) {
             spotId = 'kitchen';
           } else {
             break;
           }
         }
         if (spotId === 'kitchen') {
-          this._releaseFurniture(pet);
-          const petRadius = SPECIES[pet.species]?.size ?? 0.48;
-          const stand = this._clampSafeFloor('kitchen', 3.7, -2.35, petRadius, 0.28);
-          pet.actionLabel = 'Schleicht schelmisch zur Küchenzeile';
-          pet.reason = 'Hat ein verlockendes Wasserglas auf der Küchenzeile im Blick';
-          this._setThought(pet, '😼', 'Mal schauen, was mit dem Glas passiert…', 3.4);
-          this._sendPetTo(pet, 'kitchen', stand.x, stand.z, 'walk', {
-            type: 'mischiefKnockGlassArrive',
-            spotId: 'kitchen'
-          });
+          if (pet.elevatedSpot?.id === 'kitchen_counter_glass') {
+            this._performKnockGlass(pet, 'kitchen');
+            break;
+          }
+          const allNodes = this.getAllSurfaceNodes();
+          const plan = findClimbPlan(
+            pet.elevatedSpot?.id || null,
+            'kitchen_counter_glass',
+            pet.species,
+            allNodes,
+            this._elevatedOccupants,
+            pet.id,
+            { startX: pet.x, startZ: pet.z, startRoom: pet.room }
+          );
+          if (plan) {
+            pet.actionLabel = 'Springt schelmisch hoch auf die Küchenzeile!';
+            pet.reason = 'Hat das verlockende Wasserglas oben auf der Küchenzeile im Blick';
+            this._setThought(pet, '😼', 'Mal schauen, was mit dem Glas passiert…', 3.6);
+            this._executeClimbPlan(pet, plan, {
+              onArrive: { type: 'mischiefKnockGlass', spotId: 'kitchen' }
+            });
+            break;
+          }
         }
         break;
       }
@@ -9651,6 +9784,8 @@ export class WorldSim {
         this.emit('particles', { kind: 'sparkles', x: MAILBOX_POS[0], y: 1.15, z: MAILBOX_POS[2], count: 8 });
         this.emit('mailDelivered', { mail: ev.mail, pos: [...MAILBOX_POS] });
         this.emit('stateChanged', { reason: 'mailDelivered' });
+      } else if (ev.type === 'shopDeliveryArrived') {
+        this._completeShopDelivery(ev);
       }
     }
   }
@@ -9868,6 +10003,23 @@ export class WorldSim {
         if (isCasuallyIdle) {
           pet.stateTimer = Math.min(pet.stateTimer, 0.2);
           pet._decideCooldown = Math.min(pet._decideCooldown, 0.12);
+        }
+      }
+    }
+
+    // 4. Nachbarschafts-Laden-Lieferanten am Tor/Zaun -> wache Tiere schauen neugierig hin!
+    const atFenceDeliveries = Array.isArray(nb.activeDeliveries)
+      ? nb.activeDeliveries.filter((d) => d.phase === 'at_fence')
+      : [];
+    if (atFenceDeliveries.length > 0) {
+      const delivery = atFenceDeliveries[0];
+      for (const pet of this.pets) {
+        if (isBusyForNeighborhood(pet)) continue;
+        if (pet.room !== 'garden' && pet.room !== 'kitchen' && pet.elevatedSpot?.id !== 'window') continue;
+        pet.lookAtPoint = { x: delivery.x, y: 1.05, z: delivery.z };
+        pet._lookAtUntil = this.time + 2.8;
+        if (pet.waypoints.length === 0 && !pet.elevatedSpot) {
+          pet.yaw = lerpAngle(pet.yaw, Math.atan2(delivery.x - pet.x, delivery.z - pet.z), 0.35);
         }
       }
     }
@@ -13083,6 +13235,23 @@ export class WorldSim {
         pet.reason = 'Möchte nach der sanften Ermahnung zeigen, wie brav er sein kann';
         this._setThought(pet, '🐶', 'Ich mach brav Sitz!', 3.2);
       } else if (pet.species === 'cat') {
+        if (isKitchenCounterNode(pet.elevatedSpot)) {
+          const petRadius = SPECIES.cat?.size ?? 0.48;
+          const land = this._clampSafeFloor(
+            'kitchen',
+            pet.elevatedSpot.approachX ?? pet.x,
+            pet.elevatedSpot.approachZ ?? -2.18,
+            petRadius,
+            0.32
+          );
+          this._clearElevationRef(pet);
+          this._releaseFurniture(pet);
+          pet.actionLabel = 'Springt brav von der Küchenzeile herunter';
+          pet.reason = 'Kommt nach der sanften Ermahnung brav von der Arbeitsplatte herunter';
+          this._setThought(pet, '🐱', 'Schon gut… ich geh ja brav runter!', 3.6);
+          this._startJump(pet, land.x, 0, land.z, null, 0.50);
+          return;
+        }
         this._startGroom(pet, 'Putzt sich nach der Ermahnung verlegen das Pfötchen');
         this._setThought(pet, '🐱', '*Putzt verlegen das Pfötchen…*', 3.2);
       } else {
@@ -13091,6 +13260,18 @@ export class WorldSim {
         pet.actionLabel = 'Verhält sich ganz brav';
         pet.reason = 'Zeigt sich nach der Ermahnung vorbildlich ruhig';
       }
+      return;
+    }
+
+    if (action?.type === 'afterKnockGlass') {
+      pet.state = 'sit';
+      pet.stateTimer = randRange(5.5, 8.5);
+      pet.actionLabel =
+        action.spotId === 'kitchen'
+          ? 'Schaut unschuldig von der Küchenzeile herab'
+          : 'Schaut unschuldig neben dem umgekippten Glas';
+      pet.reason = 'Tut so, als wäre das Wasserglas ganz von allein umgekippt';
+      this._setThought(pet, '😇', 'Ich war’s nicht…', 4.0);
       return;
     }
 
@@ -13397,6 +13578,56 @@ export class WorldSim {
         pet.mind.learn(action.topic || 'couch', 0.74, this.time);
         if (action.itemId === 'cardboardBox' && Math.random() < 0.45) {
           this._addJournal('📦', `${pet.name} hat sich königlich im Pappkarton eingerichtet.`);
+        }
+        // Nach kurzer neugieriger Schnupper-Pause auf der Küchenzeile: schelmischer Impuls (manierenabhängig!) Richtung Wasserglas
+        if (
+          pet.species === 'cat' &&
+          this.unlockedRooms.has('kitchen') &&
+          isKitchenCounterNode(pet.elevatedSpot) &&
+          !this._isOnboardingProtected() &&
+          !pet.mischief &&
+          !this._hasKnockedGlassAt('kitchen') &&
+          (pet.mind.manners ?? 0.5) < 0.85 &&
+          this.mischiefProps.length < MISCHIEF_PROP_MAX_TOTAL &&
+          this.time >= (this._globalMischiefCooldownUntil || 0) &&
+          !this.pets.some(
+            (p) =>
+              p._activeAction?.type === 'mischiefKnockGlassArrive' ||
+              p._climbPlan?.onArrive?.type === 'mischiefKnockGlass'
+          )
+        ) {
+          const baseChance = pet.mind.evaluateMischiefChance('knockGlass');
+          const counterChance = clamp(
+            baseChance * (pet.elevatedSpot.id === 'kitchen_counter_glass' ? 2.6 : 1.9) +
+              (1 - (pet.mind.manners ?? 0.5)) * 0.26,
+            0.12,
+            0.84
+          );
+          if (Math.random() < counterChance) {
+            if (pet.elevatedSpot.id === 'kitchen_counter_glass') {
+              this._performKnockGlass(pet, 'kitchen');
+              return;
+            }
+            const allNodes = this.getAllSurfaceNodes();
+            const plan = findClimbPlan(
+              pet.elevatedSpot.id,
+              'kitchen_counter_glass',
+              pet.species,
+              allNodes,
+              this._elevatedOccupants,
+              pet.id,
+              { startX: pet.x, startZ: pet.z, startRoom: pet.room }
+            );
+            if (plan) {
+              pet.actionLabel = 'Schleicht schelmisch zum Wasserglas auf der Küchenzeile!';
+              pet.reason = 'Hat nach dem Schnuppern auf der Küchenzeile das verlockende Wasserglas entdeckt';
+              this._setThought(pet, '😼', 'Hmm… mal schauen, was mit dem Glas passiert…', 3.6);
+              this._executeClimbPlan(pet, plan, {
+                onArrive: { type: 'mischiefKnockGlass', spotId: 'kitchen' }
+              });
+              return;
+            }
+          }
         }
       } else if (action.type === 'finishFurniture') {
         pet.mind.learn(action.topic || 'box', 0.72, this.time);
@@ -13832,22 +14063,34 @@ export class WorldSim {
     pet.vy = 0;
     pet.vz = 0;
     pet.speed = 0;
+    const isKitchenGlass = spot.spotId === 'kitchen';
     pet.yaw = Math.atan2(spot.x - pet.x, spot.z - pet.z);
     pet.state = 'pawTap';
     pet.stateTimer = 2.6;
     pet.squash = 1.08;
-    pet.actionLabel = 'Stößt frech das Wasserglas um!';
-    pet.reason = `Hat voller Übermut das Wasserglas ${spot.label} umgestoßen`;
+    pet.actionLabel = isKitchenGlass
+      ? 'Schubst frech das Glas von der Küchenzeile!'
+      : 'Stößt frech das Wasserglas um!';
+    pet.reason = isKitchenGlass
+      ? 'Hat voller Übermut oben auf der Küchenzeile das Wasserglas umgestoßen'
+      : `Hat voller Übermut das Wasserglas ${spot.label} umgestoßen`;
     pet.mischief = {
       kind: 'knockGlass',
-      label: 'Hat das Glas umgestoßen!',
+      label: isKitchenGlass ? 'Hat das Glas auf der Küchenzeile umgestoßen!' : 'Hat das Glas umgestoßen!',
       buttonText: '☝️ Ermahnen!',
       partnerId: null,
       propId: prop.id,
       expiresAt: this.time + 22
     };
-    this._setThought(pet, '🥛', 'Ups… das Glas ist wohl gefallen! 😼', 5.5);
+    pet._activeAction = { type: 'afterKnockGlass', spotId: spot.spotId };
+    this._setThought(
+      pet,
+      '😼',
+      isKitchenGlass ? 'Schubs…! Ups, umgekippt! 🥛' : 'Ups… das Glas ist wohl gefallen! 😼',
+      5.5
+    );
     this.emit('particles', { kind: 'dust', x: spot.x, y: spot.y + 0.08, z: spot.z, count: 8 });
+    this.emit('particles', { kind: 'sparkles', x: spot.x, y: spot.y + 0.12, z: spot.z, count: 6, color: '#8bd3f7' });
     this.emit('petSound', { petId: pet.id, species: pet.species, kind: 'play', x: pet.x, y: pet.y, z: pet.z });
     this._addJournal('🥛', `${pet.name} hat frech das Wasserglas ${spot.label} umgestoßen!`);
     this._addPetLog(pet, '🥛', `Stieß frech mit der Pfote das Wasserglas ${spot.label} um.`);
@@ -14336,6 +14579,14 @@ export class WorldSim {
     const pet = this.getPetById(petId);
     if (!pet) return { ok: false, reason: 'pet_not_found' };
     const mind = pet.mind;
+
+    // 0. Aktiver kleiner Unfug (`pet.mischief`) hat oberste Priorität → 1-Tipp sanft ermahnen!
+    if (pet.mischief && this.time <= (pet.mischief.expiresAt ?? Infinity)) {
+      const scoldRes = this.scoldPet(pet.id);
+      if (scoldRes?.ok) {
+        return { ...scoldRes, ok: true, action: 'scold', petId: pet.id };
+      }
+    }
 
     // 1. Aktiver schwebender Wunsch (`pet.playerRequest`) hat oberste Priorität
     if (pet.playerRequest) {
@@ -15135,6 +15386,180 @@ export class WorldSim {
     this.emit('visitorGreeted', { visitor: v });
     this.emit('stateChanged', { reason: 'visitorGreeted', visitorId });
     return { ok: true, visitor: v };
+  }
+
+  requestNeighborhoodShopGoodie(shopId) {
+    if (!this.neighborhood || typeof this.neighborhood.triggerShopDelivery !== 'function') {
+      return { ok: false, reason: 'unavailable', message: 'Die Nachbarschaft ist gerade nicht erreichbar.' };
+    }
+
+    const res = this.neighborhood.triggerShopDelivery(shopId);
+    if (!res || !res.ok) {
+      return {
+        ok: false,
+        shopId: res?.shopId || shopId,
+        onCooldown: Boolean(res?.onCooldown),
+        busy: Boolean(res?.busy),
+        remainingSec: res?.remainingSec || 0,
+        shopName: res?.shopName || '',
+        senderName: res?.senderName || '',
+        icon: res?.icon || '✨',
+        message: res?.message || 'Dieser Laden ist gerade kurz beschäftigt.'
+      };
+    }
+
+    const previewMessages = {
+      bakery: '🥐 Bäcker Bruno macht sich mit einer ofenfrischen Überraschung auf den Weg!',
+      iceCream: '🍨 Eis-Bella macht sich mit einer kühlen Eis-Überraschung auf den Weg!',
+      florist: '🌷 Blumen-Liesl macht sich mit einem bunten Blumen-Gruß auf den Weg!'
+    };
+    const message = previewMessages[res.shopId] || `${res.icon} ${res.senderName} macht sich mit einer Überraschung auf den Weg!`;
+
+    this._addJournal(res.icon || '✨', message);
+    this.emit('neighborhoodShopDeliveryStarted', {
+      shopId: res.shopId,
+      characterId: res.characterId,
+      senderName: res.senderName,
+      shopName: res.shopName,
+      icon: res.icon,
+      etaSec: res.etaSec,
+      message
+    });
+    this.emit('stateChanged', { reason: 'shopDeliveryStarted', shopId: res.shopId });
+
+    return {
+      ok: true,
+      shopId: res.shopId,
+      characterId: res.characterId,
+      senderName: res.senderName,
+      shopName: res.shopName,
+      icon: res.icon,
+      etaSec: res.etaSec,
+      message
+    };
+  }
+
+  _completeShopDelivery(info) {
+    if (!info || !info.shopId) return null;
+    const shopId = info.shopId;
+    const x = Number.isFinite(info.x) ? info.x : 4.5;
+    const z = Number.isFinite(info.z) ? info.z : 5.82;
+
+    const specs = {
+      bakery: {
+        senderName: info.senderName || 'Bäcker Bruno',
+        icon: '🥐',
+        title: 'Ofenfrischer Keks-Korb!',
+        subtitle: 'Bäcker Bruno hat knusprige Tier-Kekse vorbeigebracht!',
+        rewardCoins: 16,
+        rewardBells: 0,
+        treatsToSpawn: 3,
+        accent: '#f4a84a',
+        petThought: '🥐 Mmmh, ofenfrische Knusper-Kekse!'
+      },
+      iceCream: {
+        senderName: info.senderName || 'Eis-Bella',
+        icon: '🍨',
+        title: 'Sommer-Tier-Eisbecher!',
+        subtitle: 'Eis-Bella bringt eine kühle Schleck-Überraschung für alle!',
+        rewardCoins: 14,
+        rewardBells: 0,
+        treatsToSpawn: 0,
+        accent: '#7cc8f8',
+        petThought: '🍨 Ooh, kühles leckeres Tier-Eis!'
+      },
+      florist: {
+        senderName: info.senderName || 'Blumen-Liesl',
+        icon: '🌷',
+        title: 'Bunter Blüten-Gruß!',
+        subtitle: 'Blumen-Liesl hat duftende Wiesenblumen ans Tor gebracht!',
+        rewardCoins: 15,
+        rewardBells: Math.random() < 0.35 ? 1 : 0,
+        treatsToSpawn: 0,
+        accent: '#ef86b6',
+        petThought: '🌷 Wie herrlich diese Wiesenblumen duften!'
+      }
+    };
+
+    const goodie = specs[shopId] || specs.bakery;
+    const rewardCoins = goodie.rewardCoins;
+    const rewardBells = goodie.rewardBells;
+    const treatsToSpawn = goodie.treatsToSpawn;
+
+    this.coins += rewardCoins;
+    if (rewardBells > 0) {
+      this.bells += rewardBells;
+    }
+
+    // Liebevolle Auswirkung auf alle Tiere über Bedürfnisse, Gedächtnis & Stimmung (zentrale KI!)
+    for (const pet of this.pets) {
+      if (!pet || !pet.mind) continue;
+      if (shopId === 'bakery') {
+        if (pet.mind.hunger > 0.14) {
+          pet.mind.hunger = clamp(pet.mind.hunger - 0.22, 0.04, 1.0);
+        } else {
+          pet.mind.hunger = clamp(pet.mind.hunger - 0.08, 0.04, 1.0);
+        }
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.15, 0.34, 1.0);
+        pet.mind.learn('treat', 0.62, this.time);
+        this._addPetLog(pet, '🥐', `Freute sich riesig über die knusprigen Kekse von ${goodie.senderName}!`);
+      } else if (shopId === 'iceCream') {
+        pet.mind.thirst = clamp(pet.mind.thirst - 0.25, 0.02, 1.0);
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.20, 0.34, 1.0);
+        pet.mind.learn('treat', 0.64, this.time);
+        this._addPetLog(pet, '🍨', `Genoss eine kühle Schleck-Überraschung von ${goodie.senderName}!`);
+      } else if (shopId === 'florist') {
+        pet.mind.energy = clamp(pet.mind.energy + 0.12, 0.08, 1.0);
+        pet.mind.solitude = clamp(pet.mind.solitude - 0.22, 0.0, 1.0);
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.15, 0.34, 1.0);
+        pet.mind.learn('garden', 0.65, this.time);
+        this._addPetLog(pet, '🌷', `Schnupperte entspannt am bunten Blumen-Gruß von ${goodie.senderName}!`);
+      }
+
+      if (pet.state !== 'sleep' && pet.state !== 'carried') {
+        this._setThought(pet, goodie.icon, goodie.petThought, 4.6);
+        pet.lookAtPoint = { x, y: 1.05, z };
+        pet._lookAtUntil = this.time + 3.6;
+      }
+      this._syncPetExpression(pet);
+    }
+
+    const rewardSummary = `+${rewardCoins} 🪙${rewardBells > 0 ? `, +${rewardBells} 🔔` : ''}`;
+    this._addJournal(goodie.icon, `${goodie.title} ${goodie.subtitle} (${rewardSummary})`);
+
+    const payload = {
+      shopId,
+      senderName: goodie.senderName,
+      icon: goodie.icon,
+      title: goodie.title,
+      subtitle: goodie.subtitle,
+      rewardCoins,
+      rewardBells,
+      treatsToSpawn,
+      x,
+      z,
+      accent: goodie.accent
+    };
+
+    this.emit('coinGain', {
+      amount: rewardCoins,
+      reason: goodie.title,
+      x,
+      y: 1.25,
+      z
+    });
+    this.emit('particles', { kind: 'sparkles', x, y: 1.25, z, count: 12 });
+    this.emit('particles', { kind: 'hearts', x, y: 1.35, z, count: 8 });
+    this.emit('neighborhoodShopGoodie', payload);
+    this.emit('stateChanged', {
+      reason: 'neighborhoodShopGoodie',
+      shopId,
+      rewardCoins,
+      rewardBells
+    });
+    this.save();
+
+    return payload;
   }
 
   toggleTv() {
@@ -16115,34 +16540,83 @@ export class WorldSim {
 
     const roomFloorY = ROOMS[validRoom]?.floorY ?? 0;
 
-    // 2. Absetzen direkt auf EIN MÖBELSTÜCK ODER EINE ERHÖHTE OBERFLÄCHE (Kratzbaum, Sofa, Regal, Bett, Karton, Fensterbank...)
-    const hasSurfaceDrop = Boolean(
-      meta && (typeof meta.surfaceY === 'number' || meta.furnitureUid || meta.spotId)
+    // 2. Absetzen direkt auf EIN MÖBELSTÜCK ODER EINE ERHÖHTE OBERFLÄCHE (Kratzbaum, Sofa, Regal, Bett, Karton, Fensterbank, Küchenzeile, Kräutertisch...)
+    const isKitchenHerbDrop =
+      validRoom === 'kitchen' &&
+      (pet.species === 'cat' || pet.species === 'bird') &&
+      (meta?.spotId === 'kitchen_herb_table' ||
+        meta?.kind === 'herbTable' ||
+        meta?.kind === 'kitchen_herb_table' ||
+        (Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - 0.20, z - -2.10) <= 0.58));
+    const isKitchenCounterDrop =
+      !isKitchenHerbDrop &&
+      validRoom === 'kitchen' &&
+      pet.species === 'cat' &&
+      (meta?.spotId === 'kitchenCounter' ||
+        meta?.kind === 'kitchenCounter' ||
+        String(meta?.spotId || '').startsWith('kitchen_counter_') ||
+        (Number.isFinite(x) && Number.isFinite(z) && x >= -0.75 && x <= 5.95 && z <= -2.42));
+    const isExplicitFloorDrop = Boolean(
+      meta && meta.kind === 'floor' && !meta.furnitureUid && !meta.spotId && !isKitchenHerbDrop && !isKitchenCounterDrop
     );
+    const hasSurfaceDrop =
+      !isExplicitFloorDrop &&
+      Boolean(
+        isKitchenHerbDrop ||
+          isKitchenCounterDrop ||
+          (meta && (typeof meta.surfaceY === 'number' || meta.furnitureUid || meta.spotId))
+      );
     if (hasSurfaceDrop) {
-      const furn = meta.furnitureUid ? this.getFurnitureByUid(meta.furnitureUid) : null;
+      const safeMeta = meta || {};
+      const furn = safeMeta.furnitureUid ? this.getFurnitureByUid(safeMeta.furnitureUid) : null;
       const allNodes = this.getAllSurfaceNodes();
-      let matchedNode = meta.spotId ? allNodes.find((n) => n.id === meta.spotId) || null : null;
+      let matchedNode = safeMeta.spotId ? allNodes.find((n) => n.id === safeMeta.spotId) || null : null;
+      if (!matchedNode && isKitchenHerbDrop) {
+        matchedNode = allNodes.find((n) => n.id === 'kitchen_herb_table') || null;
+      }
+      if (!matchedNode && isKitchenCounterDrop) {
+        const counterNodes = allNodes.filter((n) => isKitchenCounterNode(n));
+        if (counterNodes.length > 0) {
+          if (Number.isFinite(x)) {
+            counterNodes.sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+          }
+          matchedNode = counterNodes[0];
+        }
+      }
       if (!matchedNode && furn) {
         const furnNodes = allNodes.filter((n) => n.furnUid === furn.uid);
         if (furnNodes.length === 1) {
           matchedNode = furnNodes[0];
-        } else if (furnNodes.length > 1 && typeof meta.surfaceY === 'number') {
-          furnNodes.sort((a, b) => Math.abs(a.y - meta.surfaceY) - Math.abs(b.y - meta.surfaceY));
+        } else if (furnNodes.length > 1 && typeof safeMeta.surfaceY === 'number') {
+          furnNodes.sort((a, b) => Math.abs(a.y - safeMeta.surfaceY) - Math.abs(b.y - safeMeta.surfaceY));
           matchedNode = furnNodes[0];
         }
       }
 
-      const rawX = Number.isFinite(x) ? x : (matchedNode?.x ?? furn?.x ?? pet.x);
-      const rawZ = Number.isFinite(z) ? z : (matchedNode?.z ?? furn?.z ?? pet.z);
-      const landY =
-        typeof meta.surfaceY === 'number' && Number.isFinite(meta.surfaceY)
-          ? meta.surfaceY
-          : matchedNode && Number.isFinite(matchedNode.y)
-            ? matchedNode.y
-            : furn
-              ? roomFloorY + (FURNITURE_SURFACE_HEIGHTS[furn.itemId] ?? 0.28)
-              : getFloorHeightAt(validRoom, rawX, rawZ, furn);
+      const snappedHerb = isKitchenHerbDrop || isKitchenHerbTableNode(matchedNode);
+      const snappedCounter = !snappedHerb && (isKitchenCounterDrop || isKitchenCounterNode(matchedNode));
+
+      let rawX = Number.isFinite(x) ? x : (matchedNode?.x ?? furn?.x ?? pet.x);
+      let rawZ = Number.isFinite(z) ? z : (matchedNode?.z ?? furn?.z ?? pet.z);
+      if (snappedHerb) {
+        rawX = matchedNode?.x ?? 0.20;
+        rawZ = matchedNode?.z ?? -2.10;
+      } else if (snappedCounter) {
+        rawX = clamp(Number.isFinite(x) ? x : (matchedNode?.x ?? 1.78), 0.85, 3.85);
+        rawZ = clamp(Number.isFinite(z) ? z : (matchedNode?.z ?? -2.96), -3.10, -2.86);
+      }
+
+      const landY = snappedHerb
+        ? (matchedNode?.y ?? 0.66)
+        : snappedCounter
+          ? (matchedNode?.y ?? 1.045)
+          : typeof safeMeta.surfaceY === 'number' && Number.isFinite(safeMeta.surfaceY)
+            ? safeMeta.surfaceY
+            : matchedNode && Number.isFinite(matchedNode.y)
+              ? matchedNode.y
+              : furn
+                ? roomFloorY + (FURNITURE_SURFACE_HEIGHTS[furn.itemId] ?? 0.28)
+                : getFloorHeightAt(validRoom, rawX, rawZ, furn);
 
       this._clearElevationRef(pet);
       this._releaseFurniture(pet);
@@ -16157,11 +16631,11 @@ export class WorldSim {
         furn.occupant = pet.id;
         pet.onFurnitureUid = furn.uid;
       } else {
-        pet.onFurnitureUid = meta.furnitureUid || null;
+        pet.onFurnitureUid = safeMeta.furnitureUid || null;
       }
 
       const kindKey = String(
-        meta.kind || meta.itemId || furn?.itemId || matchedNode?.itemId || meta.spotId || ''
+        safeMeta.kind || safeMeta.itemId || furn?.itemId || matchedNode?.itemId || safeMeta.spotId || ''
       ).toLowerCase();
       const isScratch = kindKey.includes('scratch');
       const isBox = kindKey.includes('box') || kindKey.includes('tunnel');
@@ -16174,13 +16648,13 @@ export class WorldSim {
         kindKey.includes('fort');
       const isCouch = kindKey.includes('couch') || kindKey.includes('sofa');
 
-      const spotId = matchedNode?.id || meta.spotId || meta.kind || 'placedSurface';
+      const spotId = matchedNode?.id || safeMeta.spotId || safeMeta.kind || 'placedSurface';
       const safeApproach = this._clampSafeFloor(validRoom, rawX, rawZ + 0.72, petRadius, 0.28);
       const isElevatedSurface =
         landY > roomFloorY + 0.03 ||
-        Boolean(meta.spotId) ||
+        Boolean(safeMeta.spotId) ||
         Boolean(matchedNode) ||
-        Boolean(meta.kind) ||
+        Boolean(safeMeta.kind) ||
         Boolean(furn);
 
       if (isElevatedSurface) {
@@ -16193,28 +16667,32 @@ export class WorldSim {
             }
           : {
               id: spotId,
-              kind: meta.kind || 'placedSurface',
+              kind: safeMeta.kind || 'placedSurface',
               room: validRoom,
               x: rawX,
               y: landY,
               z: rawZ,
               approachX: safeApproach.x,
               approachZ: safeApproach.z,
-              furnUid: furn?.uid || meta.furnitureUid || null,
-              itemId: furn?.itemId || meta.itemId || (isScratch ? 'scratchTower' : isBox ? 'cardboardBox' : null),
+              furnUid: furn?.uid || safeMeta.furnitureUid || null,
+              itemId: furn?.itemId || safeMeta.itemId || (isScratch ? 'scratchTower' : isBox ? 'cardboardBox' : null),
               label:
-                meta.label ||
-                (isScratch
-                  ? 'Auf dem Kratzbaum'
-                  : isBox
-                    ? 'Im Pappkarton'
-                    : isBedOrCushion
-                      ? 'Auf dem Kuschelplatz'
-                      : isCouch
-                        ? 'Auf der Couch'
-                        : 'Auf dem Lieblingsplatz'),
-              topic: meta.topic || (isScratch ? 'scratch' : isBox ? 'box' : isCouch ? 'couch' : 'cushion'),
-              icon: meta.icon || (isScratch ? '🪵' : isBox ? '📦' : isBedOrCushion ? '🛏️' : '🛋️')
+                safeMeta.label ||
+                (snappedHerb
+                  ? 'Auf dem Kräutertisch'
+                  : snappedCounter
+                    ? 'Auf der Küchenzeile'
+                    : isScratch
+                      ? 'Auf dem Kratzbaum'
+                      : isBox
+                        ? 'Im Pappkarton'
+                        : isBedOrCushion
+                          ? 'Auf dem Kuschelplatz'
+                          : isCouch
+                            ? 'Auf der Couch'
+                            : 'Auf dem Lieblingsplatz'),
+              topic: safeMeta.topic || (snappedHerb || snappedCounter ? 'kitchen' : isScratch ? 'scratch' : isBox ? 'box' : isCouch ? 'couch' : 'cushion'),
+              icon: safeMeta.icon || (snappedHerb ? '🌿' : snappedCounter ? '🍳' : isScratch ? '🪵' : isBox ? '📦' : isBedOrCushion ? '🛏️' : '🛋️')
             };
         pet.elevatedSpot = spotObj;
         if (matchedNode?.id) {
@@ -16236,8 +16714,8 @@ export class WorldSim {
       pet.jumpY = 0;
       pet.squash = 0.88;
 
-      const wantSleepHere = isBedOrCushion || (isScratch && pet.mind.energy < 0.62);
-      const stayDur = randRange(6.5, 11.5);
+      const wantSleepHere = !snappedHerb && !snappedCounter && (isBedOrCushion || (isScratch && pet.mind.energy < 0.62));
+      const stayDur = snappedHerb || snappedCounter ? randRange(5.5, 9.5) : randRange(6.5, 11.5);
       pet.state = wantSleepHere ? 'sleep' : 'sit';
       pet.stateTimer = stayDur;
       pet._decideCooldown = stayDur;
@@ -16247,7 +16725,16 @@ export class WorldSim {
 
       let icon = '🛋️';
       let thoughtText = 'Perfekter Logenplatz!';
-      if (isScratch) {
+      if (snappedHerb) {
+        icon = '🌿';
+        thoughtText = 'Mmmh, frische Küchenkräuter hier oben!';
+      } else if (snappedCounter) {
+        icon = matchedNode?.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen') ? '😼' : '🍳';
+        thoughtText =
+          matchedNode?.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen')
+            ? 'Ooh… das Wasserglas steht so nah am Rand…'
+            : 'Beste Aussicht oben auf der Küchenzeile!';
+      } else if (isScratch) {
         icon = '🪵';
         thoughtText = 'Hoch hinaus auf dem Kratzbaum!';
       } else if (isBox) {

@@ -548,6 +548,7 @@ export class NeighborhoodBuilder {
     this.eastBenchGroup = null;
     this.bikeRackGroup = null;
     this.bakeryGroup = null;
+    this.iceCreamGroup = null;
     this.blumenLieslGroup = null;
     this.hoverStaticTargets = [];
     this.mailboxFlag = null;
@@ -629,6 +630,7 @@ export class NeighborhoodBuilder {
     const gravelTex = this._trackTex(createGravelTexture());
     const awningTex = this._trackTex(createAwningStripeTexture('#7ca484', '#faf1de'));
     const flowerAwningTex = this._trackTex(createAwningStripeTexture('#ef9eb2', '#fff8ec'));
+    const mintAwningTex = this._trackTex(createAwningStripeTexture('#88ccb5', '#fff8eb'));
 
     return {
       meadow: new THREE.MeshStandardMaterial({
@@ -735,6 +737,12 @@ export class NeighborhoodBuilder {
       }),
       awningFlower: new THREE.MeshStandardMaterial({
         map: flowerAwningTex,
+        bumpMap: bump,
+        bumpScale: 0.02,
+        roughness: 0.9
+      }),
+      awningMint: new THREE.MeshStandardMaterial({
+        map: mintAwningTex,
         bumpMap: bump,
         bumpScale: 0.02,
         roughness: 0.9
@@ -1825,11 +1833,13 @@ export class NeighborhoodBuilder {
 
     setShadows(bakery, true, true);
     tagTree(bakery, {
+      interact: 'neighborhoodShop',
+      shopId: 'bakery',
       hoverInfo: {
         kind: 'object',
         title: 'Bäckerei Krümel',
         icon: '🥐',
-        desc: 'Ofenfrische Brezeln & Beerentörtchen aus der Nachbarschaft'
+        desc: 'Klick für eine ofenfrische Überraschung vom Bäcker!'
       }
     });
     this.bakeryGroup = bakery;
@@ -1902,6 +1912,22 @@ export class NeighborhoodBuilder {
     setShadows(archGroup, true, true);
     group.add(archGroup);
 
+    // Kompakte, pastellige „Eis-Bude Bella“ gut sichtbar links am Gehweg bei (-18.7, -0.02, 4.05)
+    const iceCream = this._buildIceCreamStand(-18.7, -0.02, 4.05);
+    tagTree(iceCream, {
+      interact: 'neighborhoodShop',
+      shopId: 'iceCream',
+      hoverInfo: {
+        kind: 'object',
+        title: 'Eis-Bude Bella',
+        icon: '🍨',
+        desc: 'Klick für ein kühlendes Eis-Goodie!'
+      }
+    });
+    this.iceCreamGroup = iceCream;
+    this.hoverStaticTargets.push(iceCream);
+    group.add(iceCream);
+
     // Kleiner weißer Blumenstand-Karren ganz links bei (-21.5, -0.02, 3.8)
     group.add(this._buildFlowerCart(-21.5, -0.02, 3.8));
 
@@ -1911,6 +1937,155 @@ export class NeighborhoodBuilder {
     group.add(this._buildCherryTree(-24.8, -0.02, 1.5, 1.08));
 
     this.root.add(group);
+  }
+
+  _buildIceCreamStand(x, y, z) {
+    const stand = new THREE.Group();
+    stand.name = 'IceCreamStandBella';
+    stand.position.set(x, y, z);
+    stand.rotation.y = 0.24;
+
+    // Solider Steinsockel & cremefarbener Holz-Tresen mit pastell-mint Verkleidung
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(2.14, 0.14, 1.36),
+      this.sharedMaterials.stoneWarm
+    );
+    plinth.position.y = 0.07;
+
+    const counterBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.98, 0.9, 1.18),
+      this.sharedMaterials.woodCream
+    );
+    counterBody.position.y = 0.56;
+
+    const mintPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.82, 0.64, 0.06),
+      this.sharedMaterials.mintPaint
+    );
+    mintPanel.position.set(0, 0.54, 0.59);
+
+    const counterTop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.12, 0.09, 1.32),
+      this.sharedMaterials.woodLight
+    );
+    counterTop.position.set(0, 1.04, 0.02);
+
+    // Warme Rückwand mit sanftem Abend-Leuchten
+    const backGlowMat = new THREE.MeshStandardMaterial({
+      color: '#fff4da',
+      emissive: '#ffcb74',
+      emissiveIntensity: 0.16,
+      roughness: 0.65
+    });
+    this.eveningWindows.push({ mat: backGlowMat, baseIntensity: 0.15, maxIntensity: 1.25 });
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.94, 1.16, 0.1),
+      backGlowMat
+    );
+    backWall.position.set(0, 1.62, -0.54);
+
+    stand.add(plinth, counterBody, mintPanel, counterTop, backWall);
+
+    // 4 schlanke Creme-Eckpfosten
+    const postGeo = new THREE.BoxGeometry(0.09, 1.28, 0.09);
+    for (const px of [-0.94, 0.94]) {
+      for (const pz of [-0.54, 0.54]) {
+        const post = new THREE.Mesh(postGeo, this.sharedMaterials.woodCream);
+        post.position.set(px, 1.66, pz);
+        stand.add(post);
+      }
+    }
+
+    // Pastell-Mint/Creme gestreifte Markise mit niedlichem Wellen-Volant
+    const awningSlope = new THREE.Mesh(
+      new THREE.BoxGeometry(2.36, 0.12, 1.62),
+      this.sharedMaterials.awningMint
+    );
+    awningSlope.position.set(0, 2.34, 0.06);
+    awningSlope.rotation.x = 0.16;
+    stand.add(awningSlope);
+
+    const scallopGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.06, 10);
+    scallopGeo.rotateX(Math.PI / 2);
+    for (let s = 0; s < 6; s++) {
+      const scallop = new THREE.Mesh(scallopGeo, this.sharedMaterials.awningMint);
+      scallop.position.set(-0.95 + s * 0.38, 2.16, 0.85);
+      stand.add(scallop);
+    }
+
+    // Süßes Schild „Eis-Bude Bella“ vorne am Tresen
+    const iceSignTex = this._trackTex(createSignTexture('Eis-Bude Bella', 'Kühles Tier-Eis!', 'wood'));
+    const signFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 0.54, 0.05),
+      this.sharedMaterials.woodWarm
+    );
+    signFrame.position.set(0, 0.56, 0.64);
+    const signFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 0.45),
+      new THREE.MeshStandardMaterial({ map: iceSignTex, roughness: 0.66 })
+    );
+    signFace.position.set(0, 0.56, 0.67);
+    stand.add(signFrame, signFace);
+
+    // Glas-Eisvitrine auf dem Tresen mit 4 bunten Eiskugel-Schalen (Erdbeer, Vanille, Pistazie, Schoko)
+    const vitrineGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.34, 0.56),
+      this.sharedMaterials.glassSoft
+    );
+    vitrineGlass.position.set(-0.18, 1.25, 0.16);
+    stand.add(vitrineGlass);
+
+    const tubGeo = new THREE.BoxGeometry(0.26, 0.12, 0.36);
+    const scoopGeo = new THREE.SphereGeometry(0.11, 10, 8);
+    const flavors = ['#f48aa4', '#fff3c9', '#9ed98e', '#7a4c32']; // Erdbeer, Vanille, Pistazie, Schoko
+    for (let i = 0; i < flavors.length; i++) {
+      const fx = -0.63 + i * 0.3;
+      const tub = new THREE.Mesh(tubGeo, this.sharedMaterials.paperWhite);
+      tub.position.set(fx, 1.14, 0.16);
+      const scoop = new THREE.Mesh(
+        scoopGeo,
+        new THREE.MeshStandardMaterial({ color: flavors[i], roughness: 0.68 })
+      );
+      scoop.scale.set(1.05, 0.82, 1.2);
+      scoop.position.set(fx, 1.24, 0.16);
+      stand.add(tub, scoop);
+    }
+
+    // Kleiner Waffelbecher-Halter rechts auf dem Tresen
+    const coneCup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.06, 0.18, 9),
+      this.sharedMaterials.woodWarm
+    );
+    coneCup.position.set(0.74, 1.17, 0.22);
+    stand.add(coneCup);
+
+    // Riesiges, niedliches 3D-Waffeleis-Schild oben auf der Markise!
+    const giantIce = new THREE.Group();
+    giantIce.position.set(0, 2.42, 0.14);
+    giantIce.rotation.z = -0.18;
+
+    const waffleMat = new THREE.MeshStandardMaterial({ color: '#dfa662', roughness: 0.78 });
+    const berryScoopMat = new THREE.MeshStandardMaterial({ color: '#f68da7', roughness: 0.64 });
+    const vanillaScoopMat = new THREE.MeshStandardMaterial({ color: '#fff4d2', roughness: 0.64 });
+
+    const bigCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.56, 12), waffleMat);
+    bigCone.rotation.x = Math.PI;
+    bigCone.position.y = 0.28;
+
+    const scoopBottom = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), berryScoopMat);
+    scoopBottom.position.set(0, 0.62, 0);
+
+    const scoopTop = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), vanillaScoopMat);
+    scoopTop.position.set(0.02, 0.88, 0);
+
+    const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.068, 9, 8), this.sharedMaterials.waxRed);
+    cherry.position.set(0.03, 1.08, 0.02);
+
+    giantIce.add(bigCone, scoopBottom, scoopTop, cherry);
+    stand.add(giantIce);
+
+    setShadows(stand, true, true);
+    return stand;
   }
 
   _buildFlowerCart(x, y, z) {
@@ -2121,14 +2296,16 @@ export class NeighborhoodBuilder {
     // Kleiner hinterer Fußgängersteg bei (23.0, 0, -6.0)
     group.add(this._buildFootbridge(23.0, -0.02, -6.0, 3.4, 1.35, 0.24, false));
 
-    // Nachbar-Cottage „Blumen-Liesl“ bei (28.2, -0.02, -0.7), -9° gedreht + Glas-Gewächshaus
+    // Nachbar-Cottage „Blumen-Liesl“ bei (28.2, -0.02, -0.7), -9° gedreht + Glas-Gewächshaus & liebevolle Außendeko
     const blumenLiesl = this._buildBlumenLieslCottage(28.2, -0.02, -0.7);
     tagTree(blumenLiesl, {
+      interact: 'neighborhoodShop',
+      shopId: 'florist',
       hoverInfo: {
         kind: 'object',
         title: 'Blumen-Liesl',
         icon: '🌷',
-        desc: 'Liebevolle Nachbar-Gärtnerei mit sonnigem Gewächshaus'
+        desc: 'Klick für einen bunten Blüten-Gruß!'
       }
     });
     this.blumenLieslGroup = blumenLiesl;
@@ -2392,12 +2569,8 @@ export class NeighborhoodBuilder {
       }
     }
 
-    // Warmes Abend-PointLight mittig über der Brücke
-    this.bridgeLight = new THREE.PointLight('#ffbf69', 0.0, 9.0, 1.7);
-    this.bridgeLight.position.set(0, 1.35, 0);
-    this.bridgeLight.visible = false;
-    bridge.add(this.bridgeLight);
-
+    // Brücken-Lichterglanz läuft über emissive Glühbirnen + Halo-Sprites;
+    // ein gemeinsames warmes Außen-PointLight in _buildLanternsAndFarVillage vermeidet Shader-Recompiles.
     setShadows(bridge, true, true);
     return bridge;
   }
@@ -2611,6 +2784,198 @@ export class NeighborhoodBuilder {
     }
     cottage.add(gh);
 
+    // -----------------------------------------------------------------------
+    // Liebevolle 3D-Außendeko direkt vor „Blumen-Liesl“ (sauber auf y=0 lokal = -0.02 Welt!)
+    // -----------------------------------------------------------------------
+
+    // Geteilte Blüten-Materialien & Geometrien für schlanke Performance
+    const sunYellowMat = new THREE.MeshStandardMaterial({ color: '#f8c630', roughness: 0.62 });
+    const tulipPinkMat = new THREE.MeshStandardMaterial({ color: '#f58ba8', roughness: 0.64 });
+    const lavenderMat = new THREE.MeshStandardMaterial({ color: '#9f82d8', roughness: 0.72 });
+    const daisyWhiteMat = new THREE.MeshStandardMaterial({ color: '#fffcf2', roughness: 0.62 });
+    const zincBucketMat = new THREE.MeshStandardMaterial({ color: '#c8d2d4', roughness: 0.45, metalness: 0.35 });
+    const potGeo = new THREE.CylinderGeometry(0.18, 0.13, 0.28, 10);
+    const bushGeo = new THREE.SphereGeometry(0.18, 8, 6);
+    const bloomClusterGeo = new THREE.SphereGeometry(0.13, 8, 6);
+
+    // 1. Vordach über der Eingangstür + Türstufe + bunte Blüten-Girlande
+    const doorStep = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.14, 0.48),
+      this.sharedMaterials.stoneWarm
+    );
+    doorStep.position.set(-0.78, 0.07, 1.98);
+    const doorCanopy = new THREE.Mesh(
+      new THREE.BoxGeometry(1.26, 0.08, 0.72),
+      this.sharedMaterials.awningFlower
+    );
+    doorCanopy.position.set(-0.78, 2.16, 2.06);
+    doorCanopy.rotation.x = 0.28;
+    cottage.add(doorStep, doorCanopy);
+
+    for (const bx of [-1.32, -0.24]) {
+      const bracket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.07, 0.54),
+        this.sharedMaterials.woodCream
+      );
+      bracket.position.set(bx, 1.98, 1.98);
+      bracket.rotation.x = 0.35;
+      cottage.add(bracket);
+    }
+
+    // Blüten-Girlande entlang der Vordach-Kante
+    const garlandMats = [tulipPinkMat, sunYellowMat, lavenderMat, daisyWhiteMat, tulipPinkMat];
+    for (let g = 0; g < 5; g++) {
+      const gx = -1.26 + g * 0.24;
+      const gy = 2.04 - Math.sin((g / 4) * Math.PI) * 0.07;
+      const gBloom = new THREE.Mesh(bloomClusterGeo, garlandMats[g]);
+      gBloom.scale.set(0.62, 0.62, 0.55);
+      gBloom.position.set(gx, gy, 2.42);
+      cottage.add(gBloom);
+    }
+
+    // 2. Blühender Blumenkasten unter dem rechten Erdgeschoss-Fenster
+    const winBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.22, 0.28),
+      this.sharedMaterials.terracottaPot
+    );
+    winBox.position.set(0.85, 0.96, 1.88);
+    cottage.add(winBox);
+    const wbColors = [tulipPinkMat, sunYellowMat, lavenderMat];
+    for (let w = -1; w <= 1; w++) {
+      const wbLeaf = new THREE.Mesh(bushGeo, this.sharedMaterials.leafGreen);
+      wbLeaf.scale.set(0.85, 0.7, 0.75);
+      wbLeaf.position.set(0.85 + w * 0.32, 1.12, 1.9);
+      const wbFlower = new THREE.Mesh(bloomClusterGeo, wbColors[w + 1]);
+      wbFlower.scale.set(0.72, 0.72, 0.72);
+      wbFlower.position.set(0.85 + w * 0.32, 1.21, 1.94);
+      cottage.add(wbLeaf, wbFlower);
+    }
+
+    // 3. 2-stufiges Blumen-Verkaufsregal mit 4 bunten Eimern (Sonnenblumen, Tulpen, Lavendel, Margeriten)
+    const rack = new THREE.Group();
+    rack.position.set(0.92, 0, 2.42);
+    rack.rotation.y = -0.14;
+
+    for (const rx of [-0.66, 0.66]) {
+      const sideLeg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.94, 0.68),
+        this.sharedMaterials.woodWarm
+      );
+      sideLeg.position.set(rx, 0.47, 0);
+      rack.add(sideLeg);
+    }
+    const lowShelf = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.06, 0.38),
+      this.sharedMaterials.woodLight
+    );
+    lowShelf.position.set(0, 0.36, 0.16);
+    const topShelf = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.06, 0.36),
+      this.sharedMaterials.woodLight
+    );
+    topShelf.position.set(0, 0.76, -0.14);
+    const rackBack = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.24, 0.05),
+      this.sharedMaterials.woodWarm
+    );
+    rackBack.position.set(0, 0.92, -0.32);
+    rack.add(lowShelf, topShelf, rackBack);
+
+    const bucketGeo = new THREE.CylinderGeometry(0.14, 0.105, 0.26, 10);
+    const bucketDefs = [
+      // [x, shelfY, z, bloomMat, scaleY] -> Sonnenblumen, rosa Tulpen, Lavendel, weiße Margeriten
+      [-0.36, 0.79, -0.14, sunYellowMat, 1.05],
+      [0.36, 0.79, -0.14, tulipPinkMat, 1.12],
+      [-0.36, 0.39, 0.16, lavenderMat, 1.25],
+      [0.36, 0.39, 0.16, daisyWhiteMat, 0.92]
+    ];
+    for (const [bx, by, bz, bMat, sy] of bucketDefs) {
+      const bucket = new THREE.Mesh(bucketGeo, zincBucketMat);
+      bucket.position.set(bx, by + 0.13, bz);
+      const greens = new THREE.Mesh(bushGeo, this.sharedMaterials.leafGreen);
+      greens.scale.set(0.85, 0.75, 0.85);
+      greens.position.set(bx, by + 0.3, bz);
+      const bouquet = new THREE.Mesh(bloomClusterGeo, bMat);
+      bouquet.scale.set(1.12, sy, 1.08);
+      bouquet.position.set(bx, by + 0.42, bz);
+      rack.add(bucket, greens, bouquet);
+    }
+    cottage.add(rack);
+
+    // 4. Süße A-Frame-Kreidetafel vor dem Eingang („Blumen-Liesl – Frische Sträuße!“)
+    const aFrame = new THREE.Group();
+    aFrame.position.set(-1.82, 0, 2.98);
+    aFrame.rotation.y = 0.28;
+    const floralBoardTex = this._trackTex(createSignTexture('Blumen-Liesl', 'Frische Sträuße!', 'flower'));
+    const floralBoardMat = new THREE.MeshStandardMaterial({ map: floralBoardTex, roughness: 0.74 });
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.92, 0.045),
+        this.sharedMaterials.woodCream
+      );
+      leg.position.set(0, 0.45, side * 0.14);
+      leg.rotation.x = side * -0.22;
+      aFrame.add(leg);
+      if (side === 1) {
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.72), floralBoardMat);
+        face.position.set(0, 0.48, 0.168);
+        face.rotation.x = -0.22;
+        aFrame.add(face);
+      }
+    }
+    cottage.add(aFrame);
+
+    // 5. 4 Terrakotta-Blumentöpfe mit üppigen Blüten + pastellgrüne Gießkanne neben der Tür
+    const potPlacements = [
+      [-1.44, 0, 2.08, lavenderMat, 1.05],
+      [-0.16, 0, 2.06, tulipPinkMat, 0.95],
+      [1.86, 0, 2.38, sunYellowMat, 1.0],
+      [-2.52, 0, 1.66, daisyWhiteMat, 0.92]
+    ];
+    for (const [px, py, pz, flMat, sc] of potPlacements) {
+      const pGroup = new THREE.Group();
+      pGroup.position.set(px, py, pz);
+      pGroup.scale.setScalar(sc);
+      const pot = new THREE.Mesh(potGeo, this.sharedMaterials.terracottaPot);
+      pot.position.y = 0.14;
+      const foliage = new THREE.Mesh(bushGeo, this.sharedMaterials.leafLight);
+      foliage.position.y = 0.34;
+      const bloom = new THREE.Mesh(bloomClusterGeo, flMat);
+      bloom.position.set(0, 0.48, 0.03);
+      pGroup.add(pot, foliage, bloom);
+      cottage.add(pGroup);
+    }
+
+    // Pastellgrüne Gießkanne direkt neben der Tür
+    const wateringCan = new THREE.Group();
+    wateringCan.position.set(-0.02, 0, 2.42);
+    wateringCan.rotation.y = -0.65;
+    const canBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.115, 0.135, 0.24, 12),
+      this.sharedMaterials.mintPaint
+    );
+    canBody.position.y = 0.12;
+    const canSpout = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.032, 0.28, 8),
+      this.sharedMaterials.mintPaint
+    );
+    canSpout.position.set(0.18, 0.17, 0);
+    canSpout.rotation.z = -0.82;
+    const canRose = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.046, 0.022, 0.045, 9),
+      this.sharedMaterials.brass
+    );
+    canRose.position.set(0.3, 0.27, 0);
+    canRose.rotation.z = -0.82;
+    const canHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.095, 0.016, 7, 14, Math.PI * 1.25),
+      this.sharedMaterials.mintPaint
+    );
+    canHandle.position.set(-0.1, 0.15, 0);
+    canHandle.rotation.z = Math.PI * 0.45;
+    wateringCan.add(canBody, canSpout, canRose, canHandle);
+    cottage.add(wateringCan);
+
     setShadows(cottage, true, true);
     return cottage;
   }
@@ -2681,17 +3046,19 @@ export class NeighborhoodBuilder {
       });
       const halo = new THREE.Sprite(haloMat);
       halo.position.y = 2.36;
-      halo.scale.set(1.55, 1.55, 1);
+      halo.scale.set(1.8, 1.8, 1);
 
-      const light = new THREE.PointLight('#ffbd63', 0.0, 9.5, 1.7);
-      light.position.y = 2.32;
-      light.visible = false;
-
-      lGroup.add(foot, pole, collar, glass, cap, finial, halo, light);
+      lGroup.add(foot, pole, collar, glass, cap, finial, halo);
       setShadows(lGroup, true, true);
       group.add(lGroup);
-      this.lanterns.push({ glassMat, haloMat, light, phase: i * 1.3 });
+      this.lanterns.push({ glassMat, haloMat, light: null, phase: i * 1.3 });
     }
+
+    // Ein gemeinsames warmes Abend-PointLight für Straße & Brücke (dauerhaft visible=true -> 0 Shader-Recompiles!)
+    this.bridgeLight = new THREE.PointLight('#ffbf69', 0.0, 28.0, 1.45);
+    this.bridgeLight.position.set(2.5, 4.2, 7.2);
+    this.bridgeLight.visible = true;
+    group.add(this.bridgeLight);
 
     this.root.add(group);
   }
@@ -3268,6 +3635,37 @@ export class NeighborhoodBuilder {
     group.add(ottoRig.group);
     this.strollersMap.set('otto', ottoRig);
 
+    // 3 liebevolle Laden-Lieferanten (Bäcker Bruno, Eis-Bella, Blumen-Liesl – erscheinen bei Laden-Klick!)
+    const shopWalkers = [
+      {
+        id: 'bruno',
+        pos: [-13.0, 0.05, 5.82],
+        rot: Math.PI / 2,
+        hoverInfo: { kind: 'neighbor', id: 'bruno', name: 'Bäcker Bruno', icon: '🥐', role: 'Bäcker aus der Bäckerei Krümel' }
+      },
+      {
+        id: 'bella',
+        pos: [-11.5, 0.05, 6.36],
+        rot: Math.PI / 2,
+        hoverInfo: { kind: 'neighbor', id: 'bella', name: 'Eis-Bella', icon: '🍨', role: 'Eismacherin von der Eis-Bude Bella' }
+      },
+      {
+        id: 'liesl',
+        pos: [24.5, 0.05, 5.82],
+        rot: -Math.PI / 2,
+        hoverInfo: { kind: 'neighbor', id: 'liesl', name: 'Blumen-Liesl', icon: '🌷', role: 'Gärtnerin von Blumen-Liesl' }
+      }
+    ];
+    for (const sw of shopWalkers) {
+      const rig = this._createPegDoll(sw.id);
+      rig.group.position.set(sw.pos[0], sw.pos[1], sw.pos[2]);
+      rig.group.rotation.y = sw.rot;
+      rig.group.visible = false;
+      tagTree(rig.group, { hoverInfo: sw.hoverInfo });
+      group.add(rig.group);
+      this.strollersMap.set(sw.id, rig);
+    }
+
     // Pastell-Fahrrad (bike)
     this.bikeRig = this._createMovingBike();
     this.bikeRig.group.position.set(-16.0, 0.015, 8.35);
@@ -3307,7 +3705,10 @@ export class NeighborhoodBuilder {
       tobi: { coat: '#7ec4a8', accent: '#5fa388', skin: '#f2c8a8', hair: '#4a3525', collar: '#f8f0df' },
       mailman: { coat: '#3c689c', accent: '#2a4d78', skin: '#f2cab0', hair: '#ece8df', collar: '#f5cc58' },
       clara: { coat: '#c96f5b', accent: '#a85543', skin: '#f6d2b6', hair: '#734427', collar: '#fff7e8' },
-      otto: { coat: '#6a845b', accent: '#4f6842', skin: '#f0c7ab', hair: '#e6e0d5', collar: '#efe3ca' }
+      otto: { coat: '#6a845b', accent: '#4f6842', skin: '#f0c7ab', hair: '#e6e0d5', collar: '#efe3ca' },
+      bruno: { coat: '#f7f1e3', accent: '#dfd3bc', skin: '#f3caa9', hair: '#704425', collar: '#d97e38' },
+      bella: { coat: '#83cbb3', accent: '#62ad94', skin: '#f7d5bc', hair: '#5a3622', collar: '#f7b2c4' },
+      liesl: { coat: '#df8aa5', accent: '#bf6c87', skin: '#f6d3b6', hair: '#c99043', collar: '#eef5d8' }
     };
     const st = styles[id] || styles.mina;
 
@@ -3541,10 +3942,56 @@ export class NeighborhoodBuilder {
       headPivot.add(flatCap, beard);
 
       for (let b = 0; b < 3; b++) {
-        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), this.sharedMaterials.woodDark);
-        btn.position.set(0, 0.34 + b * 0.14, 0.22 - b * 0.025);
-        bodyPivot.add(btn);
+        const btn = new THREE.SphereGeometry ? new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), this.sharedMaterials.woodDark) : null;
+        if (btn) {
+          btn.position.set(0, 0.34 + b * 0.14, 0.22 - b * 0.025);
+          bodyPivot.add(btn);
+        }
       }
+    } else if (id === 'bruno') {
+      // Hohe weiße Bäcker-Mütze, Schnauzbart & Knusper-Keks-Korb!
+      const toqueMat = this._makeFeltPhysical('#fffaf0', '#ebe0cc', false);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.12, 12), toqueMat);
+      band.position.y = 0.19;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), toqueMat);
+      puff.scale.set(1.06, 0.85, 1.06);
+      puff.position.y = 0.31;
+      headPivot.add(band, puff);
+      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.13, 10), this.sharedMaterials.woodLight);
+      basket.position.set(0.08, -0.32, 0.06);
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), new THREE.MeshStandardMaterial({ color: '#d28a3d', roughness: 0.72 }));
+      bun.position.set(0.08, -0.24, 0.06);
+      armR.add(basket, bun);
+    } else if (id === 'bella') {
+      // Pastell-Eis-Käppchen & buntes Waffeleis in der Hand!
+      const capMat = this._makeFeltPhysical('#f7b2c4', '#de90a6', false);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
+      cap.position.y = 0.06;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), this._makeFeltPhysical('#fff7e6', '#ebdcb8', false));
+      pom.position.y = 0.28;
+      headPivot.add(cap, pom);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.13, 8), new THREE.MeshStandardMaterial({ color: '#d99e57', roughness: 0.8 }));
+      cone.rotation.x = Math.PI;
+      cone.position.set(0.08, -0.27, 0.08);
+      const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), new THREE.MeshStandardMaterial({ color: '#f79ab5', roughness: 0.65 }));
+      scoop.position.set(0.08, -0.19, 0.08);
+      armR.add(cone, scoop);
+    } else if (id === 'liesl') {
+      // Sonniger Blumen-Stroh-Hut & bunter Blumenstrauß!
+      const strawMat = this._makeFeltPhysical('#e8c77b', '#cfa957', false);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.032, 14), strawMat);
+      brim.position.y = 0.14;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.12, 12), strawMat);
+      crown.position.y = 0.2;
+      const hatFlower = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: '#f27ca3', roughness: 0.7 }));
+      hatFlower.position.set(0.16, 0.19, 0.14);
+      headPivot.add(brim, crown, hatFlower);
+      const stems = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.16, 8), new THREE.MeshStandardMaterial({ color: '#5b8f48', roughness: 0.85 }));
+      stems.rotation.x = Math.PI;
+      stems.position.set(0.08, -0.28, 0.08);
+      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 8), new THREE.MeshStandardMaterial({ color: '#f58db2', roughness: 0.72 }));
+      bloom.position.set(0.08, -0.18, 0.08);
+      armR.add(stems, bloom);
     }
 
     bodyPivot.add(headPivot);
@@ -4262,22 +4709,22 @@ export class NeighborhoodBuilder {
       pad.group.rotation.z = Math.sin(t * 1.3 + pad.phase) * 0.04;
     }
 
-    // 4. Abendliche Laternen, Brücken-Lichterkette & Hausfenster
+    // 4. Abendliche Laternen, Brücken-Lichterkette & Hausfenster (ohne light.visible-Toggeln -> 0 Shader-Recompiles!)
     for (const lan of this.lanterns) {
       const flicker = 0.94 + Math.sin(t * 4.5 + lan.phase) * 0.06;
-      lan.glassMat.emissiveIntensity = 0.2 + eveningFactor * 1.75 * flicker;
-      lan.haloMat.opacity = eveningFactor * 0.72 * flicker;
-      lan.light.visible = eveningFactor > 0.04;
-      lan.light.intensity = eveningFactor * 2.1 * flicker;
+      lan.glassMat.emissiveIntensity = 0.2 + eveningFactor * 1.85 * flicker;
+      lan.haloMat.opacity = eveningFactor * 0.78 * flicker;
+      if (lan.light) {
+        lan.light.intensity = eveningFactor * 2.1 * flicker;
+      }
     }
     for (const b of this.bridgeBulbs) {
       const twinkle = 0.88 + Math.sin(t * 3.2 + b.phase) * 0.12;
-      b.mat.emissiveIntensity = 0.12 + eveningFactor * 1.65 * twinkle;
-      b.haloMat.opacity = eveningFactor * 0.65 * twinkle;
+      b.mat.emissiveIntensity = 0.12 + eveningFactor * 1.7 * twinkle;
+      b.haloMat.opacity = eveningFactor * 0.68 * twinkle;
     }
     if (this.bridgeLight) {
-      this.bridgeLight.visible = eveningFactor > 0.04;
-      this.bridgeLight.intensity = eveningFactor * 1.5;
+      this.bridgeLight.intensity = eveningFactor * 1.75;
     }
     for (const win of this.eveningWindows) {
       win.mat.emissiveIntensity = lerp(win.baseIntensity, win.maxIntensity, eveningFactor);
@@ -4389,6 +4836,15 @@ export class NeighborhoodBuilder {
     const list = [];
     if (this.mailboxGroup) {
       list.push(this.mailboxGroup);
+    }
+    if (this.bakeryGroup && this.bakeryGroup.visible !== false) {
+      list.push(this.bakeryGroup);
+    }
+    if (this.iceCreamGroup && this.iceCreamGroup.visible !== false) {
+      list.push(this.iceCreamGroup);
+    }
+    if (this.blumenLieslGroup && this.blumenLieslGroup.visible !== false) {
+      list.push(this.blumenLieslGroup);
     }
     for (const rig of this.childrenMap.values()) {
       if (rig && rig.group && rig.group.visible) {

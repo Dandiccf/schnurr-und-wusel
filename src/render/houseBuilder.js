@@ -1135,12 +1135,16 @@ export class HouseBuilder {
     this.hemiLight.position.set(0, 18, 0);
     this.scene.add(this.hemiLight);
 
-    // Direktionales Sonnen-/Mondlicht mit weichen 2048x2048-Schatten über die gesamte Welt
+    // Direktionales Sonnen-/Mondlicht mit weichen Schatten (Desktop 2048x2048, Touch/Mobile 1024x1024)
     this.sunLight = new THREE.DirectionalLight('#fff2d6', 1.55);
     this.sunLight.position.set(-10, 17, 13);
     this.sunLight.target.position.set(4, 0, 0);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const isTouchOrSmallShadow =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 1024 || window.matchMedia?.('(pointer: coarse)')?.matches);
+    const shadowMapDim = isTouchOrSmallShadow ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 62;
     this.sunLight.shadow.camera.left = -20;

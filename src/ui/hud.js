@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js';
+import * as Catalog from '../data/catalog.js?v=18';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js';
+} from '../data/catalog.js?v=18';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1897,6 +1897,13 @@ export class HudController {
   constructor(sim, actions) {
     this.sim = sim;
     this.actions = actions; // { onSelectView, onFocusPet, onSelectTool, onStartPlace, onStartMoveFurniture, onRemoveFurniture, onCancelPlace, onTakePhoto, onToggleCozy, onToggleAudio, onSetMusic, onSetSfx, onRefillBowls, onWeatherChange, onTimeChange, onReset }
+    this.callbacks = actions;
+    this._bootAt = performance.now();
+    this._celebrationQueue = [];
+    this._activeCelebration = null;
+    this._celebrationCloseTimer = null;
+    this._celebrationNextTimer = null;
+    this._lastKnownHouseLevel = getHouseProgressData(sim).level || 1;
     this.activeTool = 'pet';
     this.activeTab = 'play';
     this.selectedPetId = sim.pets[0]?.id || null;
@@ -1912,9 +1919,18 @@ export class HudController {
     this._tickerHideTimer = null;
     this._lastTickerKey = null;
     this._hoverKey = null;
+    this._hoverTipW = 0;
+    this._hoverTipH = 0;
+    this._hoverTipX = null;
+    this._hoverTipY = null;
     this._hoverPinTimer = null;
     this._hoverPinned = false;
     this._lastAlertsSig = '';
+    this._lastActiveViewId = null;
+    this._lastFocusBannerSig = '';
+    this._lastLiveModalSig = '';
+    this._viewportW = window.innerWidth || 1280;
+    this._viewportH = window.innerHeight || 800;
     this.petCardTabs = new Map();
     this._pendingUnlockRoomId = null;
     this.unseenStickersCount = Number(sim?.unseenStickers || 0) || 0;
@@ -2024,6 +2040,7 @@ export class HudController {
       welcomeClaim: document.getElementById('welcome-claim'),
       introBackdrop: document.getElementById('intro-backdrop'),
       introCard: document.getElementById('intro-card'),
+      celebrationBackdrop: document.getElementById('celebration-backdrop'),
       focusBanner: document.getElementById('pet-focus-banner'),
       pfbIcon: document.getElementById('pfb-icon'),
       pfbName: document.getElementById('pfb-name'),
@@ -2063,10 +2080,14 @@ export class HudController {
       });
     };
     window.addEventListener('resize', () => {
+      this._viewportW = window.innerWidth || 1280;
+      this._viewportH = window.innerHeight || 800;
       this.closeRadialMenu();
       schedule();
     }, { passive: true });
     window.addEventListener('orientationchange', () => {
+      this._viewportW = window.innerWidth || 1280;
+      this._viewportH = window.innerHeight || 800;
       this.closeRadialMenu();
       schedule();
     }, { passive: true });
@@ -2564,6 +2585,9 @@ export class HudController {
     this.el.modalBackdrop.addEventListener('click', (e) => {
       if (e.target === this.el.modalBackdrop) this.closeSheet();
     });
+    this.el.celebrationBackdrop?.addEventListener('click', (e) => {
+      if (e.target === this.el.celebrationBackdrop) this.closeCelebrationReveal();
+    });
 
     this.el.pfbProfileBtn?.addEventListener('click', () => {
       if (this.selectedPetId) {
@@ -2597,6 +2621,11 @@ export class HudController {
       }
       if (e.key === 'Escape') {
         if (this.el.introBackdrop && !this.el.introBackdrop.hidden) return;
+        if (this.isCelebrationOpen()) {
+          e.preventDefault();
+          this.closeCelebrationReveal();
+          return;
+        }
         if (this._radialMenuOpen) this.closeRadialMenu();
         else if (this._mobileMenuOpen) this.closeMobileMenu();
         else if (this.cozyMode) this.setCozyMode(false);
@@ -2651,12 +2680,15 @@ export class HudController {
   }
 
   setActiveViewPill(viewId) {
-    this._currentViewId = viewId || 'overview';
-    if (viewId && viewId !== 'overview' && ROOMS[viewId] && this.sim?.unlockedRooms?.has?.(viewId)) {
-      this._selectedStyleRoomId = viewId;
+    const normalized = viewId || 'overview';
+    if (this._lastActiveViewId === normalized) return;
+    this._lastActiveViewId = normalized;
+    this._currentViewId = normalized;
+    if (normalized !== 'overview' && ROOMS[normalized] && this.sim?.unlockedRooms?.has?.(normalized)) {
+      this._selectedStyleRoomId = normalized;
     }
     this.el.roomPills.querySelectorAll('.room-pill').forEach((pill) => {
-      pill.classList.toggle('active', pill.dataset.view === viewId);
+      pill.classList.toggle('active', pill.dataset.view === normalized);
     });
     this._syncFloorRail();
   }
@@ -3461,7 +3493,12 @@ export class HudController {
       this._hoverPinTimer = null;
     }
     this._hoverPinned = false;
+    if (tip.hidden && this._hoverKey === null) return;
     this._hoverKey = null;
+    this._hoverTipW = 0;
+    this._hoverTipH = 0;
+    this._hoverTipX = null;
+    this._hoverTipY = null;
     tip.classList.remove('visible');
     tip.hidden = true;
   }
@@ -3493,7 +3530,8 @@ export class HudController {
       pills.map((p) => `${p.icon || ''}:${p.label ?? p.text ?? ''}:${p.tone || p.cls || ''}`).join('|')
     ].join('||');
 
-    if (this._hoverKey !== key) {
+    const contentChanged = this._hoverKey !== key;
+    if (contentChanged) {
       this._hoverKey = key;
       const iconInner = data.pet ? createPetAvatarSvg(data.pet) : escapeHtml(data.icon || '✨');
       const pillsHtml = pills.length
@@ -3519,11 +3557,17 @@ export class HudController {
       `;
     }
 
-    tip.hidden = false;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const w = tip.offsetWidth || 240;
-    const h = tip.offsetHeight || 90;
+    if (tip.hidden) {
+      tip.hidden = false;
+    }
+    if (contentChanged || !this._hoverTipW || !this._hoverTipH) {
+      this._hoverTipW = tip.offsetWidth || 240;
+      this._hoverTipH = tip.offsetHeight || 90;
+    }
+    const vw = this._viewportW || window.innerWidth;
+    const vh = this._viewportH || window.innerHeight;
+    const w = this._hoverTipW;
+    const h = this._hoverTipH;
     const pad = 10;
 
     let left;
@@ -3545,12 +3589,17 @@ export class HudController {
       }
     }
 
-    left = Math.max(pad, Math.min(vw - w - pad, left));
-    top = Math.max(pad, Math.min(vh - h - pad, top));
+    const tx = Math.round(Math.max(pad, Math.min(vw - w - pad, left)));
+    const ty = Math.round(Math.max(pad, Math.min(vh - h - pad, top)));
 
-    tip.style.left = `${Math.round(left)}px`;
-    tip.style.top = `${Math.round(top)}px`;
-    tip.classList.add('visible');
+    if (tx !== this._hoverTipX || ty !== this._hoverTipY) {
+      this._hoverTipX = tx;
+      this._hoverTipY = ty;
+      tip.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    }
+    if (!tip.classList.contains('visible')) {
+      tip.classList.add('visible');
+    }
 
     if (pinned && durationMs > 0) {
       this._hoverPinTimer = setTimeout(() => {
@@ -3562,22 +3611,35 @@ export class HudController {
   updateFocusBanner(pet) {
     if (!this.el.focusBanner) return;
     if (!pet || this.cozyMode || this._trickTrainer) {
-      this.el.focusBanner.hidden = true;
+      if (this._lastFocusBannerSig !== '') {
+        this._lastFocusBannerSig = '';
+        this.el.focusBanner.hidden = true;
+      }
       return;
     }
     const emo = pet.mind.getEmotionState ? pet.mind.getEmotionState(pet.state, this.sim.hour) : pet.mind.getMoodSummary();
-    this.el.focusBanner.hidden = false;
+    const roomName = ROOMS[pet.room]?.name || pet.room;
+    const moodText = `${emo.emoji} ${emo.label}`;
+    const cueText = pet.bodyLanguage || emo.bodyLanguage || pet.actionLabel || 'Schaut sich gemütlich um.';
+    const followState = '🎥 Folgt';
+    const sig = `${pet.id}|${pet.name}|${pet.room}|${moodText}|${cueText}|${followState}`;
+    if (this._lastFocusBannerSig === sig) return;
+    this._lastFocusBannerSig = sig;
+
+    if (this.el.focusBanner.hidden) {
+      this.el.focusBanner.hidden = false;
+    }
     if (this.el.pfbIcon.dataset.petId !== pet.id) {
       this.el.pfbIcon.dataset.petId = pet.id;
       this.el.pfbIcon.innerHTML = createPetAvatarSvg(pet);
     }
     this.el.pfbName.textContent = pet.name;
-    this.el.pfbRoom.textContent = ROOMS[pet.room]?.name || pet.room;
-    this.el.pfbMood.textContent = `${emo.emoji} ${emo.label}`;
-    if (this.el.pfbFollowBadge) {
-      this.el.pfbFollowBadge.textContent = '🎥 Folgt';
+    this.el.pfbRoom.textContent = roomName;
+    this.el.pfbMood.textContent = moodText;
+    if (this.el.pfbFollowBadge && this.el.pfbFollowBadge.textContent !== followState) {
+      this.el.pfbFollowBadge.textContent = followState;
     }
-    this.el.pfbCue.textContent = pet.bodyLanguage || emo.bodyLanguage || pet.actionLabel || 'Schaut sich gemütlich um.';
+    this.el.pfbCue.textContent = cueText;
   }
 
   _syncSeasonButton() {
@@ -3723,9 +3785,236 @@ export class HudController {
     this._syncFloorRail();
   }
 
+  syncKnownHouseLevel(levelOverride = null) {
+    const lvl = Number.isFinite(levelOverride)
+      ? Math.max(1, Math.floor(levelOverride))
+      : (getHouseProgressData(this.sim).level || 1);
+    this._lastKnownHouseLevel = lvl;
+  }
+
+  isCelebrationOpen() {
+    return Boolean(this._activeCelebration && this.el.celebrationBackdrop && !this.el.celebrationBackdrop.hidden);
+  }
+
+  showCelebrationReveal(opts = {}) {
+    const el = this.el.celebrationBackdrop;
+    if (!el || !opts || !opts.title) return false;
+    if (!opts.force && (performance.now() - this._bootAt < 2000)) return false;
+    if (this.sim?.storyStarted === false) return false;
+    if (this.el.introBackdrop && !this.el.introBackdrop.hidden) return false;
+
+    const accent = opts.accent === 'rose' || opts.accent === 'mint' ? opts.accent : 'gold';
+    const item = {
+      eyebrow: opts.eyebrow || '✨ Neu erhalten!',
+      icon: opts.icon || '🎁',
+      avatarHtml: opts.avatarHtml || (opts.petForAvatar ? createPetAvatarSvg(opts.petForAvatar) : null),
+      swatch: opts.swatch && typeof opts.swatch === 'object' ? opts.swatch : null,
+      title: String(opts.title),
+      subtitle: opts.subtitle ? String(opts.subtitle) : '',
+      rewardPill: opts.rewardPill ? String(opts.rewardPill) : '',
+      accent,
+      primaryLabel: opts.primaryLabel || '✨ Super!',
+      onPrimary: typeof opts.onPrimary === 'function' ? opts.onPrimary : null,
+      secondaryLabel: opts.secondaryLabel ? String(opts.secondaryLabel) : null,
+      onSecondary: typeof opts.onSecondary === 'function' ? opts.onSecondary : null,
+      soundKind: opts.soundKind || 'fanfare',
+      confettiPos: Array.isArray(opts.confettiPos) ? opts.confettiPos : null,
+      petSpecies: opts.petSpecies || opts.petForAvatar?.species || null
+    };
+
+    this._celebrationQueue.push(item);
+    if (!this._activeCelebration) {
+      this._showNextCelebration();
+    } else {
+      this._updateCelebrationQueueHint();
+    }
+    return true;
+  }
+
+  _updateCelebrationQueueHint() {
+    const hintEl = this.el.celebrationBackdrop?.querySelector('.celeb-queue-hint');
+    if (!hintEl) return;
+    const more = this._celebrationQueue.length;
+    if (more > 0) {
+      hintEl.hidden = false;
+      hintEl.textContent = more === 1
+        ? '✨ Noch 1 weitere Überraschung wartet!'
+        : `✨ Noch ${more} weitere Überraschungen warten!`;
+    } else {
+      hintEl.hidden = true;
+      hintEl.textContent = '';
+    }
+  }
+
+  _showNextCelebration() {
+    const el = this.el.celebrationBackdrop;
+    if (!el) return;
+    if (this._celebrationNextTimer) {
+      clearTimeout(this._celebrationNextTimer);
+      this._celebrationNextTimer = null;
+    }
+    if (this._celebrationCloseTimer) {
+      clearTimeout(this._celebrationCloseTimer);
+      this._celebrationCloseTimer = null;
+    }
+    const item = this._celebrationQueue.shift();
+    if (!item) {
+      this._activeCelebration = null;
+      el.hidden = true;
+      el.classList.remove('is-open', 'is-closing');
+      el.innerHTML = '';
+      return;
+    }
+
+    this._activeCelebration = item;
+    this.closeRadialMenu?.();
+    this.closeMobileMenu?.();
+    this.hideHoverTooltip?.(true);
+
+    const sparkles = [
+      { ch: '✨', tx: '-74px', ty: '-54px', rot: '-18deg', sc: 1.08, delay: '0.03s' },
+      { ch: '⭐', tx: '72px', ty: '-58px', rot: '22deg', sc: 1.0, delay: '0.06s' },
+      { ch: '🌟', tx: '-84px', ty: '6px', rot: '-26deg', sc: 1.12, delay: '0.09s' },
+      { ch: '✨', tx: '86px', ty: '8px', rot: '16deg', sc: 0.96, delay: '0.05s' },
+      { ch: '⭐', tx: '-56px', ty: '54px', rot: '-14deg', sc: 0.92, delay: '0.12s' },
+      { ch: '🌟', tx: '58px', ty: '52px', rot: '24deg', sc: 1.04, delay: '0.10s' },
+      { ch: '✦', tx: '0px', ty: '-72px', rot: '0deg', sc: 1.15, delay: '0.02s' },
+      { ch: '✨', tx: '-34px', ty: '-66px', rot: '-12deg', sc: 0.85, delay: '0.14s' },
+      { ch: '✦', tx: '36px', ty: '-64px', rot: '15deg', sc: 0.88, delay: '0.11s' },
+      { ch: '⭐', tx: '0px', ty: '66px', rot: '10deg', sc: 0.86, delay: '0.15s' }
+    ];
+
+    const medallionInner = item.avatarHtml
+      ? item.avatarHtml
+      : `<span aria-hidden="true">${escapeHtml(item.icon)}</span>`;
+
+    const swatchHtml = item.swatch
+      ? `
+        <div class="celeb-swatch-bar" aria-hidden="true">
+          <span class="celeb-swatch-dot" style="background:${escapeHtml(item.swatch.wallHex || '#f4ead8')}"></span>
+          <span class="celeb-swatch-dot" style="background:${escapeHtml(item.swatch.accentHex || '#d6b084')}"></span>
+          <span class="celeb-swatch-dot" style="background:${escapeHtml(item.swatch.floorHex || '#c99b6d')}"></span>
+        </div>
+      `
+      : '';
+
+    const moreCount = this._celebrationQueue.length;
+    const queueHintText = moreCount === 1
+      ? '✨ Noch 1 weitere Überraschung wartet!'
+      : moreCount > 1
+        ? `✨ Noch ${moreCount} weitere Überraschungen warten!`
+        : '';
+
+    el.innerHTML = `
+      <div class="celeb-stage celeb-accent-${escapeHtml(item.accent)}">
+        <div class="celeb-card">
+          <div class="celeb-eyebrow">${escapeHtml(item.eyebrow)}</div>
+          <div class="celeb-hero" aria-hidden="true">
+            <div class="celeb-sunrays"></div>
+            <div class="celeb-sparkles">
+              ${sparkles.map((s) => `<span class="celeb-spark" style="--tx:${s.tx};--ty:${s.ty};--rot:${s.rot};--sc:${s.sc};--delay:${s.delay}">${s.ch}</span>`).join('')}
+            </div>
+            <div class="celeb-medallion${item.avatarHtml ? ' has-avatar' : ''}">${medallionInner}</div>
+          </div>
+          <h2 class="celeb-title" id="celeb-title">${escapeHtml(item.title)}</h2>
+          ${item.subtitle ? `<p class="celeb-subtitle">${formatWithCoins(item.subtitle)}</p>` : ''}
+          ${swatchHtml}
+          ${item.rewardPill ? `<div class="celeb-reward-pill">${formatWithCoins(item.rewardPill)}</div>` : ''}
+          <div class="celeb-actions">
+            <button type="button" class="sheet-btn btn-gold full celeb-primary-btn" id="celeb-primary-btn">${formatWithCoins(item.primaryLabel)}</button>
+            ${item.secondaryLabel ? `<button type="button" class="sheet-btn btn-soft full celeb-secondary-btn" id="celeb-secondary-btn">${formatWithCoins(item.secondaryLabel)}</button>` : ''}
+          </div>
+          <div class="celeb-queue-hint"${moreCount > 0 ? '' : ' hidden'}>${escapeHtml(queueHintText)}</div>
+        </div>
+      </div>
+    `;
+
+    el.querySelector('#celeb-primary-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeCelebrationReveal({ runCallback: item.onPrimary });
+    });
+    el.querySelector('#celeb-secondary-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeCelebrationReveal({ runCallback: item.onSecondary });
+    });
+
+    el.classList.remove('is-open', 'is-closing');
+    el.hidden = false;
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      if (this._activeCelebration === item && !el.hidden) {
+        el.classList.add('is-open');
+      }
+    });
+
+    this.callbacks?.onCelebrationOpen?.(item);
+  }
+
+  closeCelebrationReveal({ runCallback = null } = {}) {
+    const el = this.el.celebrationBackdrop;
+    if (!el || !this._activeCelebration) return;
+    if (this._celebrationCloseTimer) {
+      clearTimeout(this._celebrationCloseTimer);
+      this._celebrationCloseTimer = null;
+    }
+
+    const cb = typeof runCallback === 'function' ? runCallback : null;
+    this._activeCelebration = null;
+    el.classList.remove('is-open');
+    el.classList.add('is-closing');
+
+    if (cb) {
+      try {
+        cb();
+      } catch (err) {
+        console.warn('Celebration callback error:', err);
+      }
+    }
+
+    const hasNext = this._celebrationQueue.length > 0;
+    this._celebrationCloseTimer = setTimeout(() => {
+      this._celebrationCloseTimer = null;
+      if (this._activeCelebration) return;
+      el.hidden = true;
+      el.classList.remove('is-closing', 'is-open');
+      el.innerHTML = '';
+      if (hasNext || this._celebrationQueue.length > 0) {
+        this._celebrationNextTimer = setTimeout(() => {
+          this._celebrationNextTimer = null;
+          if (!this._activeCelebration && this._celebrationQueue.length > 0) {
+            this._showNextCelebration();
+          }
+        }, 120);
+      }
+    }, 170);
+  }
+
   renderProgressPill(prog = null) {
     if (!this.el.progressPill) return;
     const p = prog || getHouseProgressData(this.sim);
+    const curLvl = Number(p.level || 1);
+    if (curLvl < this._lastKnownHouseLevel) {
+      this._lastKnownHouseLevel = curLvl;
+    } else if (curLvl > this._lastKnownHouseLevel) {
+      const prevLvl = this._lastKnownHouseLevel;
+      this._lastKnownHouseLevel = curLvl;
+      if (this.sim?.storyStarted !== false && (performance.now() - this._bootAt >= 2000)) {
+        this.showCelebrationReveal({
+          eyebrow: '🌟 Neue Haus-Stufe!',
+          icon: p.icon || '🌟',
+          title: `Haus-Stufe ${curLvl} erreicht!`,
+          subtitle: `Dein Puppenhaus ist jetzt „${p.title}“! Neue Möbel, Accessoires & Abenteuer warten auf dich.`,
+          rewardPill: p.nextMilestone?.title
+            ? `🎯 Nächstes Ziel: ${p.nextMilestone.title}`
+            : `⭐ Stufe ${prevLvl} → Stufe ${curLvl}`,
+          accent: 'gold',
+          primaryLabel: '✨ Weiter!',
+          secondaryLabel: '🏆 Fortschritt ansehen',
+          onSecondary: () => this.openSheet('progress'),
+          soundKind: 'levelUp'
+        });
+      }
+    }
     if (this.el.progressPillIcon) this.el.progressPillIcon.textContent = p.icon || '⭐';
     if (this.el.progressPillLevel) this.el.progressPillLevel.textContent = `St. ${p.level}`;
     if (this.el.progressPillFill) this.el.progressPillFill.style.width = `${p.levelPct}%`;
@@ -4054,9 +4343,51 @@ export class HudController {
     }
   }
 
+  _buildLiveModalSignature(progOverride = null) {
+    const kind = this.currentModal;
+    if (kind !== 'pets' && kind !== 'progress') return '';
+    const coins = Math.floor(this.sim.coins || 0);
+    const bells = Math.floor(this.sim.bells || 0);
+    if (kind === 'pets') {
+      const petsSig = this.sim.pets.map((p) => {
+        const m = p.mind || {};
+        const h = getPetHealthInfo(p);
+        return [
+          p.id,
+          p.name,
+          p.room,
+          p.accessory || '',
+          Math.round((1 - (m.hunger ?? 0.25)) * 100),
+          Math.round((1 - (m.thirst ?? 0.2)) * 100),
+          Math.round((m.energy ?? 0.75) * 100),
+          Math.round((m.happiness ?? 0.8) * 100),
+          Math.round((m.hygiene ?? m.cleanliness ?? 0.8) * 100),
+          Math.round((1 - (m.bowel ?? 0.15)) * 100),
+          Math.round((m.bond ?? 0) * 100),
+          p.state || '',
+          h.healthPct,
+          h.condition || '',
+          h.vaccinated ? 1 : 0,
+          h.vetCheckups
+        ].join(':');
+      }).join(',');
+      return `pets|${this.modalSubTab || ''}|${this.petDetailId || ''}|${this.petDetailTab || ''}|${coins}|${bells}|${this.sim.unlockedRooms?.size || 0}|${petsSig}`;
+    }
+    const p = progOverride || getHouseProgressData(this.sim);
+    const questsSig = (this.sim.activeQuests || [])
+      .map((q) => `${q.id}:${Math.floor(q.progress || 0)}:${q.completed ? 1 : 0}`)
+      .join(',');
+    const msDone = (p.milestones || []).filter((m) => m.done).length;
+    const nm = p.nextMilestone;
+    const nmSig = nm ? `${nm.id || nm.title}:${nm.pct}:${nm.progressText || ''}` : '';
+    return `progress|${coins}|${bells}|${p.level}|${p.xp}|${p.levelPct}|${msDone}|${nmSig}|${this._expandedProgressChapterId ?? ''}|${this.sim.unlockedRooms?.size || 0}|${this.sim.pets.length}|${questsSig}`;
+  }
+
   refreshLiveStatus() {
-    this.el.coinsVal.textContent = String(Math.floor(this.sim.coins));
-    this.el.bellsVal.textContent = String(Math.floor(this.sim.bells));
+    const coinsStr = String(Math.floor(this.sim.coins));
+    if (this.el.coinsVal.textContent !== coinsStr) this.el.coinsVal.textContent = coinsStr;
+    const bellsStr = String(Math.floor(this.sim.bells));
+    if (this.el.bellsVal.textContent !== bellsStr) this.el.bellsVal.textContent = bellsStr;
     this._syncRoomPills();
     this._syncSeasonButton();
     this.syncWeatherButton();
@@ -4071,18 +4402,26 @@ export class HudController {
     const feedBtn = document.getElementById('btn-refill-bowls');
     if (feedBtn) {
       const bowlsNeedRefill = (this.sim.bowls.max - this.sim.bowls.food) + (this.sim.bowls.max - this.sim.bowls.water) >= 0.08;
-      feedBtn.classList.toggle('needed', bowlsNeedRefill);
-      feedBtn.innerHTML = bowlsNeedRefill
-        ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
-        : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
+      const feedSig = bowlsNeedRefill ? '1' : '0';
+      if (feedBtn.dataset.lastSig !== feedSig) {
+        feedBtn.dataset.lastSig = feedSig;
+        feedBtn.classList.toggle('needed', bowlsNeedRefill);
+        feedBtn.innerHTML = bowlsNeedRefill
+          ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
+          : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
+      }
     }
     const litterBtn = document.getElementById('btn-clean-litter');
     if (litterBtn) {
       const isDirty = (this.sim.litterDirt || 0) >= 0.25;
-      litterBtn.classList.toggle('dirty', isDirty);
-      litterBtn.innerHTML = isDirty
-        ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
-        : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
+      const litterSig = isDirty ? '1' : '0';
+      if (litterBtn.dataset.lastSig !== litterSig) {
+        litterBtn.dataset.lastSig = litterSig;
+        litterBtn.classList.toggle('dirty', isDirty);
+        litterBtn.innerHTML = isDirty
+          ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
+          : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
+      }
     }
 
     const activeTag = document.activeElement?.tagName;
@@ -4093,15 +4432,21 @@ export class HudController {
       this.renderPetDrawer();
       this.el.petDrawer.scrollTop = prevScroll;
     } else if (this.currentModal === 'pets' || this.currentModal === 'progress') {
-      const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
-      this.renderModalContent();
-      if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+      const liveSig = this._buildLiveModalSignature(prog);
+      if (liveSig !== this._lastLiveModalSig) {
+        this._lastLiveModalSig = liveSig;
+        const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
+        this.renderModalContent();
+        if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
+      }
     }
   }
 
   refreshAll() {
-    this.el.coinsVal.textContent = String(Math.floor(this.sim.coins));
-    this.el.bellsVal.textContent = String(Math.floor(this.sim.bells));
+    const coinsStr = String(Math.floor(this.sim.coins));
+    if (this.el.coinsVal.textContent !== coinsStr) this.el.coinsVal.textContent = coinsStr;
+    const bellsStr = String(Math.floor(this.sim.bells));
+    if (this.el.bellsVal.textContent !== bellsStr) this.el.bellsVal.textContent = bellsStr;
 
     this._syncRoomPills();
 
@@ -4126,18 +4471,26 @@ export class HudController {
     const feedBtn = document.getElementById('btn-refill-bowls');
     if (feedBtn) {
       const bowlsNeedRefill = (this.sim.bowls.max - this.sim.bowls.food) + (this.sim.bowls.max - this.sim.bowls.water) >= 0.08;
-      feedBtn.classList.toggle('needed', bowlsNeedRefill);
-      feedBtn.innerHTML = bowlsNeedRefill
-        ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
-        : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
+      const feedSig = bowlsNeedRefill ? '1' : '0';
+      if (feedBtn.dataset.lastSig !== feedSig) {
+        feedBtn.dataset.lastSig = feedSig;
+        feedBtn.classList.toggle('needed', bowlsNeedRefill);
+        feedBtn.innerHTML = bowlsNeedRefill
+          ? '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe füllen</span>'
+          : '<span class="tool-icon">🥣</span><span class="tool-label">Näpfe voll</span>';
+      }
     }
     const litterBtn = document.getElementById('btn-clean-litter');
     if (litterBtn) {
       const isDirty = (this.sim.litterDirt || 0) >= 0.25;
-      litterBtn.classList.toggle('dirty', isDirty);
-      litterBtn.innerHTML = isDirty
-        ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
-        : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
+      const litterSig = isDirty ? '1' : '0';
+      if (litterBtn.dataset.lastSig !== litterSig) {
+        litterBtn.dataset.lastSig = litterSig;
+        litterBtn.classList.toggle('dirty', isDirty);
+        litterBtn.innerHTML = isDirty
+          ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
+          : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
+      }
     }
 
     this._updateDockBadges();
@@ -4148,6 +4501,7 @@ export class HudController {
       this.el.petDrawer.scrollTop = prevScroll;
     }
     if (this.currentModal) {
+      this._lastLiveModalSig = '';
       const prevScroll = this.el.modalBody ? this.el.modalBody.scrollTop : 0;
       this.renderModalContent();
       if (this.el.modalBody) this.el.modalBody.scrollTop = prevScroll;
@@ -4794,6 +5148,7 @@ export class HudController {
     this.closeMobileMenu();
     this.stopTrickTrainer();
     this.currentModal = kind;
+    this._lastLiveModalSig = '';
     if (kind === 'album' && subTab) {
       this.modalSubTab = normalizeAlbumSubTab(subTab) || subTab;
     } else {
@@ -4829,6 +5184,7 @@ export class HudController {
     this._preservePetDetailOnOpen = false;
     this._expandedProgressChapterId = undefined;
     this._lastModalTabKey = null;
+    this._lastLiveModalSig = '';
     this.el.modalBackdrop.hidden = true;
     if (this.activeTab !== 'play') {
       this.activeTab = 'play';
@@ -4910,10 +5266,12 @@ export class HudController {
         `;
         this._bindPetCardEvents(this.el.modalBody, { isDrawer: false });
       }
+      this._lastLiveModalSig = this._buildLiveModalSignature();
     } else if (kind === 'tricks') {
       this._renderTricksModal(this.modalSubTab || this.selectedPetId || this.sim.pets[0]?.id);
     } else if (kind === 'progress') {
       this._renderProgressModal();
+      this._lastLiveModalSig = this._buildLiveModalSignature();
     } else if (kind === 'unlockRoom') {
       this._renderUnlockRoomModal(this.modalSubTab || this._pendingUnlockRoomId || 'loft');
     } else if (kind === 'decorate') {
@@ -5115,11 +5473,37 @@ export class HudController {
             const res = this.sim.buyAccessory?.(accId);
             const ok = res === true || Boolean(res && res.ok);
             if (ok) {
-              const pet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0];
-              if (pet) this.sim.equipAccessory?.(pet.id, accId);
+              const pet = this.sim.pets.find((p) => p.id === this.selectedPetId) || this.sim.pets[0] || null;
               const meta = items.find((i) => i.id === accId);
-              this.toast(`${meta?.icon || '👑'} ${meta?.name || 'Accessoire'} gehört jetzt dir!`, 'reward');
+              if (meta?.currency === 'bells') this.bumpCurrency('bells');
+              else this.bumpCurrency('coins');
               this.refreshAll();
+              const revealed = this.showCelebrationReveal({
+                eyebrow: '✨ Neues 3D-Accessoire!',
+                icon: meta?.icon || '👑',
+                title: `${meta?.name || 'Accessoire'} erhalten!`,
+                subtitle: pet
+                  ? `${meta?.desc || 'Ein schickes neues Extra!'} Direkt an ${pet.name} ausprobieren?`
+                  : (meta?.desc || 'Ein zauberhaftes Accessoire für deine Tiere!'),
+                accent: 'rose',
+                primaryLabel: pet ? `${meta?.icon || '👑'} Direkt aufsetzen!` : '✨ Super!',
+                onPrimary: pet
+                  ? () => {
+                      this.sim.equipAccessory?.(pet.id, accId);
+                      this.closeSheet();
+                      this.actions.onFocusPet?.(pet.id);
+                      this.actions.onTryNewAccessory?.(pet.id, accId);
+                      this.refreshAll();
+                    }
+                  : null,
+                secondaryLabel: pet ? 'Später' : null,
+                soundKind: 'fanfare'
+              });
+              if (!revealed) {
+                if (pet) this.sim.equipAccessory?.(pet.id, accId);
+                this.toast(`${meta?.icon || '👑'} ${meta?.name || 'Accessoire'} gehört jetzt dir!`, 'reward');
+                this.refreshAll();
+              }
             } else {
               this.toast(formatFriendlyLockReason(res, 'Dieses Accessoire ist gerade noch nicht verfügbar.'));
             }
@@ -5699,11 +6083,35 @@ export class HudController {
         const res = this.sim.buyRoomStyle?.(styleId);
         const ok = res === true || Boolean(res && res.ok);
         if (ok) {
-          this.sim.applyRoomStyle?.(targetRoomId, styleId);
           const meta = styles.find((s) => s.id === styleId);
-          this.toast(`${meta?.icon || '🎨'} Stil „${meta?.name || styleId}“ für ${targetRoom.name} aktiviert!`, 'reward');
-          this.actions.onSelectView?.(targetRoomId);
+          if (meta?.currency === 'bells') this.bumpCurrency('bells');
+          else this.bumpCurrency('coins');
           this.refreshAll();
+          const revealed = this.showCelebrationReveal({
+            eyebrow: '🎨 Neuer Zimmer-Stil!',
+            icon: meta?.icon || '🎨',
+            swatch: meta
+              ? { wallHex: meta.wallHex, accentHex: meta.accentHex, floorHex: meta.floorHex }
+              : null,
+            title: `${meta?.name || styleId} erhalten!`,
+            subtitle: `${meta?.desc || 'Ein frischer neuer Look für dein Puppenhaus!'} Direkt in ${targetRoom.name} ausprobieren?`,
+            accent: 'mint',
+            primaryLabel: '🎨 Direkt anwenden!',
+            onPrimary: () => {
+              this.sim.applyRoomStyle?.(targetRoomId, styleId);
+              this.closeSheet();
+              this.actions.onSelectView?.(targetRoomId);
+              this.refreshAll();
+            },
+            secondaryLabel: 'Später',
+            soundKind: 'fanfare'
+          });
+          if (!revealed) {
+            this.sim.applyRoomStyle?.(targetRoomId, styleId);
+            this.toast(`${meta?.icon || '🎨'} Stil „${meta?.name || styleId}“ für ${targetRoom.name} aktiviert!`, 'reward');
+            this.actions.onSelectView?.(targetRoomId);
+            this.refreshAll();
+          }
         } else {
           this.toast(formatFriendlyLockReason(res, 'Dieser Zimmer-Stil ist gerade noch nicht verfügbar.'));
         }
@@ -6798,11 +7206,17 @@ export class HudController {
   // Projiziert ruhige, klare & antippbare Wunsch-Blasen über 3D-Tieren (max. 1 Symbol pro Tier!)
   updateThoughtBubbles(projections, time, extraBubbles = []) {
     if (this.cozyMode) {
-      for (const node of this.bubbleNodes.values()) node.style.display = 'none';
+      for (const node of this.bubbleNodes.values()) {
+        if (node._isVisible !== false) {
+          node._isVisible = false;
+          node.style.display = 'none';
+        }
+      }
       return;
     }
 
-    const isCompactViewport = window.innerWidth <= 1024;
+    const viewportW = this._viewportW || window.innerWidth;
+    const isCompactViewport = viewportW <= 1024;
     const activeIds = new Set();
     const visibleBubbles = [];
     let passiveCount = 0;
@@ -6945,16 +7359,28 @@ export class HudController {
     }
 
     const edgePadX = isCompactViewport ? 36 : 72;
+    const maxBubbleX = viewportW - edgePadX;
     for (const b of visibleBubbles) {
-      const clampedX = Math.max(edgePadX, Math.min(window.innerWidth - edgePadX, b.x));
-      const clampedY = Math.max(62, b.y);
-      b.node.style.display = 'flex';
-      b.node.style.left = `${clampedX}px`;
-      b.node.style.top = `${clampedY}px`;
+      const nx = Math.max(edgePadX, Math.min(maxBubbleX, b.x));
+      const ny = Math.max(62, b.y);
+      if (b.node._isVisible !== true) {
+        b.node._isVisible = true;
+        b.node.style.display = 'flex';
+      }
+      if (
+        b.node._lastX === undefined ||
+        Math.abs(nx - b.node._lastX) >= 0.5 ||
+        Math.abs(ny - b.node._lastY) >= 0.5
+      ) {
+        b.node._lastX = nx;
+        b.node._lastY = ny;
+        b.node.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
     }
 
     for (const [id, node] of this.bubbleNodes.entries()) {
-      if (!activeIds.has(id)) {
+      if (!activeIds.has(id) && node._isVisible !== false) {
+        node._isVisible = false;
         node.style.display = 'none';
       }
     }

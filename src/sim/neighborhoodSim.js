@@ -61,7 +61,18 @@ const WALKER_DEFS = [
   { id: 'otto', name: 'Nachbar Otto', speed: 1.25 }
 ];
 
-export const SHOP_DELIVERY_COOLDOWN_SEC = 95;
+export const SHOP_DELIVERY_COOLDOWN_SEC = 360;
+export const SHOP_DELIVERY_GLOBAL_COOLDOWN_SEC = 120;
+
+function formatCooldownText(sec) {
+  const s = Math.max(1, Math.ceil(sec));
+  if (s >= 60) {
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    return rem > 0 ? `${mins} Min. ${rem} Sek.` : `${mins} Min.`;
+  }
+  return `${s} Sek.`;
+}
 
 export const SHOP_DELIVERY_DEFS = {
   bakery: {
@@ -74,13 +85,14 @@ export const SHOP_DELIVERY_DEFS = {
     walkSpeech: 'Frische Knusper-Leckerlis für euch!',
     arriveSpeech: 'Frische Knusper-Leckerlis für euch!',
     farewellSpeech: 'Lasst es euch schmecken, ihr Lieben!',
-    startPos: [-13.0, 0, 5.82],
+    startPos: [-13.9, 0, 1.95],
+    doorExitPos: [-13.7, 0, 5.2],
     targetPos: [3.4, 0, 5.82],
     insideFencePos: [3.4, 0, 4.15],
     transitZ: 6.58,
     speed: 3.35,
     cooldownMessage: (sec) =>
-      `🥐 „Bäcker Bruno schiebt gerade frische Brezeln in den Ofen – in ${sec} Sek. wieder bereit!“`,
+      `🥐 „Bäcker Bruno schiebt gerade frische Brezeln in den Ofen – in ${formatCooldownText(sec)} wieder bereit!“`,
     busyMessage: '🥐 „Bäcker Bruno ist schon mit dem Keks-Korb zu euch unterwegs!“'
   },
   iceCream: {
@@ -93,13 +105,14 @@ export const SHOP_DELIVERY_DEFS = {
     walkSpeech: 'Kühles Tier-Eis für die ganze Bande!',
     arriveSpeech: 'Kühles Tier-Eis für die ganze Bande!',
     farewellSpeech: 'Bis zum nächsten Schleck-Besuch!',
-    startPos: [-11.5, 0, 6.36],
+    startPos: [-18.4, 0, 4.95],
+    doorExitPos: [-17.8, 0, 6.2],
     targetPos: [4.5, 0, 5.82],
     insideFencePos: [4.5, 0, 4.15],
     transitZ: 6.58,
-    speed: 3.25,
+    speed: 3.45,
     cooldownMessage: (sec) =>
-      `🍨 „Eis-Bella rührt gerade frisches Tier-Eis an – in ${sec} Sek. wieder bereit!“`,
+      `🍨 „Eis-Bella rührt gerade frisches Tier-Eis an – in ${formatCooldownText(sec)} wieder bereit!“`,
     busyMessage: '🍨 „Eis-Bella ist schon mit einer kühlen Eis-Überraschung unterwegs!“'
   },
   florist: {
@@ -112,13 +125,14 @@ export const SHOP_DELIVERY_DEFS = {
     walkSpeech: 'Ein bunter Blumen-Gruß für euch!',
     arriveSpeech: 'Ein bunter Blumen-Gruß für euch!',
     farewellSpeech: 'Genießt den frischen Blütenduft!',
-    startPos: [24.5, 0, 5.82],
+    startPos: [27.5, 0, 1.65],
+    doorExitPos: [25.4, 0, 4.9],
     targetPos: [14.5, 0, 5.82],
     insideFencePos: [14.5, 0, 4.15],
     transitZ: 6.52,
-    speed: 2.45,
+    speed: 2.85,
     cooldownMessage: (sec) =>
-      `🌷 „Blumen-Liesl bindet gerade einen frischen Wiesenstrauß – in ${sec} Sek. wieder bereit!“`,
+      `🌷 „Blumen-Liesl bindet gerade einen frischen Wiesenstrauß – in ${formatCooldownText(sec)} wieder bereit!“`,
     busyMessage: '💐 „Blumen-Liesl spaziert schon mit ihrem Blumenstrauß über die Brücke!“'
   }
 };
@@ -360,6 +374,7 @@ export class NeighborhoodSim {
       iceCream: 0,
       florist: 0
     };
+    this._globalShopCooldownUntil = 0;
     this.shopDeliveries = Object.values(SHOP_DELIVERY_DEFS).map((def) => ({
       id: def.characterId,
       characterId: def.characterId,
@@ -1195,7 +1210,10 @@ export class NeighborhoodSim {
     const [sx, , sz] = def.startPos;
     const [tx, , tz] = def.targetPos;
     const wps = [];
-    if (Math.abs(sz - def.transitZ) > 0.12) {
+    if (Array.isArray(def.doorExitPos)) {
+      wps.push({ x: def.doorExitPos[0], z: def.doorExitPos[2], transit: false });
+      wps.push({ x: def.doorExitPos[0], z: def.transitZ, transit: true });
+    } else if (Math.abs(sz - def.transitZ) > 0.12) {
       wps.push({ x: sx, z: def.transitZ, transit: true });
     }
     wps.push({ x: tx, z: def.transitZ, transit: true });
@@ -1206,12 +1224,44 @@ export class NeighborhoodSim {
   _buildShopDeliveryLeaveWaypoints(def) {
     const [sx, , sz] = def.startPos;
     const [tx] = def.targetPos;
-    const wps = [
-      { x: tx, z: def.transitZ, transit: true },
-      { x: sx, z: def.transitZ, transit: true },
-      { x: sx, z: sz, transit: false }
-    ];
+    const wps = [{ x: tx, z: def.transitZ, transit: true }];
+    if (Array.isArray(def.doorExitPos)) {
+      wps.push({ x: def.doorExitPos[0], z: def.transitZ, transit: true });
+      wps.push({ x: def.doorExitPos[0], z: def.doorExitPos[2], transit: false });
+    } else {
+      wps.push({ x: sx, z: def.transitZ, transit: true });
+    }
+    wps.push({ x: sx, z: sz, transit: false });
     return wps;
+  }
+
+  exportShopCooldowns() {
+    const nowMs = Date.now();
+    const out = { globalUntilMs: 0, shops: {} };
+    const globalRem = Math.max(0, (this._globalShopCooldownUntil || 0) - this.time);
+    if (globalRem > 0.5) out.globalUntilMs = Math.round(nowMs + globalRem * 1000);
+    for (const key of Object.keys(this._shopCooldownUntil || {})) {
+      const rem = Math.max(0, (this._shopCooldownUntil[key] || 0) - this.time);
+      if (rem > 0.5) out.shops[key] = Math.round(nowMs + rem * 1000);
+    }
+    return out;
+  }
+
+  importShopCooldowns(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    const nowMs = Date.now();
+    if (typeof saved.globalUntilMs === 'number' && saved.globalUntilMs > nowMs) {
+      const rem = Math.min(SHOP_DELIVERY_GLOBAL_COOLDOWN_SEC, (saved.globalUntilMs - nowMs) / 1000);
+      this._globalShopCooldownUntil = this.time + rem;
+    }
+    if (saved.shops && typeof saved.shops === 'object') {
+      for (const [key, untilMs] of Object.entries(saved.shops)) {
+        if (key in this._shopCooldownUntil && typeof untilMs === 'number' && untilMs > nowMs) {
+          const rem = Math.min(SHOP_DELIVERY_COOLDOWN_SEC, (untilMs - nowMs) / 1000);
+          this._shopCooldownUntil[key] = this.time + rem;
+        }
+      }
+    }
   }
 
   _estimateWaypointsDuration(startX, startZ, waypoints, speed) {
@@ -1270,7 +1320,26 @@ export class NeighborhoodSim {
       };
     }
 
-    // Gemütlicher 95-Sekunden-Cooldown pro Laden
+    // Falls IRGENDEIN Lieferant gerade schon unterwegs ist -> Anti-Spam (max. 1 Lieferung gleichzeitig)
+    const anyBusy = this.shopDeliveries.find(
+      (d) => d.active && (d.phase === 'approaching' || d.phase === 'at_fence')
+    );
+    if (anyBusy && anyBusy.shopId !== canonical) {
+      return {
+        ok: false,
+        onCooldown: false,
+        busy: true,
+        remainingSec: 10,
+        shopId: canonical,
+        characterId: def.characterId,
+        senderName: def.senderName,
+        shopName: def.shopName,
+        icon: def.icon,
+        message: `${anyBusy.icon || '🎁'} „${anyBusy.senderName} ist gerade schon auf dem Weg zu dir – warte kurz ab!“`
+      };
+    }
+
+    // Gemütlicher 6-Minuten-Cooldown pro Laden + 2-Minuten-Global-Cooldown (Anti-Spam)
     if (remaining > 0) {
       return {
         ok: false,
@@ -1286,10 +1355,28 @@ export class NeighborhoodSim {
       };
     }
 
+    const globalRem = Math.max(0, (this._globalShopCooldownUntil || 0) - this.time);
+    if (globalRem > 0) {
+      const gSec = Math.ceil(globalRem);
+      return {
+        ok: false,
+        onCooldown: true,
+        busy: false,
+        remainingSec: gSec,
+        shopId: canonical,
+        characterId: def.characterId,
+        senderName: def.senderName,
+        shopName: def.shopName,
+        icon: def.icon,
+        message: `✨ „Gerade war schon Nachbarschafts-Besuch da – schau in ${formatCooldownText(gSec)} wieder bei ${def.shopName} vorbei!“`
+      };
+    }
+
     const wps = this._buildShopDeliveryApproachWaypoints(def);
-    const etaSec = Math.max(3, Math.round(this._estimateWaypointsDuration(def.startPos[0], def.startPos[2], wps, def.speed)));
+    const etaSec = Math.max(4, Math.round(this._estimateWaypointsDuration(def.startPos[0], def.startPos[2], wps, def.speed)));
 
     this._shopCooldownUntil[canonical] = this.time + SHOP_DELIVERY_COOLDOWN_SEC;
+    this._globalShopCooldownUntil = this.time + SHOP_DELIVERY_GLOBAL_COOLDOWN_SEC;
 
     actor.active = true;
     actor.phase = 'approaching';
@@ -1414,8 +1501,11 @@ export class NeighborhoodSim {
     if (ped.isSitting) return;
 
     const a = ped.actor;
-    const onScenic = a.x >= 18.8 && a.z < 5.65;
-    if (onScenic) {
+    const onShopWalkway = Boolean(a.shopId) && (a.x <= -11.0 || a.x >= 23.0);
+    const onScenic = !onShopWalkway && a.x >= 18.8 && a.z < 5.65;
+    if (onShopWalkway) {
+      a.z = clamp(a.z, 1.35, SIDEWALK_MAX_Z);
+    } else if (onScenic) {
       a.x = clamp(a.x, 19.05, 20.95);
       a.z = clamp(a.z, -4.5, SIDEWALK_MAX_Z);
     } else {
@@ -1475,7 +1565,7 @@ export class NeighborhoodSim {
       }
     }
 
-    if (!onScenic) {
+    if (!onScenic && !onShopWalkway) {
       a.z = clamp(a.z, SIDEWALK_MIN_Z, SIDEWALK_MAX_Z);
     }
   }

@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js?v=18';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=18';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=18';
+} from '../data/catalog.js?v=19';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=19';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=19';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,7 +53,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=18';
+} from './navGraph.js?v=19';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -20191,6 +20191,7 @@ export class WorldSim {
       ownedAccessories: [...this.ownedAccessories],
       ownedRoomStyles: [...(this.ownedRoomStyles || ['classic'])],
       roomStyles: { ...(this.roomStyles || {}) },
+      shopDeliveryCooldowns: this.neighborhood?.exportShopCooldowns?.() || null,
       pets: this.pets.map((p) => ({
         id: p.id,
         name: p.name,
@@ -20428,6 +20429,9 @@ export class WorldSim {
       this.ownedRoomStyles = new Set(['classic']);
     }
     this.inventory.ownedRoomStyles = this.ownedRoomStyles;
+    if (data.shopDeliveryCooldowns && this.neighborhood?.importShopCooldowns) {
+      this.neighborhood.importShopCooldowns(data.shopDeliveryCooldowns);
+    }
 
     if (data.roomStyles && typeof data.roomStyles === 'object') {
       const cleanStyles = {};

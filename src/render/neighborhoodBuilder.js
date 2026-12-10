@@ -3800,6 +3800,7 @@ export class NeighborhoodBuilder {
 
     // Charakter-spezifische Details (Mützen, Zöpfe, Rucksack, Schürze, Schnauzbart, Brief!)
     let letterMesh = null;
+    let goodieMesh = null;
 
     if (id === 'mina') {
       // Haare + 2 Zöpfe mit roten Schleifen + roter Rucksack
@@ -3949,7 +3950,7 @@ export class NeighborhoodBuilder {
         }
       }
     } else if (id === 'bruno') {
-      // Hohe weiße Bäcker-Mütze, Schnauzbart & Knusper-Keks-Korb!
+      // Hohe weiße Bäcker-Mütze + großer, gut sichtbarer Knusper-Keks-Geschenkkorb vor der Brust!
       const toqueMat = this._makeFeltPhysical('#fffaf0', '#ebe0cc', false);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.12, 12), toqueMat);
       band.position.y = 0.19;
@@ -3957,27 +3958,57 @@ export class NeighborhoodBuilder {
       puff.scale.set(1.06, 0.85, 1.06);
       puff.position.y = 0.31;
       headPivot.add(band, puff);
-      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.13, 10), this.sharedMaterials.woodLight);
-      basket.position.set(0.08, -0.32, 0.06);
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), new THREE.MeshStandardMaterial({ color: '#d28a3d', roughness: 0.72 }));
-      bun.position.set(0.08, -0.24, 0.06);
-      armR.add(basket, bun);
+
+      goodieMesh = new THREE.Group();
+      goodieMesh.position.set(0, 0.5, 0.34);
+      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.15, 0.19, 12), this.sharedMaterials.woodLight);
+      const cloth = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.032, 6, 14), this._makeFeltPhysical('#e05b5b', '#c24343', false));
+      cloth.rotation.x = Math.PI / 2;
+      cloth.position.y = 0.08;
+      const pastryMat = new THREE.MeshStandardMaterial({ color: '#d98c38', roughness: 0.65 });
+      const pastry1 = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.032, 6, 10), pastryMat);
+      pastry1.position.set(-0.06, 0.15, 0.03);
+      pastry1.rotation.set(0.45, 0.3, 0);
+      const pastry2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.11, 4, 8), pastryMat);
+      pastry2.position.set(0.07, 0.15, -0.02);
+      pastry2.rotation.set(0.2, 0.4, -0.55);
+      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), this._makeFeltPhysical('#e84a5f', '#c9384c', false));
+      bow.position.set(0, 0.06, 0.21);
+      goodieMesh.add(basket, cloth, pastry1, pastry2, bow);
+      bodyPivot.add(goodieMesh);
     } else if (id === 'bella') {
-      // Pastell-Eis-Käppchen & buntes Waffeleis in der Hand!
+      // Pastell-Eis-Käppchen + großes Eis-Tablett mit 2 bunten Riesen-Waffeleis-Tüten vor sich!
       const capMat = this._makeFeltPhysical('#f7b2c4', '#de90a6', false);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
       cap.position.y = 0.06;
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), this._makeFeltPhysical('#fff7e6', '#ebdcb8', false));
       pom.position.y = 0.28;
       headPivot.add(cap, pom);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.13, 8), new THREE.MeshStandardMaterial({ color: '#d99e57', roughness: 0.8 }));
-      cone.rotation.x = Math.PI;
-      cone.position.set(0.08, -0.27, 0.08);
-      const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), new THREE.MeshStandardMaterial({ color: '#f79ab5', roughness: 0.65 }));
-      scoop.position.set(0.08, -0.19, 0.08);
-      armR.add(cone, scoop);
+
+      goodieMesh = new THREE.Group();
+      goodieMesh.position.set(0, 0.52, 0.35);
+      const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.035, 14), this._makeFeltPhysical('#fff6e8', '#e5d4bb', false));
+      goodieMesh.add(tray);
+      const coneMat = new THREE.MeshStandardMaterial({ color: '#d99e57', roughness: 0.78 });
+      const scoopColors = [
+        ['#f79ab5', '#fff2c2'],
+        ['#8ee0c5', '#f5b067']
+      ];
+      [-0.085, 0.085].forEach((cx, idx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.19, 8), coneMat);
+        cone.rotation.x = Math.PI;
+        cone.position.set(cx, 0.1, 0.02);
+        const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({ color: scoopColors[idx][0], roughness: 0.55 }));
+        s1.position.set(cx, 0.22, 0.02);
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 8), new THREE.MeshStandardMaterial({ color: scoopColors[idx][1], roughness: 0.55 }));
+        s2.position.set(cx, 0.31, 0.02);
+        const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.3 }));
+        cherry.position.set(cx, 0.37, 0.02);
+        goodieMesh.add(cone, s1, s2, cherry);
+      });
+      bodyPivot.add(goodieMesh);
     } else if (id === 'liesl') {
-      // Sonniger Blumen-Stroh-Hut & bunter Blumenstrauß!
+      // Sonniger Blumen-Stroh-Hut + großer, üppiger bunter Blumenstrauß in Papier gewickelt vor sich!
       const strawMat = this._makeFeltPhysical('#e8c77b', '#cfa957', false);
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.032, 14), strawMat);
       brim.position.y = 0.14;
@@ -3986,12 +4017,29 @@ export class NeighborhoodBuilder {
       const hatFlower = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: '#f27ca3', roughness: 0.7 }));
       hatFlower.position.set(0.16, 0.19, 0.14);
       headPivot.add(brim, crown, hatFlower);
-      const stems = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.16, 8), new THREE.MeshStandardMaterial({ color: '#5b8f48', roughness: 0.85 }));
-      stems.rotation.x = Math.PI;
-      stems.position.set(0.08, -0.28, 0.08);
-      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 8), new THREE.MeshStandardMaterial({ color: '#f58db2', roughness: 0.72 }));
-      bloom.position.set(0.08, -0.18, 0.08);
-      armR.add(stems, bloom);
+
+      goodieMesh = new THREE.Group();
+      goodieMesh.position.set(0, 0.52, 0.34);
+      goodieMesh.rotation.x = 0.32;
+      const wrap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 10), this._makeFeltPhysical('#f2dec2', '#d9be98', false));
+      wrap.rotation.x = Math.PI;
+      const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 6, 12), this._makeFeltPhysical('#f0719b', '#d1547e', false));
+      ribbon.rotation.x = Math.PI / 2;
+      ribbon.position.y = -0.02;
+      goodieMesh.add(wrap, ribbon);
+      const flowerSpots = [
+        [0, 0.2, 0, '#f7c948', 0.095],
+        [-0.1, 0.16, 0.06, '#f27ca3', 0.082],
+        [0.1, 0.16, 0.06, '#b48ce2', 0.082],
+        [-0.07, 0.17, -0.07, '#fff7e8', 0.078],
+        [0.08, 0.18, -0.06, '#ff8e72', 0.078]
+      ];
+      for (const [fx, fy, fz, col, rad] of flowerSpots) {
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(rad, 8, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 }));
+        fl.position.set(fx, fy, fz);
+        goodieMesh.add(fl);
+      }
+      bodyPivot.add(goodieMesh);
     }
 
     bodyPivot.add(headPivot);
@@ -4005,6 +4053,7 @@ export class NeighborhoodBuilder {
       armL,
       armR,
       letterMesh,
+      goodieMesh,
       shadow,
       scale,
       walkPhase: Math.random() * Math.PI * 2,
@@ -4505,6 +4554,21 @@ export class NeighborhoodBuilder {
               ? Boolean(data.holdingLetter)
               : stateStr !== 'leaving' && stateStr !== 'delivered';
       rig.letterMesh.visible = hasLetter;
+    }
+
+    // Nachbarschafts-Überraschung sichtbar vor sich hertragen (Korb / Eis-Tablett / Blumenstrauß)!
+    if (rig.goodieMesh) {
+      const carrying = data.carryingGoodie !== undefined ? Boolean(data.carryingGoodie) : stateStr !== 'leaving';
+      rig.goodieMesh.visible = carrying;
+      if (carrying) {
+        rig.goodieMesh.position.y = 0.51 + Math.sin(time * 5.2 + rig.walkPhase) * 0.02;
+        if (!data.waving && !data.delighted) {
+          rig.armL.rotation.x = -0.88;
+          rig.armR.rotation.x = -0.88;
+          rig.armL.rotation.z = -0.18;
+          rig.armR.rotation.z = 0.18;
+        }
+      }
     }
   }
 

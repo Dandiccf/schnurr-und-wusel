@@ -29,9 +29,9 @@ import {
   ROOM_STYLES,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../data/catalog.js?v=24';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=24';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=24';
+} from '../data/catalog.js?v=25';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=25';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=25';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -55,7 +55,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=24';
+} from './navGraph.js?v=25';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -1730,7 +1730,8 @@ export class WorldSim {
 
     let fetchCoinsAwarded = 0;
     if (reward) {
-      const canRewardFetch = this.time - (pet._lastFetchCoinAt ?? -30) >= 14.0;
+      const playerBallActive = this.time - (this._lastPlayerBallAt ?? -999) <= 45.0;
+      const canRewardFetch = playerBallActive && this.time - (pet._lastFetchCoinAt ?? -30) >= 14.0;
       if (canRewardFetch) {
         pet._lastFetchCoinAt = this.time;
         const launcherLvl = this.getMachineLevel('autoBallLauncher');
@@ -3172,17 +3173,6 @@ export class WorldSim {
       const roomName = ROOMS[targetRoom]?.name || targetRoom;
       this._addJournal('🎁', `${pet.name} hat ${item.icon} ${item.name} stolz ins ${roomName} gebracht!`);
       this._addPetLog(pet, item.icon, `Trug ${item.name} stolz durch das Haus und legte es in ${roomName} ab.`);
-      if (this.time - (this._lastCarryRewardAt ?? -60) >= 60) {
-        this._lastCarryRewardAt = this.time;
-        this.coins += 2;
-        this.emit('coinGain', {
-          amount: 2,
-          reason: 'Entdeckerfreude',
-          x: item.x,
-          y: item.y + 0.55,
-          z: item.z
-        });
-      }
       this.emit('particles', { kind: 'sparkles', x: item.x, y: item.y + 0.25, z: item.z, count: 8 });
     }
     this.emit('stateChanged', { reason: 'carryItemDropped', itemId: item.id, petId: pet.id });
@@ -7767,11 +7757,6 @@ export class WorldSim {
       pet.actionLabel = 'Spielt begeistert am Feder-Spielbogen';
       pet.reason = 'Tippt voller Begeisterung die schwingenden Federn am Dachboden-Spielbogen an';
       this._setThought(pet, '🧶', 'Hopp! Das schwingt so toll!', 4.4);
-      const canRewardMobile = this.time - (this._lastLoftMobileCoinAt ?? -30) >= 25.0;
-      if (canRewardMobile) {
-        this._lastLoftMobileCoinAt = this.time;
-        this.coins += 2;
-      }
       this.emit('loftMobileSwung', {
         petId: pet.id,
         petName: pet.name,
@@ -7780,15 +7765,6 @@ export class WorldSim {
         z: attr.targetZ ?? attr.z,
         byPlayer: false
       });
-      if (canRewardMobile) {
-        this.emit('coinGain', {
-          amount: 2,
-          reason: 'Feder-Spielbogen!',
-          x: pet.x,
-          y: pet.y + 0.75,
-          z: pet.z
-        });
-      }
       this.emit('particles', { kind: 'sparkles', x: attr.targetX ?? attr.x, y: 5.05, z: attr.targetZ ?? attr.z, count: 8 });
       this.emit('petSound', { petId: pet.id, species: pet.species, kind: 'play', mood: 'excited', x: pet.x, y: pet.y, z: pet.z });
       this.recordQuestEvent('play', 1);
@@ -10135,25 +10111,15 @@ export class WorldSim {
       if (!ev || !ev.type) continue;
 
       if (ev.type === 'fenceCompliment') {
-        const coins = clamp(Math.round(ev.coins || 2), 2, 3);
-        this.coins += coins;
         const pet = ev.petId ? this.getPetById(ev.petId) : null;
         if (pet) {
           pet.mind.happiness = clamp(pet.mind.happiness + 0.06, 0.34, 1.0);
           pet.mind.learn('company', 0.65, this.time);
           this._addPetLog(pet, ev.icon || '💕', `Bekam ein Zaun-Kompliment von ${ev.visitorName}: „${ev.text}“`);
         }
-        this._addJournal(ev.icon || '💕', `${ev.visitorName}: „${ev.text}“ (+${coins} 🪙)`);
-        this.emit('coinGain', {
-          amount: coins,
-          reason: `Zaun-Kompliment von ${ev.visitorName}`,
-          x: ev.x,
-          y: 1.15,
-          z: ev.z
-        });
+        this._addJournal(ev.icon || '💕', `${ev.visitorName}: „${ev.text}“`);
         this.emit('particles', { kind: 'hearts', x: ev.x, y: 1.25, z: ev.z, count: 6 });
-        this.emit('particles', { kind: 'coins', x: ev.x, y: 1.1, z: ev.z, count: 6 });
-        this.emit('fenceCompliment', { ...ev, coins });
+        this.emit('fenceCompliment', { ...ev, coins: 0 });
         this.emit('stateChanged', { reason: 'fenceCompliment', visitorId: ev.visitorId });
       } else if (ev.type === 'mailDelivered') {
         const sender = ev.mail?.sender || 'der Nachbarschaft';
@@ -11953,7 +11919,7 @@ export class WorldSim {
         });
         this.emit('particles', { kind: 'sparkles', x: pet.x, y: pet.y + 0.35, z: pet.z, count: 7 });
         this.emit('petSound', { petId: pet.id, species: pet.species, kind: 'play', x: pet.x, y: pet.y, z: pet.z });
-        if (this.time - (pet._lastKickCoinAt ?? -30) >= 10.0) {
+        if (this.time - (this._lastPlayerBallAt ?? -999) <= 45.0 && this.time - (pet._lastKickCoinAt ?? -30) >= 10.0) {
           pet._lastKickCoinAt = this.time;
           this.coins += 2;
           this.emit('coinGain', { amount: 2, reason: 'Pfoten-Kick!', x: pet.x, y: pet.y + 0.65, z: pet.z });
@@ -12610,18 +12576,7 @@ export class WorldSim {
           y: pet.y,
           z: pet.z
         });
-        if (this.time - (pet._lastSeasonCoinAt ?? -30) >= 30.0) {
-          pet._lastSeasonCoinAt = this.time;
-          this.coins += 2;
-          this.emit('coinGain', {
-            amount: 2,
-            reason: 'Herbst-Spielspaß',
-            x: spot.x,
-            y: 0.75,
-            z: spot.z
-          });
-          this.recordQuestEvent('play', 1);
-        }
+        this.emit('particles', { kind: 'sparkles', x: spot.x, y: 0.55, z: spot.z, count: 6 });
         pet._activeAction = {
           type: 'finishSeasonAction',
           seasonAction: 'autumnLeafPile',
@@ -12675,18 +12630,7 @@ export class WorldSim {
             y: pet.y,
             z: pet.z
           });
-          if (this.time - (pet._lastSeasonCoinAt ?? -30) >= 30.0) {
-            pet._lastSeasonCoinAt = this.time;
-            this.coins += 2;
-            this.emit('coinGain', {
-              amount: 2,
-              reason: 'Winter-Schneespaß',
-              x: spot.x,
-              y: 0.75,
-              z: spot.z
-            });
-            this.recordQuestEvent('play', 1);
-          }
+          this.emit('particles', { kind: 'sparkles', x: spot.x, y: 0.55, z: spot.z, count: 6 });
           pet._activeAction = { type: 'afterWinterSnowPlay' };
           this._addPetLog(
             pet,
@@ -13028,17 +12972,8 @@ export class WorldSim {
 
           const nbRes = this.neighborhood?.notifyFencePetted?.(action.visitorId, pet);
           this.unlockSticker('fence_darling');
-          if (nbRes?.gifted && nbRes.giftCoins > 0) {
-            const giftCoins = clamp(Math.round(nbRes.giftCoins * 0.45), 2, 4);
-            this.coins += giftCoins;
-            this.emit('coinGain', {
-              amount: giftCoins,
-              reason: `${vName}s Zaun-Glückstaler`,
-              x: pet.x,
-              y: pet.y + 0.75,
-              z: pet.z
-            });
-            this._addJournal('🎁', `${vName} streichelte ${pet.name} am Zaun und schenkte +${giftCoins} 🪙!`);
+          if (nbRes?.gifted) {
+            this._addJournal('💕', `${vName} streichelte ${pet.name} liebevoll am Gartenzaun!`);
           }
 
           if (pet.species === 'dog') {
@@ -13089,19 +13024,6 @@ export class WorldSim {
           if (chosenTrick) {
             this.performTrick(pet.id, chosenTrick.id);
             pet.yaw = Math.atan2(vPos[0] - pet.x, vPos[2] - pet.z);
-            const canTip = this.time - (pet._lastFenceTipAt ?? -30) >= 25.0;
-            const tipCoins = canTip ? (festivalActive ? 4 : 3) : 0;
-            if (tipCoins > 0) {
-              pet._lastFenceTipAt = this.time;
-              this.coins += tipCoins;
-              this.emit('coinGain', {
-                amount: tipCoins,
-                reason: `${vName}s Trick-Trinkgeld`,
-                x: pet.x,
-                y: pet.y + 0.78,
-                z: pet.z
-              });
-            }
             this._setThought(pet, '🌟', `Schau mal, ${vName}: ${chosenTrick.name}!`, 4.4);
             this._addJournal('🌟', `${pet.name} zeigte ${vName} am Zaun stolz „${chosenTrick.name}“${tipCoins > 0 ? ` und bekam +${tipCoins} 🪙 Trinkgeld!` : '!'}`);
             this._addPetLog(pet, '🌟', `Führte „${chosenTrick.name}“ vor ${vName} am Zaun vor${tipCoins > 0 ? ` (+${tipCoins} 🪙)` : ''}!`);
@@ -18623,6 +18545,10 @@ export class WorldSim {
     return { ok: true, machineId, level: nextLevel, tier: nextTier, def };
   }
 
+  markPlayerBallThrow() {
+    this._lastPlayerBallAt = this.time;
+  }
+
   throwBall(fromPos, toPos, room = 'garden', meta = {}) {
     const fx = Array.isArray(fromPos) ? fromPos[0] : (fromPos?.x ?? 8.65);
     const fy = Array.isArray(fromPos) ? fromPos[1] : (fromPos?.y ?? 0.45);
@@ -18650,6 +18576,7 @@ export class WorldSim {
     });
     this.reactToToy('ball', { x: tx, y: ty, z: tz, room: targetRoom });
     if (meta?.source !== 'autoBallLauncher') {
+      this._lastPlayerBallAt = this.time;
       for (const pet of this.pets) {
         if (pet.room === targetRoom && pet.state !== 'sleep' && pet.state !== 'carried') {
           pet.mind.happiness = clamp(pet.mind.happiness + 0.06, 0.16, 1.0);
@@ -22502,19 +22429,19 @@ export class WorldSim {
 
   _generateAwayReport(elapsedMs) {
     const minutesAway = Math.max(2, Math.round(elapsedMs / 60000));
-    const bonusCoins = clamp(Math.round(minutesAway * 0.7), 6, 55);
+    const bonusCoins = 0;
     const highlights = [];
 
     const factor = clamp(minutesAway / 60, 0.1, 1.0);
     if (this.unlockedRooms.has('kitchen')) {
-      this.bowls.food = clamp(this.bowls.food - 0.25 * factor, 0.25, 1.0);
-      this.bowls.water = clamp(this.bowls.water - 0.2 * factor, 0.35, 1.0);
+      this.bowls.food = clamp(this.bowls.food - 0.12 * factor, 0.35, 1.0);
+      this.bowls.water = clamp(this.bowls.water - 0.1 * factor, 0.4, 1.0);
     }
 
     for (const pet of this.pets) {
       pet.mind.energy = clamp(pet.mind.energy + 0.18 * factor, 0.45, 0.95);
-      pet.mind.hunger = clamp(pet.mind.hunger + 0.16 * factor, 0.15, 0.68);
-      pet.mind.thirst = clamp(pet.mind.thirst + 0.14 * factor, 0.12, 0.62);
+      pet.mind.hunger = clamp(pet.mind.hunger + 0.1 * factor, 0.15, 0.58);
+      pet.mind.thirst = clamp(pet.mind.thirst + 0.08 * factor, 0.12, 0.55);
       pet.mind.play = clamp(pet.mind.play + 0.14 * factor, 0.35, 0.92);
     }
 
@@ -22525,7 +22452,7 @@ export class WorldSim {
 
     const digPet = this.pets.find((p) => p.mind.hasQuirk('treasureDigger')) || this.pets[this.pets.length - 1];
     if (digPet && digPet.id !== boxPet?.id) {
-      highlights.push(`🪙 ${digPet.name} hat im Garten funkelnde Pfoten-Taler für dich gesammelt!`);
+      highlights.push(`🌿 ${digPet.name} freut sich schon auf eine Runde Spielen mit dir!`);
     }
 
     if (this.pets.length >= 2) {
@@ -22536,17 +22463,16 @@ export class WorldSim {
       highlights.push(`💕 ${a.name} und ${b.name} haben gemeinsam ein gemütliches Nickerchen gehalten.`);
     }
 
-    if (this.unlockedRooms.has('garden') && this.treasures.length < 3) {
+    if (this.unlockedRooms.has('garden') && this.treasures.length < 2) {
       this._spawnTreasureAt('garden', 10.8 + randRange(-1.2, 1.6), 1.6 + randRange(-0.8, 0.8), 'coin', 8, true);
     }
 
-    this.coins += bonusCoins;
     this.awayReport = {
       minutesAway,
       highlights: highlights.slice(0, 3),
       bonusCoins
     };
-    this._addJournal('🌟', `Willkommen zurück! Nach ${minutesAway} Min. warten +${bonusCoins} Taler auf dich.`);
+    this._addJournal('🌟', `Willkommen zurück nach ${minutesAway} Min. Pause – deine Tiere freuen sich auf dich!`);
   }
 
   resetSave() {

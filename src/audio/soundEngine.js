@@ -150,11 +150,13 @@ export class SoundEngine {
     this._lastPurrMs = 0;
     this._lastPetSoundMs = 0;
 
+    this._idlePaused = false;
+
     this._onVisibilityChange = () => {
       this._tabHidden = typeof document !== 'undefined' ? Boolean(document.hidden) : false;
       this._syncGains();
       this._updateRainGain();
-      if (this._tabHidden) {
+      if (this._tabHidden || this._idlePaused) {
         this._stopMusicLoop();
       } else if (this._unlocked && this.musicEnabled && !this.muted) {
         this._startMusicLoop();
@@ -221,7 +223,7 @@ export class SoundEngine {
       this._syncGains();
       this._updateRainGain();
 
-      if (this.musicEnabled && !this.muted && !this._tabHidden) {
+      if (this.musicEnabled && !this.muted && !this._tabHidden && !this._idlePaused) {
         this._startMusicLoop();
       }
       return true;
@@ -238,7 +240,7 @@ export class SoundEngine {
   setMusic(enabled) {
     this.musicEnabled = Boolean(enabled);
     this._syncGains();
-    if (this.musicEnabled && this._unlocked && !this.muted && !this._tabHidden) {
+    if (this.musicEnabled && this._unlocked && !this.muted && !this._tabHidden && !this._idlePaused) {
       this._startMusicLoop();
     } else {
       this._stopMusicLoop();
@@ -257,10 +259,23 @@ export class SoundEngine {
     this._syncGains();
     if (this.muted) {
       this._stopMusicLoop();
-    } else if (this._unlocked && this.musicEnabled && !this._tabHidden) {
+    } else if (this._unlocked && this.musicEnabled && !this._tabHidden && !this._idlePaused) {
       this._startMusicLoop();
     }
     return this.muted;
+  }
+
+  setIdlePaused(paused) {
+    const next = Boolean(paused);
+    if (this._idlePaused === next) return;
+    this._idlePaused = next;
+    this._syncGains();
+    this._updateRainGain();
+    if (this._idlePaused || this._tabHidden) {
+      this._stopMusicLoop();
+    } else if (this._unlocked && this.musicEnabled && !this.muted) {
+      this._startMusicLoop();
+    }
   }
 
   isMuted() {
@@ -545,7 +560,7 @@ export class SoundEngine {
   }
 
   _canPlayAmbience() {
-    if (this.muted || this._tabHidden) return false;
+    if (this.muted || this._tabHidden || this._idlePaused) return false;
     if (!this.sfxEnabled && !this.musicEnabled) return false;
     if (!this.ctx || !this.ambienceGain || this.ctx.state !== 'running') return false;
     return true;
@@ -558,7 +573,7 @@ export class SoundEngine {
   _syncGains() {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const masterTarget = this.muted || this._tabHidden ? 0 : this.volume;
+    const masterTarget = this.muted || this._tabHidden || this._idlePaused ? 0 : this.volume;
     try {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(masterTarget, now, 0.04);

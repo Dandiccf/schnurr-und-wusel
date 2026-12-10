@@ -1,16 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=24';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=24';
-import { WorldSim } from './sim/worldSim.js?v=24';
-import { HouseBuilder } from './render/houseBuilder.js?v=24';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=24';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=24';
-import * as PetMeshMod from './render/petMesh.js?v=24';
-import { PetMesh } from './render/petMesh.js?v=24';
-import { EffectsManager } from './render/effects.js?v=24';
-import { CameraRig } from './render/cameraRig.js?v=24';
-import { SoundEngine } from './audio/soundEngine.js?v=24';
-import { HudController } from './ui/hud.js?v=24';
+import * as Catalog from './data/catalog.js?v=25';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=25';
+import { WorldSim } from './sim/worldSim.js?v=25';
+import { HouseBuilder } from './render/houseBuilder.js?v=25';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=25';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=25';
+import * as PetMeshMod from './render/petMesh.js?v=25';
+import { PetMesh } from './render/petMesh.js?v=25';
+import { EffectsManager } from './render/effects.js?v=25';
+import { CameraRig } from './render/cameraRig.js?v=25';
+import { SoundEngine } from './audio/soundEngine.js?v=25';
+import { HudController } from './ui/hud.js?v=25';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1261,6 +1261,9 @@ const hud = new HudController(sim, {
   onRemoveFurniture(furnUid) {
     removeFurnitureByUid(furnUid);
   },
+  onPauseGame() {
+    enterIdlePause('manual');
+  },
   onCancelPlace() {
     if (sim.carriedPetId) {
       dropCarriedPetInPlace();
@@ -1495,6 +1498,7 @@ const hud = new HudController(sim, {
           const target = new THREE.Vector3(toX, roomMeta.floorY ?? pet.y, Math.max(b.minZ + 0.7, Math.min(b.maxZ - 0.7, pet.z - 0.5)));
           const from = new THREE.Vector3(pet.x, (roomMeta.floorY ?? pet.y) + 1.5, pet.z + 0.9);
           effects.throwBall(from, target);
+          sim.markPlayerBallThrow?.();
         }
         sound.playBounce?.();
         effects.spawnSparkles([pet.x, pet.y + 0.68, pet.z], 8, '#b5e142');
@@ -1597,6 +1601,7 @@ const hud = new HudController(sim, {
       const target = new THREE.Vector3(toX, pet.y, Math.max(b.minZ + 0.8, pet.z - 0.8));
       const from = new THREE.Vector3(pet.x, pet.y + 1.6, pet.z + 1.0);
       effects.throwBall(from, target);
+      sim.markPlayerBallThrow?.();
       sound.playBounce();
       sim.fulfillPlayerRequest?.(pet.id);
       hud.toast(`🎾 Hüpfball für ${pet.name} geworfen!`, 'reward');
@@ -3922,6 +3927,7 @@ function openPetRadialMenu(petId, screenX, screenY) {
           const target = new THREE.Vector3(toX, floorY, toZ);
           const from = new THREE.Vector3(pet.x, floorY + 1.65, pet.z + 1.0);
           effects.throwBall(from, target);
+          sim.markPlayerBallThrow?.();
           sound.playBounce();
           sim.recordQuestEvent('play', 1);
           sim.fulfillPlayerRequest?.(pet.id);
@@ -5586,6 +5592,7 @@ canvas.addEventListener('pointerup', (e) => {
         const from = cameraRig.camera.position.clone().lerp(floorHit.point, 0.45);
         from.y = Math.max(floorHit.point.y + 1.8, 2.2);
         effects.throwBall(from, floorHit.point);
+        sim.markPlayerBallThrow?.();
         sound.playBounce();
         sim.recordQuestEvent('play', 1);
         if (e.pointerType === 'touch') spawnTouchRipple(e.clientX, e.clientY, 'ball');
@@ -5981,12 +5988,167 @@ const modalBackdropEl = document.getElementById('modal-backdrop');
 const petDrawerEl = document.getElementById('pet-drawer');
 const introBackdropEl = document.getElementById('intro-backdrop');
 const celebrationBackdropEl = document.getElementById('celebration-backdrop');
+const idlePauseOverlayEl = document.getElementById('idle-pause-overlay');
+const idlePauseTitleEl = document.getElementById('idle-pause-title');
+const idlePauseDescEl = document.getElementById('idle-pause-desc');
+const idlePauseResumeBtn = document.getElementById('idle-pause-resume');
+
+// Schlummer-Pause: Verhindert passives Auto-Playing & Münz-Farming ohne aktive Spieler-Interaktion
+const IDLE_PAUSE_MS = 180_000; // 3 Minuten ohne jede Berührung/Bewegung (auch Wischen/Schauen hält wach!)
+const TAB_RETURN_PAUSE_MS = 30_000; // Ab 30s Tab-Wechsel beim Zurückkehren bewusst fortsetzen
+let lastInteractionAt = performance.now();
+let lastMoveInteractionAt = lastInteractionAt;
+let idlePaused = false;
+let tabHiddenPaused = Boolean(typeof document !== 'undefined' && document.hidden);
+let tabHiddenAt = tabHiddenPaused ? performance.now() : 0;
+
+function markUserInteraction(fromMove = false) {
+  if (idlePaused || tabHiddenPaused) return;
+  const now = performance.now();
+  if (fromMove && now - lastMoveInteractionAt < 350) return;
+  if (fromMove) lastMoveInteractionAt = now;
+  lastInteractionAt = now;
+}
+
+function enterIdlePause(reason = 'idle') {
+  if (idlePaused) return;
+  idlePaused = true;
+  ribbonActive = false;
+  laserActive = false;
+  laserOnSurface = false;
+  if (lastHoverData) {
+    clearDesktopHover(true);
+  }
+  hud.closeRadialMenu?.();
+  sound.setIdlePaused?.(true);
+  sim.save?.();
+
+  if (idlePauseTitleEl && idlePauseDescEl) {
+    if (reason === 'manual') {
+      idlePauseTitleEl.textContent = 'Spiel pausiert';
+      idlePauseDescEl.textContent = 'Deine Tiere ruhen sich kurz aus – Bedürfnisse, Zeit und Münzen bleiben sicher stehen.';
+    } else if (reason === 'tab') {
+      idlePauseTitleEl.textContent = 'Willkommen zurück!';
+      idlePauseDescEl.textContent = 'Während du kurz weg warst, hat das Haus pausiert – es sind keine Bedürfnisse verfallen.';
+    } else {
+      idlePauseTitleEl.textContent = 'Kurze Schlummer-Pause';
+      idlePauseDescEl.textContent = 'Deine Tiere machen ein gemütliches Nickerchen, bis du wieder da bist – Bedürfnisse und Münzen bleiben sicher stehen.';
+    }
+  }
+  if (idlePauseOverlayEl) {
+    idlePauseOverlayEl.hidden = false;
+  }
+}
+
+function resumeFromIdlePause() {
+  const wasPaused = idlePaused || tabHiddenPaused;
+  idlePaused = false;
+  tabHiddenPaused = false;
+  tabHiddenAt = 0;
+  const now = performance.now();
+  lastInteractionAt = now;
+  lastMoveInteractionAt = now;
+  prevTime = now;
+  if (idlePauseOverlayEl) {
+    idlePauseOverlayEl.hidden = true;
+  }
+  sound.unlock?.();
+  sound.setIdlePaused?.(false);
+  if (wasPaused) {
+    sound.playPop?.();
+  }
+}
+
+idlePauseResumeBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  resumeFromIdlePause();
+});
+idlePauseOverlayEl?.addEventListener('click', (e) => {
+  if (e.target === idlePauseOverlayEl) {
+    resumeFromIdlePause();
+  }
+});
+
+// Jede echte Aktivität (auch bloßes Schauen/Wischen/Mausbewegen/Zoomen) hält das Spiel wach!
+window.addEventListener('pointerdown', () => markUserInteraction(false), { passive: true, capture: true });
+window.addEventListener('pointermove', () => markUserInteraction(true), { passive: true, capture: true });
+window.addEventListener('wheel', () => markUserInteraction(false), { passive: true, capture: true });
+window.addEventListener('touchstart', () => markUserInteraction(false), { passive: true, capture: true });
+window.addEventListener('touchmove', () => markUserInteraction(true), { passive: true, capture: true });
+window.addEventListener('click', () => markUserInteraction(false), { passive: true, capture: true });
+window.addEventListener('keydown', (e) => {
+  if (idlePaused) {
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      resumeFromIdlePause();
+    }
+    return;
+  }
+  markUserInteraction(false);
+  const tag = (e.target?.tagName || '').toLowerCase();
+  if ((e.key === 'p' || e.key === 'P') && tag !== 'input' && tag !== 'textarea' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const introOpen = Boolean(introBackdropEl && !introBackdropEl.hidden);
+    if (!introOpen) {
+      e.preventDefault();
+      enterIdlePause('manual');
+    }
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    tabHiddenPaused = true;
+    tabHiddenAt = performance.now();
+    ribbonActive = false;
+    laserActive = false;
+    laserOnSurface = false;
+    sound.setIdlePaused?.(true);
+    sim.save?.();
+  } else {
+    const awayMs = tabHiddenAt > 0 ? performance.now() - tabHiddenAt : 0;
+    tabHiddenPaused = false;
+    tabHiddenAt = 0;
+    prevTime = performance.now();
+    const introOpen = Boolean(introBackdropEl && !introBackdropEl.hidden);
+    if (!introOpen && (idlePaused || awayMs >= TAB_RETURN_PAUSE_MS)) {
+      enterIdlePause('tab');
+    } else if (!idlePaused) {
+      lastInteractionAt = performance.now();
+      lastMoveInteractionAt = lastInteractionAt;
+      sound.setIdlePaused?.(false);
+    }
+  }
+});
+
+// Test- & Diagnose-Schnittstelle für QA (Schlummer-Pause & Inaktivitäts-Timer)
+if (typeof window !== 'undefined') {
+  window.__petIdleControl = {
+    enterPause: (reason = 'idle') => enterIdlePause(reason),
+    resume: () => resumeFromIdlePause(),
+    isPaused: () => Boolean(idlePaused || tabHiddenPaused),
+    getIdleMs: () => Math.max(0, Math.round(performance.now() - lastInteractionAt)),
+    getIdleThresholdMs: () => IDLE_PAUSE_MS
+  };
+}
 
 function animate(now) {
   requestAnimationFrame(animate);
   const frameDeltaMs = now - prevTime;
   const dt = Math.min(0.05, Math.max(0.001, frameDeltaMs / 1000));
   prevTime = now;
+
+  // Bei Schlummer-Pause oder verstecktem Tab: Simulation, Bedürfnisse, Münzen & 3D-Render komplett einfrieren!
+  if (idlePaused || tabHiddenPaused) {
+    return;
+  }
+
+  // Automatische Schlummer-Pause nach 3 Minuten ohne jede Interaktion (außer auf dem Einzugs-Willkommensbildschirm)
+  const introOpenForIdle = Boolean(introBackdropEl && !introBackdropEl.hidden);
+  if (!introOpenForIdle && now - lastInteractionAt >= IDLE_PAUSE_MS) {
+    enterIdlePause('idle');
+    return;
+  }
+
   const _t0 = perfState ? performance.now() : 0;
 
   // Spielzeuge aktualisieren (pausiert wenn Modal/Drawer/Intro/Enthüllung offen ist)

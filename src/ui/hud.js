@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=24';
+import * as Catalog from '../data/catalog.js?v=25';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=24';
+} from '../data/catalog.js?v=25';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2696,6 +2696,8 @@ export class HudController {
         }
       } else if (action === 'cozy') {
         this.setCozyMode(true);
+      } else if (action === 'pause') {
+        this.actions.onPauseGame?.();
       }
     });
 
@@ -7644,14 +7646,19 @@ export class HudController {
   showAwayReport(report) {
     this.el.welcomeTitle.textContent = `Du warst ${report.minutesAway} Min. unterwegs`;
     this.el.welcomeHighlights.innerHTML = report.highlights.map((h) => `<li>${h}</li>`).join('');
-    this.el.welcomeClaim.innerHTML = `Willkommens-Bonus (+${report.bonusCoins} ${coinIcon()}) einsammeln`;
+    const bonusCoins = Math.max(0, Math.floor(report.bonusCoins || 0));
+    this.el.welcomeClaim.innerHTML = bonusCoins > 0
+      ? `Willkommens-Bonus (+${bonusCoins} ${coinIcon()}) einsammeln`
+      : '☀️ Schön, wieder da zu sein!';
     this.el.welcomeBackdrop.hidden = false;
     this.el.welcomeClaim.onclick = () => {
-      this.sim.coins += report.bonusCoins;
+      if (bonusCoins > 0) {
+        this.sim.coins += bonusCoins;
+        this.bumpCurrency('coins');
+      }
       this.sim.awayReport = null;
       this.sim.save();
       this.el.welcomeBackdrop.hidden = true;
-      this.bumpCurrency('coins');
       this.refreshAll();
     };
   }

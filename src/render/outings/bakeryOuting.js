@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { PetMesh } from '../petMesh.js?v=30';
+import { PetMesh } from '../petMesh.js?v=31';
 import {
   createFeltTexture,
   createFeltBumpMap,
@@ -11,7 +11,7 @@ import {
   tagTree,
   setShadows,
   disposeObject3D
-} from '../house/houseHelpers.js?v=30';
+} from '../house/houseHelpers.js?v=31';
 
 // --- Kleine Mathe-Helfer ---
 

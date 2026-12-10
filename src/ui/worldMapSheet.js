@@ -1,12 +1,12 @@
 // Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, Orte & Ausflüge sowie Souvenir-Korb
 
-import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=30';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=31';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=30';
+} from './hudViewModels.js?v=31';
 
 const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 
@@ -24,8 +24,11 @@ export function renderWorldMapSheet(hud, bodyEl) {
   const selectedPet = pets.find((p) => p.id === selectedPetId) || pets[0] || null;
 
   const houseLevel = getHouseProgressData(sim).level || 1;
+  const coinsNow = Math.floor(sim?.coins || 0);
   const ownedSouvenirs = typeof sim?.getOwnedSouvenirs === 'function' ? sim.getOwnedSouvenirs() : [];
   const totalOutings = Math.max(0, Math.floor(sim?.outingStats?.totalOutings || 0));
+  const houseList = typeof sim?.getHouseList === 'function' ? sim.getHouseList() : [];
+  const houseStateMap = new Map(houseList.map((h) => [h.id, h]));
 
   // Abschnitt 1: Wer kommt heute mit?
   const petPickerHtml = pets.length
@@ -74,10 +77,43 @@ export function renderWorldMapSheet(hud, bodyEl) {
       </div>
       <div class="wm-locations-grid">
         ${locations.map((loc) => {
-          const isHome = loc.id === 'home';
+          const isPlayableHouse = Boolean(loc.playable && loc.kind === 'house');
           const isPlayableOuting = Boolean(loc.playable && loc.kind === 'outing');
           const minLvl = Number.isFinite(loc.minHouseLevel) ? loc.minHouseLevel : 1;
-          const levelLocked = isPlayableOuting && houseLevel < minLvl;
+          const levelLocked = (isPlayableOuting || isPlayableHouse) && houseLevel < minLvl;
+
+          if (isPlayableHouse) {
+            const hInfo = houseStateMap.get(loc.id);
+            const isCurrent = hInfo ? Boolean(hInfo.isCurrent) : (sim?.currentHouseId || 'home') === loc.id;
+            const isUnlocked = hInfo ? Boolean(hInfo.unlocked) : (loc.id === 'home' || Boolean(sim?.unlockedHouses?.has?.(loc.id)));
+            const cost = Number.isFinite(loc.unlockCost) ? loc.unlockCost : (hInfo?.unlockCost || 0);
+            const canAfford = coinsNow >= cost;
+            return `
+              <article class="wm-loc-card ${isCurrent ? 'is-home' : 'is-playable'}" style="--wm-accent:${escapeHtml(loc.accent || '#8c6239')}">
+                <div class="wm-loc-top">
+                  <span class="wm-loc-icon" aria-hidden="true">${escapeHtml(loc.icon || '🏡')}</span>
+                  <div class="wm-loc-meta">
+                    <h4 class="wm-loc-name">${escapeHtml(loc.name)}</h4>
+                    ${isCurrent
+                      ? '<span class="wm-badge is-here">✓ Hier wohnst du gerade</span>'
+                      : (loc.rewardHint ? `<span class="wm-reward-pill">${escapeHtml(loc.rewardHint)}</span>` : '<span class="wm-badge is-here">🏡 Freigeschaltet</span>')}
+                  </div>
+                </div>
+                <p class="wm-loc-desc">${escapeHtml(loc.subtitle || '')}</p>
+                ${isCurrent ? '' : `
+                  <div class="wm-loc-foot">
+                    ${isUnlocked
+                      ? `<button type="button" class="sheet-btn btn-sage full wm-switch-house-btn" data-wm-switch-house="${escapeHtml(loc.id)}">${escapeHtml(loc.icon || '🏡')} Hierhin wechseln</button>`
+                      : (levelLocked
+                        ? `<span class="wm-badge is-soon">🔒 Ab Hausstufe ${minLvl}</span>`
+                        : (canAfford
+                          ? `<button type="button" class="sheet-btn btn-gold full wm-unlock-house-btn" data-wm-unlock-house="${escapeHtml(loc.id)}">🚚 Einziehen · ${cost} 🪙</button>`
+                          : `<span class="wm-badge is-soon">🪙 Noch ${cost - coinsNow} Taler (${cost} 🪙)</span>`))}
+                  </div>
+                `}
+              </article>
+            `;
+          }
 
           if (isPlayableOuting) {
             return `
@@ -97,21 +133,6 @@ export function renderWorldMapSheet(hud, bodyEl) {
                         ${escapeHtml(loc.icon || '🥐')} Los geht's!
                       </button>`}
                 </div>
-              </article>
-            `;
-          }
-
-          if (isHome) {
-            return `
-              <article class="wm-loc-card is-home" style="--wm-accent:${escapeHtml(loc.accent || '#e59a3c')}">
-                <div class="wm-loc-top">
-                  <span class="wm-loc-icon" aria-hidden="true">${escapeHtml(loc.icon || '🏡')}</span>
-                  <div class="wm-loc-meta">
-                    <h4 class="wm-loc-name">${escapeHtml(loc.name)}</h4>
-                    <span class="wm-badge is-here">✓ Hier bist du gerade</span>
-                  </div>
-                </div>
-                <p class="wm-loc-desc">${escapeHtml(loc.subtitle || '')}</p>
               </article>
             `;
           }
@@ -162,7 +183,6 @@ export function renderWorldMapSheet(hud, bodyEl) {
 
   // Abschnitt 4: Mini-Bastel-Ecke (DIY-Deko aus Ausflugs-Souvenirs)
   const recipes = Array.isArray(DIY_RECIPES) ? DIY_RECIPES : [];
-  const coinsNow = Math.floor(sim?.coins || 0);
   const diyHtml = recipes.length
     ? `
       <section class="wm-section wm-diy-card" aria-label="Mini-Bastel-Ecke">
@@ -256,6 +276,22 @@ export function renderWorldMapSheet(hud, bodyEl) {
       if (!itemId) return;
       hud.closeSheet?.();
       hud.actions?.onStartPlace?.(itemId);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-wm-unlock-house]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const houseId = btn.dataset.wmUnlockHouse;
+      if (!houseId) return;
+      hud.actions?.onUnlockHouse?.(houseId);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-wm-switch-house]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const houseId = btn.dataset.wmSwitchHouse;
+      if (!houseId) return;
+      hud.actions?.onSwitchHouse?.(houseId);
     });
   });
 }

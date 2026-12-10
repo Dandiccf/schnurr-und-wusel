@@ -1,13 +1,128 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { ROOMS } from '../../data/catalog.js?v=30';
+import { ROOMS } from '../../data/catalog.js?v=31';
 import { createFeltTexture } from '../textures.js';
 import {
   ITEM_MAP,
   tagTree,
   setShadows,
   disposeObject3D,
-  createRoundedRectShape
-} from './houseHelpers.js?v=30';
+  createRoundedRectShape,
+  createSkyGlowTexture
+} from './houseHelpers.js?v=31';
+
+/**
+ * Handgewebte Chalet-Teppich-Textur (Creme, Terrakotta & Tannengrün mit gesticktem Zierstich-Rand).
+ */
+function createChaletRugTexture() {
+  if (typeof document === 'undefined') return null;
+  const w = 384;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Creme-Wollgrund
+  ctx.fillStyle = '#f2e4cc';
+  ctx.fillRect(0, 0, w, h);
+
+  // Feine Webstruktur
+  for (let y = 0; y < h; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(176, 146, 112, 0.14)' : 'rgba(255, 250, 240, 0.2)';
+    ctx.fillRect(0, y, w, 2);
+  }
+
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+
+  // Konzentrische ovale Chalet-Ringe in Tannengrün & Terrakotta
+  ctx.strokeStyle = '#3f6e49';
+  ctx.lineWidth = 22;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.43, h * 0.41, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#c86644';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.34, h * 0.32, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#538257';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.25, h * 0.23, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Gesticktes Rauten-Motiv im Zentrum
+  ctx.fillStyle = '#c86644';
+  const drawDiamond = (dx, dy, rx, ry) => {
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - ry);
+    ctx.lineTo(dx + rx, dy);
+    ctx.lineTo(dx, dy + ry);
+    ctx.lineTo(dx - rx, dy);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawDiamond(cx, cy, 34, 24);
+  ctx.fillStyle = '#f4e6cf';
+  drawDiamond(cx, cy, 18, 12);
+  ctx.fillStyle = '#3f6e49';
+  drawDiamond(cx - 56, cy, 14, 10);
+  drawDiamond(cx + 56, cy, 14, 10);
+
+  // Gestickte cremefarbene Zierstiche am äußeren Tannengrün-Saum
+  ctx.strokeStyle = '#faf0dc';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const x1 = cx + Math.cos(a) * w * 0.4;
+    const y1 = cy + Math.sin(a) * h * 0.38;
+    const x2 = cx + Math.cos(a) * w * 0.46;
+    const y2 = cy + Math.sin(a) * h * 0.44;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Gedrechselte Kiefern-Baumscheiben-Jahresringe für das Kuschelnest.
+ */
+function createTreeSliceRingsTexture() {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const c = size * 0.5;
+  ctx.fillStyle = '#dfb784';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let r = 120; r >= 8; r -= 11) {
+    ctx.strokeStyle = r % 22 === 0 ? 'rgba(136, 86, 44, 0.34)' : 'rgba(170, 114, 62, 0.24)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(c, c, r, r * 0.96, 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export const furnitureModelsMethods = {
   _buildLivingRug(x = 0, y = 0, z = 0) {
@@ -1823,6 +1938,282 @@ export const furnitureModelsMethods = {
         break;
       }
 
+      case 'cabinHearthRug': {
+        // 🪵 Bärenfell-Webteppich: Warmer ovaler handgewebter Chalet-Teppich in Creme, Terrakotta & Tannengrün mit gesticktem Rand
+        const chaletTex = createChaletRugTexture();
+        const rugMat = new THREE.MeshStandardMaterial({
+          map: chaletTex,
+          color: chaletTex ? '#ffffff' : '#f2e4cc',
+          bumpMap: bump,
+          bumpScale: 0.04,
+          roughness: 0.96,
+          metalness: 0.0
+        });
+        const trimTerraMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#c86644', '#a84f32', false),
+          bumpMap: bump,
+          bumpScale: 0.032,
+          roughness: 0.94
+        });
+        const trimPineMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#3f6e49', '#2f5437', false),
+          bumpMap: bump,
+          bumpScale: 0.032,
+          roughness: 0.94
+        });
+        const tasselMat = new THREE.MeshStandardMaterial({
+          color: '#f2e4cc',
+          bumpMap: bump,
+          bumpScale: 0.025,
+          roughness: 0.95
+        });
+
+        // Ovaler flauschiger Webteppich-Körper (Höhe ~0.045, walkable!)
+        const rugDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.03, 0.042, 32), rugMat);
+        rugDisc.scale.set(1.48, 1, 1.02);
+        rugDisc.position.y = 0.024;
+        group.add(rugDisc);
+
+        // Gestickter geflochtener Doppel-Saum am ovalen Rand
+        const outerRim = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.026, 8, 36), trimPineMat);
+        outerRim.rotation.x = Math.PI / 2;
+        outerRim.scale.set(1.49, 1.03, 0.72);
+        outerRim.position.y = 0.026;
+        const innerRim = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.015, 7, 34), trimTerraMat);
+        innerRim.rotation.x = Math.PI / 2;
+        innerRim.scale.set(1.46, 1.0, 0.7);
+        innerRim.position.y = 0.042;
+        group.add(outerRim, innerRim);
+
+        // Handgeknüpfte Creme-Quasten entlang der beiden ovalen Enden
+        const tasselGeo = new THREE.CapsuleGeometry(0.015, 0.1, 4, 6);
+        tasselGeo.rotateZ(Math.PI / 2);
+        for (const side of [-1, 1]) {
+          for (let i = -3; i <= 3; i++) {
+            const ang = i * 0.14;
+            const tx = side * Math.cos(ang) * 1.54;
+            const tz = Math.sin(ang) * 1.04;
+            const tas = new THREE.Mesh(tasselGeo, tasselMat);
+            tas.position.set(tx, 0.018, tz);
+            tas.rotation.y = -side * ang * 0.7;
+            group.add(tas);
+          }
+        }
+        break;
+      }
+
+      case 'pineTreeBed': {
+        // 🌲 Kiefernholz-Kuschelnest: Gedrechselte Baumscheibe mit Holzrinden-Rand, moosgrünem Filzkissen & 2 Mini-Tannenzapfen
+        const ringsTex = createTreeSliceRingsTexture();
+        const sliceTopMat = new THREE.MeshStandardMaterial({
+          map: ringsTex,
+          color: ringsTex ? '#ffffff' : '#dfb784',
+          bumpMap: bump,
+          bumpScale: 0.02,
+          roughness: 0.72
+        });
+        const barkMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#6c4426', '#52321b', false),
+          bumpMap: bump,
+          bumpScale: 0.045,
+          roughness: 0.92
+        });
+        const mossPillowMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#64a04e', '#4b7e3a', false),
+          bumpMap: bump,
+          bumpScale: 0.042,
+          roughness: 0.94
+        });
+        const mossBolsterMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#538b41', '#3f6e31', false),
+          bumpMap: bump,
+          bumpScale: 0.038,
+          roughness: 0.94
+        });
+        const coneMatA = new THREE.MeshStandardMaterial({ color: '#7a4b29', roughness: 0.84 });
+        const coneMatB = new THREE.MeshStandardMaterial({ color: '#99653c', roughness: 0.82 });
+
+        // Gedrechselte Baumscheibe mit Rinden-Mantel & Jahresringen oben
+        const sliceBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.73, 0.16, 24),
+          [barkMat, sliceTopMat, barkMat]
+        );
+        sliceBase.scale.set(1.08, 1, 0.96);
+        sliceBase.position.y = 0.08;
+        group.add(sliceBase);
+
+        // Organische Rinden-Wülste rund um den Baumscheiben-Rand
+        const ridgeGeo = new THREE.CapsuleGeometry(0.032, 0.1, 5, 7);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          const ridge = new THREE.Mesh(ridgeGeo, barkMat);
+          ridge.position.set(Math.cos(a) * 0.74, 0.08, Math.sin(a) * 0.66);
+          ridge.rotation.y = -a;
+          ridge.rotation.z = ((i % 3) - 1) * 0.08;
+          group.add(ridge);
+        }
+
+        // Weiches moosgrünes Filzkissen in der Baumscheibe (Oberfläche bei y ≈ 0.24!)
+        const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.56, 20, 14), mossPillowMat);
+        cushion.scale.set(1.06, 0.2, 0.95);
+        cushion.position.set(0, 0.168, 0.02);
+        group.add(cushion);
+
+        // Gemütlicher gebogener Moos-Filz-Kuschelrand hinten (lässt vorne offen zum Einsteigen!)
+        const backBolster = new THREE.Mesh(
+          new THREE.TorusGeometry(0.52, 0.11, 10, 24, Math.PI * 1.18),
+          mossBolsterMat
+        );
+        backBolster.rotation.x = Math.PI / 2;
+        backBolster.rotation.z = Math.PI * 0.91;
+        backBolster.scale.set(1.06, 0.94, 0.95);
+        backBolster.position.set(0, 0.245, -0.01);
+        group.add(backBolster);
+
+        // Kleine cremefarbene Steppknöpfe auf dem Moos-Kissen
+        const tuftGeo = new THREE.SphereGeometry(0.024, 8, 6);
+        for (const [tx, tz] of [[0, 0.02], [-0.22, 0.12], [0.22, 0.1]]) {
+          const tuft = new THREE.Mesh(tuftGeo, m.pillowCream);
+          tuft.scale.set(1, 0.45, 1);
+          tuft.position.set(tx, 0.275, tz);
+          group.add(tuft);
+        }
+
+        // 2 winzige Tannenzapfen + kleiner Kiefern-Zweig seitlich an der Rinde
+        const makeTinyCone = (px, py, pz, s, rx, rz) => {
+          const pc = new THREE.Group();
+          pc.position.set(px, py, pz);
+          pc.scale.setScalar(s);
+          pc.rotation.set(rx, 0, rz);
+          for (let t = 0; t < 3; t++) {
+            const tier = new THREE.Mesh(
+              new THREE.ConeGeometry(0.044 - t * 0.008, 0.042, 7),
+              t % 2 === 0 ? coneMatA : coneMatB
+            );
+            tier.position.y = 0.025 + t * 0.032;
+            pc.add(tier);
+          }
+          return pc;
+        };
+        group.add(
+          makeTinyCone(0.66, 0.15, 0.34, 1.05, 0.25, -0.35),
+          makeTinyCone(0.54, 0.16, 0.48, 0.82, 0.35, -0.15)
+        );
+        break;
+      }
+
+      case 'forestLanternStand': {
+        // 🏮 Wald-Laternen-Ständer: Rustikaler Holzpfosten mit gebogenem Haken & hängender Bernstein-Laterne (0 PointLights!)
+        const barkMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#744928', '#5b381e', false),
+          bumpMap: bump,
+          bumpScale: 0.036,
+          roughness: 0.88
+        });
+        const ironMat = new THREE.MeshStandardMaterial({
+          color: '#342f2b',
+          roughness: 0.5,
+          metalness: 0.48
+        });
+        const amberGlassMat = new THREE.MeshStandardMaterial({
+          color: '#ffd984',
+          emissive: new THREE.Color('#ff9d2b'),
+          emissiveIntensity: 1.05,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.9
+        });
+        const candleFlameMat = new THREE.MeshBasicMaterial({ color: '#fff5bf' });
+        const mossAccentMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#5c9646', '#457634', false),
+          bumpMap: bump,
+          bumpScale: 0.032,
+          roughness: 0.94
+        });
+
+        // Rustikaler Baumscheiben-Standfuß + kleines Moos-Polster
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.075, 16), barkMat);
+        foot.position.y = 0.038;
+        const footCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.08, 12), m.woodWarm);
+        footCollar.position.y = 0.095;
+        const footMoss = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mossAccentMat);
+        footMoss.scale.set(1.3, 0.45, 0.95);
+        footMoss.position.set(-0.14, 0.08, 0.08);
+        group.add(foot, footCollar, footMoss);
+
+        // Haupt-Holzpfosten (Höhe 1.66) + kleine Holz-Ablagescheibe bei y = 0.65 (surfaceY!)
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.062, 1.56, 10), barkMat);
+        post.position.y = 0.86;
+        const perchDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.045, 14), m.woodWarm);
+        perchDisc.position.set(0.04, 0.63, 0);
+        const postFinial = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), m.woodLight);
+        postFinial.position.y = 1.66;
+        group.add(post, perchDisc, postFinial);
+
+        // Gebogener Schmiedeeisen-Haken (CatmullRomCurve3 -> TubeGeometry)
+        const hookCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.0, 1.38, 0),
+          new THREE.Vector3(0.14, 1.58, 0),
+          new THREE.Vector3(0.28, 1.66, 0),
+          new THREE.Vector3(0.35, 1.58, 0),
+          new THREE.Vector3(0.32, 1.52, 0)
+        ]);
+        const hookTube = new THREE.Mesh(new THREE.TubeGeometry(hookCurve, 18, 0.017, 7, false), ironMat);
+        const hookBracket = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.014, 6, 12), ironMat);
+        hookBracket.rotation.x = Math.PI / 2;
+        hookBracket.position.y = 1.38;
+        group.add(hookTube, hookBracket);
+
+        // Hängende 3D-Wald-Laterne am sanft schwingenden Pivot (swayPivot!)
+        const lanternPivot = new THREE.Group();
+        lanternPivot.position.set(0.33, 1.52, 0);
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 6, 12), m.brass);
+        ring.position.y = -0.022;
+        const roofCap = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.11, 6), ironMat);
+        roofCap.position.y = -0.1;
+        const roofRim = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.02, 6), ironMat);
+        roofRim.position.y = -0.155;
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.084, 0.22, 6), amberGlassMat);
+        glass.position.y = -0.27;
+        const baseCap = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.075, 0.045, 6), ironMat);
+        baseCap.position.y = -0.4;
+        const flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), candleFlameMat);
+        flameCore.scale.set(0.75, 1.35, 0.75);
+        flameCore.position.y = -0.27;
+
+        // 4 zarte Eckstreben ums Bernstein-Glas
+        const strutGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.23, 5);
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const strut = new THREE.Mesh(strutGeo, ironMat);
+          strut.position.set(Math.cos(a) * 0.102, -0.27, Math.sin(a) * 0.102);
+          lanternPivot.add(strut);
+        }
+
+        // Weicher additiver Bernstein-Halo-Sprite (0 PointLights!)
+        const haloTex = createSkyGlowTexture(
+          'rgba(255, 228, 146, 0.85)',
+          'rgba(255, 162, 62, 0.28)'
+        );
+        const haloSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: haloTex,
+            transparent: true,
+            opacity: 0.45,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        haloSprite.position.y = -0.27;
+        haloSprite.scale.set(0.95, 0.95, 1);
+
+        lanternPivot.add(ring, roofCap, roofRim, glass, baseCap, flameCore, haloSprite);
+        group.add(lanternPivot);
+        animData.swayPivot = lanternPivot;
+        break;
+      }
+
       default: {
         // Fallback für unbekannte Item-IDs
         const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), m.pillowCream);
@@ -1832,7 +2223,7 @@ export const furnitureModelsMethods = {
       }
     }
 
-    setShadows(group, itemId !== 'livingRug', true);
+    setShadows(group, itemId !== 'livingRug' && itemId !== 'cabinHearthRug', true);
     group.traverse((child) => {
       if (child.isMesh && child.material && child.material.transparent && child.material.opacity < 0.7) {
         child.castShadow = false;
@@ -1864,7 +2255,10 @@ export const furnitureModelsMethods = {
       loftMobile: { icon: '🧶', name: 'Feder-Spielbogen', desc: 'Schwingendes Wollknäuel-Mobile mit Glöckchen & Filz-Federn' },
       bakeryDisplay: { icon: '🥐', name: 'Mini-Keks-Etagere', desc: 'Zweistöckige gedrechselte Holz-Etagere mit Croissants, Brezeln & Pfoten-Keksen' },
       bubbleFountain: { icon: '🫧', name: 'Duft-Seifenblasen-Schale', desc: 'Pastell-türkise Keramik-Schale mit schimmerndem Duftwasser & schwebenden Seifenblasen' },
-      mossTerrarium: { icon: '🌿', name: 'Wald-Moos-Kugel', desc: 'Glas-Kuppel auf Holz-Sockel mit Filz-Moos, roten Mini-Pilzen & warmen Glühwürmchen' }
+      mossTerrarium: { icon: '🌿', name: 'Wald-Moos-Kugel', desc: 'Glas-Kuppel auf Holz-Sockel mit Filz-Moos, roten Mini-Pilzen & warmen Glühwürmchen' },
+      cabinHearthRug: { icon: '🪵', name: 'Bärenfell-Webteppich', desc: 'Warmer ovaler handgewebter Chalet-Teppich in Creme, Terrakotta & Tannengrün mit gesticktem Rand' },
+      pineTreeBed: { icon: '🌲', name: 'Kiefernholz-Kuschelnest', desc: 'Gedrechselte Baumscheibe mit Holzrinden-Rand, weichem moosgrünem Filzkissen & Mini-Tannenzapfen' },
+      forestLanternStand: { icon: '🏮', name: 'Wald-Laternen-Ständer', desc: 'Rustikaler Holzpfosten mit gebogenem Haken & hängender Bernstein-Laterne' }
     };
 
     for (const item of list) {
@@ -2032,7 +2426,10 @@ export const furnitureModelsMethods = {
       loftMobile: 0.04,
       bakeryDisplay: 0.62,
       bubbleFountain: 0.42,
-      mossTerrarium: 0.56
+      mossTerrarium: 0.56,
+      cabinHearthRug: 0.05,
+      pineTreeBed: 0.24,
+      forestLanternStand: 0.65
     };
     const labelMap = {
       cardboardBox: '📦 Lieblings-Pappkarton',
@@ -2053,14 +2450,18 @@ export const furnitureModelsMethods = {
       loftMobile: '🧶 Feder-Spielbogen',
       bakeryDisplay: '🥐 Mini-Keks-Etagere',
       bubbleFountain: '🫧 Duft-Seifenblasen-Schale',
-      mossTerrarium: '🌿 Wald-Moos-Kugel'
+      mossTerrarium: '🌿 Wald-Moos-Kugel',
+      cabinHearthRug: '🪵 Bärenfell-Webteppich',
+      pineTreeBed: '🌲 Kiefernholz-Kuschelnest',
+      forestLanternStand: '🏮 Wald-Laternen-Ständer'
     };
     const dropData = {
       room,
       label: labelMap[itemId] || `${meta?.icon || '🪑'} ${meta?.name || 'Möbelstück'}`,
       kind: itemId,
       surfaceY: floorY + (offsetMap[itemId] ?? 0.2),
-      furnitureUid: uid
+      furnitureUid: uid,
+      ...(itemId === 'cabinHearthRug' || itemId === 'livingRug' ? { walkable: true } : {})
     };
     entry.group.traverse((child) => {
       if (child.isMesh) {

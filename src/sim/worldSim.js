@@ -12,9 +12,9 @@ import {
   CARRY_ITEMS,
   STARTER_CHOICES,
   ONBOARDING_STEPS
-} from '../data/catalog.js?v=30';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=30';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=30';
+} from '../data/catalog.js?v=31';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=31';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=31';
 import {
   NAV_SURFACE_NODES,
   LOFT_ATTRACTIONS,
@@ -37,7 +37,7 @@ import {
   findClimbPlan,
   findBestNodeForTarget,
   isCouchSurfaceNode
-} from './navGraph.js?v=30';
+} from './navGraph.js?v=31';
 import {
   LOFT_ATTRACTION_ITEM_MAP,
   SAVE_KEY,
@@ -83,11 +83,11 @@ import {
   WEATHERS,
   UPPER_LIGHT_ROOMS,
   SEASON_META
-} from './simShared.js?v=30';
-import { simPersistenceMethods } from './modules/simPersistence.js?v=30';
-import { simFurnitureMethods } from './modules/simFurniture.js?v=30';
-import { simProgressMethods } from './modules/simProgress.js?v=30';
-import { simActivitiesMethods } from './modules/simActivities.js?v=30';
+} from './simShared.js?v=31';
+import { simPersistenceMethods } from './modules/simPersistence.js?v=31';
+import { simFurnitureMethods } from './modules/simFurniture.js?v=31';
+import { simProgressMethods } from './modules/simProgress.js?v=31';
+import { simActivitiesMethods } from './modules/simActivities.js?v=31';
 
 export {
   LOFT_ATTRACTIONS,
@@ -115,13 +115,16 @@ export {
   SEASON_META,
   SEASONAL_GARDEN_SPOTS,
   STATIC_ELEVATED_SPOTS,
+  HOUSES,
+  HOUSE_MAP,
+  FOREST_CABIN_STARTER_FURNITURE,
   WORLD_LOCATIONS,
   SOUVENIRS,
   DIY_RECIPES,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
   DIY_RECIPE_MAP
-} from './simShared.js?v=30';
+} from './simShared.js?v=31';
 
 export class WorldSim {
   constructor(options = {}) {
@@ -377,8 +380,10 @@ export class WorldSim {
     this._houseLevelCheckAcc = 0;
     this._ensurePhotoCommission();
 
-    // Weltkarte, Ausflüge, Souvenirs & Haus-Pausierung („Schnurr & Wusel 2.0“)
+    // Weltkarte, Mehr-Häuser-System, Ausflüge, Souvenirs & Haus-Pausierung („Schnurr & Wusel 2.0“)
+    this.unlockedHouses = new Set(['home']);
     this.currentHouseId = 'home';
+    this.houseLayouts = {};
     this.souvenirs = {};
     this.outingStats = { totalOutings: 0, byLocation: {}, lastOutingAt: 0 };
     this.outingMemories = [];

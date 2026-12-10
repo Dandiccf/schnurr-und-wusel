@@ -5,8 +5,8 @@ import {
   STAIR_SPINE,
   STAIR_SPINE_UPPER,
   SPECIES
-} from '../../data/catalog.js?v=30';
-import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=30';
+} from '../../data/catalog.js?v=31';
+import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=31';
 import {
   ROOM_FURNITURE_CAP,
   ROOM_WALKABLE_CAP,
@@ -23,11 +23,12 @@ import {
   SLEEP_FURNITURE_IDS,
   SHOP_ITEM_MAP,
   INITIAL_FURNITURE_MAP,
+  HOUSE_MAP,
   clamp,
   randRange,
   distXZ,
   uid
-} from '../simShared.js?v=30';
+} from '../simShared.js?v=31';
 
 export const simFurnitureMethods = {
   // ---------------------------------------------------------------------------
@@ -144,7 +145,9 @@ export const simFurnitureMethods = {
 
   getRoomCapacityInfo(roomId) {
     const roomDef = ROOMS[roomId] || null;
-    const max = ROOM_FURNITURE_CAP[roomId] ?? 6;
+    const baseMax = ROOM_FURNITURE_CAP[roomId] ?? 6;
+    const houseBonus = HOUSE_MAP.get(this.currentHouseId)?.extraFurnitureSlots || 0;
+    const max = baseMax + houseBonus;
     const walkableMax = ROOM_WALKABLE_CAP;
     let used = 0;
     let walkableCount = 0;
@@ -221,7 +224,7 @@ export const simFurnitureMethods = {
         maxZ: b.maxZ - 0.35
       };
     }
-    if (itemId === 'bookshelf' || itemId === 'floorLamp') {
+    if (itemId === 'bookshelf' || itemId === 'floorLamp' || itemId === 'forestLanternStand') {
       return {
         minX: b.minX - 0.20,
         maxX: b.maxX - 0.30,
@@ -388,8 +391,8 @@ export const simFurnitureMethods = {
       if (thisNearWall && otherNearWall && (thisWallFlush || otherWallFlush)) {
         gap = (thisWallFlush && otherWallFlush) ? 0.02 : 0.24;
       } else if (
-        (itemId === 'floorLamp' && thisNearWall) ||
-        (other.itemId === 'floorLamp' && otherNearWall)
+        ((itemId === 'floorLamp' || itemId === 'forestLanternStand') && thisNearWall) ||
+        ((other.itemId === 'floorLamp' || other.itemId === 'forestLanternStand') && otherNearWall)
       ) {
         gap = 0.35;
       }

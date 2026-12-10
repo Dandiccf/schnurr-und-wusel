@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=30';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=30';
-import { WorldSim } from './sim/worldSim.js?v=30';
-import { HouseBuilder } from './render/houseBuilder.js?v=30';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=30';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=30';
-import * as PetMeshMod from './render/petMesh.js?v=30';
-import { PetMesh } from './render/petMesh.js?v=30';
-import { EffectsManager } from './render/effects.js?v=30';
-import { CameraRig } from './render/cameraRig.js?v=30';
-import { SoundEngine } from './audio/soundEngine.js?v=30';
-import { HudController } from './ui/hud.js?v=30';
-import { createIdleManager } from './app/idleManager.js?v=30';
-import { SceneManager } from './app/sceneManager.js?v=30';
+import * as Catalog from './data/catalog.js?v=31';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=31';
+import { WorldSim } from './sim/worldSim.js?v=31';
+import { HouseBuilder } from './render/houseBuilder.js?v=31';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=31';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=31';
+import * as PetMeshMod from './render/petMesh.js?v=31';
+import { PetMesh } from './render/petMesh.js?v=31';
+import { EffectsManager } from './render/effects.js?v=31';
+import { CameraRig } from './render/cameraRig.js?v=31';
+import { SoundEngine } from './audio/soundEngine.js?v=31';
+import { HudController } from './ui/hud.js?v=31';
+import { createIdleManager } from './app/idleManager.js?v=31';
+import { SceneManager } from './app/sceneManager.js?v=31';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -158,22 +158,35 @@ function syncUpperFloorState() {
 }
 
 function syncAllRoomStyles() {
-  const stylesMap = sim.roomStyles && typeof sim.roomStyles === 'object' ? sim.roomStyles : null;
-  if (!stylesMap) return;
+  const stylesMap = sim.roomStyles && typeof sim.roomStyles === 'object' ? sim.roomStyles : {};
   const catalog = getRoomStylesList();
-  for (const [roomId, styleId] of Object.entries(stylesMap)) {
-    if (!roomId || !styleId) continue;
-    const styleDef = catalog.find((s) => s.id === styleId);
+  const classicDef = catalog.find((s) => s.id === 'classic') || null;
+  for (const roomId of Object.keys(ROOMS)) {
+    const styleId = stylesMap[roomId] || 'classic';
+    const styleDef = catalog.find((s) => s.id === styleId) || classicDef;
     if (styleDef) {
       house.applyRoomStyle?.(roomId, styleDef);
     }
   }
 }
 
+function syncActiveHouseTheme() {
+  const activeHouseId = sim.currentHouseId || 'home';
+  house.setHouseTheme?.(activeHouseId);
+  neighborhood.setHouseTheme?.(activeHouseId);
+  house.syncFurniture(sim.furniture);
+  syncAllRoomStyles();
+  const brandBtn = document.getElementById('brand-btn');
+  if (brandBtn) {
+    brandBtn.title = activeHouseId === 'forestCabin'
+      ? '🪵 Wald-Blockhaus „Moosbach“ · Ganzes Haus zeigen'
+      : '🏡 Schnurr & Wusel · Gesamtes Haus & Garten zeigen';
+  }
+}
+
 syncAllRoomStates();
-syncAllRoomStyles();
+syncActiveHouseTheme();
 house.setGardenUpgraded(sim.gardenUpgraded);
-house.syncFurniture(sim.furniture);
 house.setMusicBoxActive?.(Boolean(sim.loftMusicBoxActive));
 house.setBubbleMachineActive?.(Boolean(sim.bubbleMachineActive));
 house.setRoomLights?.(sim.roomLights || { loft: true, bedroom: true, atelier: true });
@@ -2103,6 +2116,31 @@ const hud = new HudController(sim, {
       return;
     }
     hud.closeSheet?.();
+  },
+  onUnlockHouse(houseId) {
+    sound.unlock();
+    const res = sim.unlockHouse?.(houseId);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || 'Dieses Traumhaus ist noch nicht freischaltbar.');
+      return;
+    }
+    hud.closeSheet?.();
+    hud.bumpCurrency?.('coins');
+    cameraRig.setOverview();
+    hud.setActiveViewPill('overview');
+  },
+  onSwitchHouse(houseId) {
+    sound.unlock();
+    const res = sim.switchHouse?.(houseId);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || 'Wechsel gerade nicht möglich.');
+      return;
+    }
+    hud.closeSheet?.();
+    cameraRig.setOverview();
+    hud.setActiveViewPill('overview');
   }
 });
 
@@ -3524,6 +3562,42 @@ sim.on('diyCrafted', (ev = {}) => {
   if (!revealed) {
     sound.playBell();
     hud.toast(`🎨 ${itemName} gebastelt & kostenlos im 📦 Lager!`, 'reward');
+  }
+  hud.refreshAll();
+});
+
+sim.on('houseSwitched', (ev = {}) => {
+  syncActiveHouseTheme();
+  syncPetMeshes();
+  const h = ev.house || null;
+  const isCabin = ev.houseId === 'forestCabin';
+  effects.spawnConfetti?.([-5.5, 2.2, 0.2], isCabin && ev.isFirstMoveIn ? 34 : 16);
+  if (ev.isFirstMoveIn && isCabin) {
+    const revealed = hud.showCelebrationReveal?.({
+      eyebrow: '🚚 Willkommen im neuen Traumhaus!',
+      icon: '🪵',
+      title: h?.name || 'Wald-Blockhaus „Moosbach“',
+      subtitle:
+        'Alle deine Tiere und dein 📦 Möbel-Lager sind sicher eingezogen! Genieße den knisternden Steinkamin, das Eichhörnchen am Fenster, den Wald-Garten und +2 extra Möbelplätze in jedem Raum!',
+      rewardPill: '+2 Möbelplätze/Raum · 🔥 Steinkamin · 🌲 Wald-Garten',
+      accent: 'gold',
+      primaryLabel: '🔥 Wohnzimmer & Kamin ansehen!',
+      onPrimary: () => {
+        cameraRig.focusRoom('living');
+        sim.notifyPlayerRoomChange?.('living');
+        hud.setActiveViewPill('living');
+      },
+      secondaryLabel: '🏡 Haus von außen bewundern',
+      soundKind: 'fanfare',
+      confettiPos: [-5.5, 2.0, 0.2]
+    });
+    if (!revealed) {
+      sound.playBell();
+      hud.toast('🚚 Willkommen im Wald-Blockhaus „Moosbach“!', 'reward');
+    }
+  } else {
+    sound.playPop();
+    hud.toast(`${h?.icon || '🏡'} Willkommen in ${h?.name || 'deinem Zuhause'}!`, 'reward');
   }
   hud.refreshAll();
 });

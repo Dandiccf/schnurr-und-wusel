@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.min.js';
-import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=30';
+import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=31';
 import {
   createFeltTexture,
   createWoodFloorTexture,
@@ -21,11 +21,12 @@ import {
   createNeutralWoodFloorTexture,
   createNeutralTileFloorTexture,
   parseRoomStyleColor
-} from './house/houseHelpers.js?v=30';
-import { furnitureModelsMethods } from './house/furnitureModels.js?v=30';
-import { groundFloorMethods } from './house/groundFloorBuilder.js?v=30';
-import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=30';
-import { gardenMethods } from './house/gardenBuilder.js?v=30';
+} from './house/houseHelpers.js?v=31';
+import { furnitureModelsMethods } from './house/furnitureModels.js?v=31';
+import { groundFloorMethods } from './house/groundFloorBuilder.js?v=31';
+import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=31';
+import { gardenMethods } from './house/gardenBuilder.js?v=31';
+import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=31';
 
 export class HouseBuilder {
   constructor(scene) {
@@ -38,6 +39,8 @@ export class HouseBuilder {
     this.sharedMaterials = this._createSharedMaterials();
 
     // Status & animierte Referenzen
+    this.activeHouseId = 'home';
+    this.cabinOverlayGroup = null;
     this.currentSeason = 'spring';
     this.tvOn = true;
     this.kitchenUnlocked = true;
@@ -306,6 +309,7 @@ export class HouseBuilder {
     this._buildUpperFloor();
     this._buildGarden();
     this._buildGardenLockedOverlay();
+    this._buildCabinThemeOverlay();
     this._buildMysteryParcel();
     this._buildMischiefGlassProps();
     this._buildFloorRaycasters();
@@ -5466,6 +5470,9 @@ export class HouseBuilder {
         sp.mesh.scale.setScalar(twinkle);
       }
     }
+
+    // 9. Wald-Blockhaus-Animationen (nur aktiv, wenn 'forestCabin' gewählt ist!)
+    this._updateCabinTheme?.(dt, time);
   }
 
   /**
@@ -5626,5 +5633,6 @@ Object.assign(
   furnitureModelsMethods,
   groundFloorMethods,
   upperFloorsMethods,
-  gardenMethods
+  gardenMethods,
+  cabinThemeMethods
 );

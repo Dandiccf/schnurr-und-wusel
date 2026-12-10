@@ -5,7 +5,7 @@ import {
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=30';
+} from '../../data/catalog.js?v=31';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -25,13 +25,14 @@ import {
   PET_ACCESSORY_MAP,
   ROOM_STYLE_MAP,
   PHOTO_COMMISSION_MAP,
+  HOUSE_MAP,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
   STARTER_TRACK_IDS,
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=30';
+} from '../simShared.js?v=31';
 
 export const simPersistenceMethods = {
   // ---------------------------------------------------------------------------
@@ -44,9 +45,46 @@ export const simPersistenceMethods = {
       saveSchemaVersion: 2,
       storyVersion: 2,
       currentHouseId:
-        typeof this.currentHouseId === 'string' && WORLD_LOCATION_MAP.has(this.currentHouseId)
+        typeof this.currentHouseId === 'string' && HOUSE_MAP.has(this.currentHouseId)
           ? this.currentHouseId
           : 'home',
+      unlockedHouses: Array.from(
+        new Set([
+          'home',
+          ...(this.unlockedHouses instanceof Set ? [...this.unlockedHouses] : ['home']).filter((id) =>
+            HOUSE_MAP.has(id)
+          )
+        ])
+      ),
+      houseLayouts: Object.fromEntries(
+        Object.entries(this.houseLayouts || {})
+          .filter(([hId, layout]) => HOUSE_MAP.has(hId) && layout && typeof layout === 'object')
+          .map(([hId, layout]) => [
+            hId,
+            {
+              furniture: Array.isArray(layout.furniture)
+                ? layout.furniture
+                    .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId) && Boolean(ROOMS[f.room]))
+                    .map((f) => ({
+                      uid: f.uid || uid('furn'),
+                      itemId: f.itemId,
+                      room: f.room,
+                      x: Math.round((Number.isFinite(f.x) ? f.x : 0) * 100) / 100,
+                      z: Math.round((Number.isFinite(f.z) ? f.z : 0) * 100) / 100,
+                      rot: Math.round((Number.isFinite(f.rot) ? f.rot : 0) * 100) / 100
+                    }))
+                : [],
+              roomStyles:
+                layout.roomStyles && typeof layout.roomStyles === 'object'
+                  ? Object.fromEntries(
+                      Object.entries(layout.roomStyles).filter(
+                        ([rId, sId]) => Boolean(ROOMS[rId]) && ROOM_STYLE_MAP.has(sId)
+                      )
+                    )
+                  : {}
+            }
+          ])
+      ),
       storyStarted: Boolean(this.storyStarted),
       onboardingActive: Boolean(this.onboardingActive),
       onboardingStepIndex: clamp(Math.floor(this.onboardingStepIndex || 0), 0, ONBOARDING_STEPS.length),
@@ -712,10 +750,52 @@ export const simPersistenceMethods = {
       Number.isFinite(data.saveSchemaVersion) &&
       data.saveSchemaVersion >= 2;
 
-    this.currentHouseId =
-      hasSchemaV2 && typeof data.currentHouseId === 'string' && WORLD_LOCATION_MAP.has(data.currentHouseId)
+    this.unlockedHouses = new Set(['home']);
+    if (Array.isArray(data.unlockedHouses)) {
+      for (const hId of data.unlockedHouses) {
+        if (typeof hId === 'string' && HOUSE_MAP.has(hId)) {
+          this.unlockedHouses.add(hId);
+        }
+      }
+    }
+
+    const loadedHouseId =
+      hasSchemaV2 && typeof data.currentHouseId === 'string' && HOUSE_MAP.has(data.currentHouseId)
         ? data.currentHouseId
         : 'home';
+    this.currentHouseId = this.unlockedHouses.has(loadedHouseId) ? loadedHouseId : 'home';
+
+    this.houseLayouts = {};
+    if (data.houseLayouts && typeof data.houseLayouts === 'object') {
+      for (const [hId, rawLayout] of Object.entries(data.houseLayouts)) {
+        if (!HOUSE_MAP.has(hId) || !rawLayout || typeof rawLayout !== 'object') continue;
+        const cleanFurniture = Array.isArray(rawLayout.furniture)
+          ? rawLayout.furniture
+              .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId) && Boolean(ROOMS[f.room]))
+              .map((f) => ({
+                uid: f.uid || uid('furn'),
+                itemId: f.itemId,
+                room: f.room,
+                x: Number.isFinite(f.x) ? f.x : (ROOMS[f.room]?.center?.x ?? 0),
+                z: Number.isFinite(f.z) ? f.z : (ROOMS[f.room]?.center?.z ?? 0),
+                rot: Number.isFinite(f.rot) ? f.rot : 0,
+                occupant: null
+              }))
+          : [];
+        const cleanRoomStyles = {};
+        if (rawLayout.roomStyles && typeof rawLayout.roomStyles === 'object') {
+          for (const [rId, sId] of Object.entries(rawLayout.roomStyles)) {
+            if (ROOMS[rId] && ROOM_STYLE_MAP.has(sId)) {
+              cleanRoomStyles[rId] = sId;
+            }
+          }
+        }
+        this.houseLayouts[hId] = {
+          furniture: cleanFurniture,
+          roomStyles: cleanRoomStyles
+        };
+      }
+    }
 
     this.souvenirs = {};
     if (data.souvenirs && typeof data.souvenirs === 'object') {

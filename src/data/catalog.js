@@ -752,6 +752,44 @@ export const SHOP_ITEMS = [
     allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Gemütliche Glas-Kuppel mit Filz-Moos, Mini-Pilzen & warmen Glühwürmchen – exklusiv aus dem Wald-Schatz-Beutel gebastelt!'
   },
+  // 3 exklusive Wald-Blockhaus-Möbel („Moosbach“-Chalet)
+  {
+    id: 'cabinHearthRug',
+    name: 'Bärenfell-Webteppich',
+    category: 'furniture',
+    topic: 'nap',
+    icon: '🪵',
+    price: 110,
+    currency: 'coins',
+    radius: 0.5,
+    walkable: true,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Warmer handgewebter Chalet-Teppich – ideal direkt vor dem Kamin!'
+  },
+  {
+    id: 'pineTreeBed',
+    name: 'Kiefernholz-Kuschelnest',
+    category: 'furniture',
+    topic: 'nap',
+    icon: '🌲',
+    price: 125,
+    currency: 'coins',
+    radius: 0.48,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Geschnitztes Baumstamm-Nest mit moosgrünem Filzkissen.'
+  },
+  {
+    id: 'forestLanternStand',
+    name: 'Wald-Laternen-Ständer',
+    category: 'furniture',
+    topic: 'cozy',
+    icon: '🏮',
+    price: 115,
+    currency: 'coins',
+    radius: 0.34,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Rustikale Holz-Laterne mit warmem Bernstein-Schein für gemütliche Abende.'
+  },
   // Tier-Accessoires (direkt in 3D tragbar!)
   {
     id: 'bandanaRed',
@@ -812,6 +850,23 @@ export const INITIAL_FURNITURE = [
   { uid: 'init-loft-cushions', itemId: 'loftCushions', room: 'loft', x: -7.0, z: -1.35, rot: 0 },
   { uid: 'init-loft-tent', itemId: 'loftTent', room: 'loft', x: 3.15, z: -0.95, rot: 0 },
   { uid: 'init-loft-mobile', itemId: 'loftMobile', room: 'loft', x: -5.25, z: 0.55, rot: 0 }
+];
+
+// Start-Möbel beim allerersten Einzug ins Wald-Blockhaus „Moosbach“
+// (Saubere Positionen weit weg von Treppe, Türen & dem Kamin bei (-5.3, -3.28))
+export const FOREST_CABIN_STARTER_FURNITURE = [
+  { uid: 'cabin-rug', itemId: 'cabinHearthRug', room: 'living', x: -5.5, z: 0.55, rot: 0 },
+  { uid: 'cabin-couch', itemId: 'plushCouch', room: 'living', x: -7.1, z: -2.25, rot: 0.15 },
+  { uid: 'cabin-bed', itemId: 'pineTreeBed', room: 'living', x: -8.3, z: 1.45, rot: 0.3 },
+  { uid: 'cabin-lantern', itemId: 'forestLanternStand', room: 'living', x: -9.2, z: -0.9, rot: 0 },
+  { uid: 'cabin-box', itemId: 'cardboardBox', room: 'living', x: -4.2, z: 1.2, rot: -0.25 },
+  { uid: 'cabin-herb', itemId: 'herbTable', room: 'kitchen', x: 0.2, z: -2.1, rot: 0 },
+  { uid: 'cabin-kitchen-bed', itemId: 'pineTreeBed', room: 'kitchen', x: 4.4, z: 1.65, rot: -0.3 },
+  { uid: 'cabin-scratch', itemId: 'scratchTower', room: 'loft', x: -6.85, z: -1.45, rot: 0.1 },
+  { uid: 'cabin-tent', itemId: 'loftTent', room: 'loft', x: 3.15, z: -0.95, rot: 0 },
+  { uid: 'cabin-cushions', itemId: 'loftCushions', room: 'loft', x: -7.0, z: 1.25, rot: 0.15 },
+  { uid: 'cabin-garden-liege', itemId: 'gardenSwing', room: 'garden', x: 9.4, z: -1.95, rot: 0.25 },
+  { uid: 'cabin-garden-lantern', itemId: 'forestLanternStand', room: 'garden', x: 8.6, z: 1.5, rot: 0 }
 ];
 
 // Charmante laufende Wünsche / Aufgaben (Quests) für ständige Belohnungen
@@ -1264,7 +1319,8 @@ export const STICKERS = [
   { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 18, rewardBells: 1 },
   { id: 'bakery_buddy', category: 'world', icon: '🥐', title: 'Kleine Bäcker-Pfote', hint: 'Deinen ersten gemeinsamen Ausflug in die Bäckerei Krümel erlebt!', rewardCoins: 20, rewardBells: 0 },
   { id: 'salon_star', category: 'world', icon: '✂️', title: 'Salon-Star', hint: 'Einen fröhlichen Wohlfühl-Besuch im Pfoten-Salon „Locke & Glanz“ erlebt!', rewardCoins: 24, rewardBells: 0 },
-  { id: 'forest_explorer', category: 'world', icon: '🌲', title: 'Wald-Entdecker', hint: 'Gemeinsam den geheimnisvollen Flüsterwald & Bachlauf erkundet!', rewardCoins: 26, rewardBells: 0 }
+  { id: 'forest_explorer', category: 'world', icon: '🌲', title: 'Wald-Entdecker', hint: 'Gemeinsam den geheimnisvollen Flüsterwald & Bachlauf erkundet!', rewardCoins: 26, rewardBells: 0 },
+  { id: 'cabin_mover', category: 'world', icon: '🚚', title: 'Traumhaus-Umzug', hint: 'Ins gemütliche Wald-Blockhaus „Moosbach“ eingezogen!', rewardCoins: 35, rewardBells: 1 }
 ];
 
 // 4 dynamische Überraschungs-Events im Haus & Garten
@@ -1881,6 +1937,34 @@ export const PHOTO_COMMISSIONS = [
   }
 ];
 
+// 2 voll spielbare Häuser (Mehr-Häuser-System mit getrennten Möbel-Layouts & Raum-Kapazitätsbonus)
+export const HOUSES = [
+  {
+    id: 'home',
+    name: 'Stadthaus · Schnurr-Allee',
+    shortName: 'Stadthaus',
+    icon: '🏡',
+    subtitle: 'Dein gemütliches Puppenhaus in der lebendigen Schnurr-Allee',
+    minHouseLevel: 1,
+    unlockCost: 0,
+    extraFurnitureSlots: 0,
+    accent: '#e59a3c',
+    defaultRoomStyles: {}
+  },
+  {
+    id: 'forestCabin',
+    name: 'Wald-Blockhaus „Moosbach“',
+    shortName: 'Waldhaus',
+    icon: '🪵',
+    subtitle: 'Warmes Holz-Chalet am Waldrand mit knisterndem Steinkamin, Wald-Garten & +2 Möbelplätzen je Raum!',
+    minHouseLevel: 4,
+    unlockCost: 1200,
+    extraFurnitureSlots: 2,
+    accent: '#8c6239',
+    defaultRoomStyles: { living: 'woodland', kitchen: 'woodland', loft: 'woodland' }
+  }
+];
+
 // 6 liebevolle Weltkarten-Orte für „Schnurr & Wusel 2.0“ (Zuhause, Ausflüge, weitere Häuser & Besuche)
 export const WORLD_LOCATIONS = [
   {
@@ -1939,10 +2023,11 @@ export const WORLD_LOCATIONS = [
     name: 'Wald-Blockhaus „Moosbach“',
     shortName: 'Waldhaus',
     icon: '🪵',
-    subtitle: 'Dein 2. Traum-Haus mit Kamin & Baumhaus-Brücke (Phase 3)',
-    playable: false,
-    comingPhase: 3,
-    minHouseLevel: 5,
+    subtitle: 'Warmes Holz-Chalet am Waldrand mit knisterndem Steinkamin, Eichhörnchen & mehr Platz!',
+    playable: true,
+    minHouseLevel: 4,
+    unlockCost: 1200,
+    rewardHint: '+2 Möbelplätze/Raum · 🔥 Steinkamin',
     accent: '#8c6239'
   },
   {

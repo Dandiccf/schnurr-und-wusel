@@ -6,9 +6,9 @@ import {
   HOUSE_EVENTS,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../../data/catalog.js?v=30';
-import { VET_CONDITIONS } from '../petMind.js?v=30';
-import { getFloorHeightAt } from '../navGraph.js?v=30';
+} from '../../data/catalog.js?v=31';
+import { VET_CONDITIONS } from '../petMind.js?v=31';
+import { getFloorHeightAt } from '../navGraph.js?v=31';
 import {
   SEASONS,
   WEATHERS,
@@ -18,6 +18,9 @@ import {
   LIVING_RUG_POS,
   TRICK_MAP,
   SHOP_ITEM_MAP,
+  HOUSES,
+  HOUSE_MAP,
+  FOREST_CABIN_STARTER_FURNITURE,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
   DIY_RECIPE_MAP,
@@ -27,7 +30,7 @@ import {
   formatGameTime,
   distXZ,
   uid
-} from '../simShared.js?v=30';
+} from '../simShared.js?v=31';
 
 export const simActivitiesMethods = {
   // ---------------------------------------------------------------------------
@@ -2518,5 +2521,262 @@ export const simActivitiesMethods = {
       icon,
       storedCount
     };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Mehr-Häuser-System (Stadthaus & Wald-Blockhaus „Moosbach“)
+  // ---------------------------------------------------------------------------
+
+  getHouseList() {
+    const level = this.getHouseProgress?.().level || 1;
+    const unlockedSet = this.unlockedHouses instanceof Set ? this.unlockedHouses : new Set(['home']);
+    const currentId = this.currentHouseId || 'home';
+    return HOUSES.map((house) => {
+      const unlocked = house.id === 'home' || unlockedSet.has(house.id);
+      const isCurrent = currentId === house.id;
+      const minLevel = Number.isFinite(house.minHouseLevel) ? house.minHouseLevel : 1;
+      const cost = Number.isFinite(house.unlockCost) ? house.unlockCost : 0;
+      const levelMet = level >= minLevel;
+      const canAfford = this.coins >= cost;
+      return {
+        ...house,
+        unlocked,
+        isCurrent,
+        canAfford,
+        levelMet
+      };
+    });
+  },
+
+  unlockHouse(houseId) {
+    const house = HOUSE_MAP.get(houseId);
+    if (!house) {
+      return { ok: false, reason: 'unknown_house', message: 'Unbekanntes Haus.' };
+    }
+    if (!(this.unlockedHouses instanceof Set)) {
+      this.unlockedHouses = new Set(['home']);
+    }
+    if (this.unlockedHouses.has(houseId)) {
+      return {
+        ok: false,
+        reason: 'already_unlocked',
+        houseId,
+        house,
+        message: `${house.name} ist bereits freigeschaltet!`
+      };
+    }
+
+    const requiredLevel = Number.isFinite(house.minHouseLevel) ? house.minHouseLevel : 1;
+    const currentLevel = this.getHouseProgress?.().level || 1;
+    if (currentLevel < requiredLevel) {
+      return {
+        ok: false,
+        reason: 'house_level_too_low',
+        requiredHouseLevel: requiredLevel,
+        currentHouseLevel: currentLevel,
+        houseId,
+        house,
+        message: `Erst ab Hausstufe ${requiredLevel} freischaltbar (aktuell Stufe ${currentLevel})!`
+      };
+    }
+
+    const cost = Math.max(0, Math.floor(Number.isFinite(house.unlockCost) ? house.unlockCost : 0));
+    if (this.coins < cost) {
+      return {
+        ok: false,
+        reason: 'insufficient_coins',
+        needed: cost,
+        owned: this.coins,
+        houseId,
+        house,
+        message: `Du brauchst ${cost} 🪙 für ${house.name} (aktuell ${this.coins} 🪙).`
+      };
+    }
+
+    this.coins -= cost;
+    this.unlockedHouses.add(houseId);
+
+    if (houseId === 'forestCabin') {
+      this.unlockSticker('cabin_mover');
+    }
+
+    this.switchHouse(houseId, { isFirstMoveIn: true });
+
+    this.emit('houseUnlocked', { houseId, house, cost });
+    this.save();
+    return { ok: true, houseId, house };
+  },
+
+  switchHouse(houseId, { isFirstMoveIn = false } = {}) {
+    const house = HOUSE_MAP.get(houseId);
+    if (!house) {
+      return { ok: false, reason: 'unknown_house', message: 'Unbekanntes Haus.' };
+    }
+    if (!(this.unlockedHouses instanceof Set)) {
+      this.unlockedHouses = new Set(['home']);
+    }
+    if (houseId !== 'home' && !this.unlockedHouses.has(houseId)) {
+      return {
+        ok: false,
+        reason: 'house_locked',
+        houseId,
+        house,
+        message: `${house.name} ist noch nicht freigeschaltet!`
+      };
+    }
+
+    const prevHouseId = this.currentHouseId || 'home';
+    if (houseId === prevHouseId) {
+      return { ok: true, alreadyHere: true, houseId };
+    }
+
+    // 1. Alle Tiere sauber von alten Möbeln, elevatedSpots & Saugroboter lösen
+    this.carriedPetId = null;
+    if (this.activeHideAndSeek) {
+      this.activeHideAndSeek = null;
+    }
+    for (const pet of this.pets) {
+      if (!pet) continue;
+      this._clearElevationRef(pet);
+      this._releaseFurniture(pet);
+      if (this.roboVacState?.riderPetId === pet.id) {
+        this._dismountRoboVacRider(pet, false);
+      }
+      pet.onFurnitureUid = null;
+      pet.elevatedSpot = null;
+      pet._loftAttractionId = null;
+      pet.waypoints = [];
+      pet._climbPlan = null;
+      pet._poseGlide = null;
+      pet._jumpData = null;
+      pet._activeAction = null;
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+    }
+    this._elevatedOccupants?.clear();
+    this._loftAttractionOccupants?.clear();
+    this._secondFloorAttractionOccupants?.clear();
+
+    // 2. Aktuelles Haus-Layout verlustfrei sichern (deep-clone ohne occupant + roomStyles-Kopie)
+    if (!this.houseLayouts || typeof this.houseLayouts !== 'object') {
+      this.houseLayouts = {};
+    }
+    this.houseLayouts[prevHouseId] = {
+      furniture: (this.furniture || []).map((f) => ({
+        uid: f.uid,
+        itemId: f.itemId,
+        room: f.room,
+        x: f.x,
+        z: f.z,
+        rot: Number.isFinite(f.rot) ? f.rot : 0
+      })),
+      roomStyles: { ...(this.roomStyles || {}) }
+    };
+
+    // 3. Ziel-Layout laden (oder beim ersten Einzug ins Wald-Blockhaus Starter-Möbel + Stile aufbauen)
+    const savedTargetLayout = this.houseLayouts[houseId];
+    if (savedTargetLayout && Array.isArray(savedTargetLayout.furniture)) {
+      this.furniture = savedTargetLayout.furniture
+        .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId) && this.unlockedRooms.has(f.room))
+        .map((f) => ({
+          uid: f.uid || uid('furn'),
+          itemId: f.itemId,
+          room: f.room,
+          x: f.x,
+          z: f.z,
+          rot: Number.isFinite(f.rot) ? f.rot : 0,
+          occupant: null
+        }));
+      this.roomStyles = { ...(savedTargetLayout.roomStyles || {}) };
+    } else if (houseId === 'forestCabin') {
+      this.furniture = (FOREST_CABIN_STARTER_FURNITURE || [])
+        .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId) && this.unlockedRooms.has(f.room))
+        .map((f) => ({
+          uid: f.uid,
+          itemId: f.itemId,
+          room: f.room,
+          x: f.x,
+          z: f.z,
+          rot: Number.isFinite(f.rot) ? f.rot : 0,
+          occupant: null
+        }));
+      this.roomStyles = { ...(house.defaultRoomStyles || {}) };
+    } else {
+      this.furniture = [];
+      this.roomStyles = { ...(house.defaultRoomStyles || {}) };
+    }
+
+    // 4. Aktives Haus umschalten
+    this.currentHouseId = houseId;
+
+    // 5. Alle Tiere sicher auf freien Boden im Zielhaus setzen + fröhliche Reaktion & Hüpf-Animation!
+    const thoughtIcon = isFirstMoveIn ? (house.icon || '🪵') : (house.icon || '🏡');
+    const thoughtText = isFirstMoveIn
+      ? '🪵 Ooh! Unser neues Wald-Blockhaus duftet nach Tannen!!'
+      : '🏡 Schön, wieder hier zu sein!';
+
+    for (let i = 0; i < this.pets.length; i++) {
+      const pet = this.pets[i];
+      if (!pet) continue;
+      const targetRoom = this.unlockedRooms.has(pet.room) ? pet.room : 'living';
+      pet.room = targetRoom;
+      const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+      const safePos = this._clampSafeFloorWithFurniture(
+        targetRoom,
+        pet.x,
+        pet.z,
+        petRadius
+      );
+      pet.x = safePos.x;
+      pet.z = safePos.z;
+      pet.y = getFloorHeightAt(targetRoom, safePos.x, safePos.z, null);
+      pet._baseY = ROOMS[targetRoom]?.floorY ?? 0;
+
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.14, 0.16, 1.0);
+      pet.state = 'binky';
+      pet.stateTimer = 2.4 + (i % 3) * 0.2;
+      pet._decideCooldown = pet.stateTimer;
+      pet.jumpY = 0.36;
+      pet.squash = 1.2;
+      pet.actionLabel = isFirstMoveIn
+        ? `Erkundet begeistert ${house.name}!`
+        : `Freut sich, wieder in ${house.shortName || house.name} zu sein!`;
+      pet.reason = isFirstMoveIn
+        ? `Ist gerade ins neue ${house.name} eingezogen`
+        : `Ist zurück in ${house.name}`;
+      this._setThought(pet, thoughtIcon, thoughtText, 6.2);
+      this._addPetLog(
+        pet,
+        house.icon || '🏡',
+        isFirstMoveIn
+          ? `Zog voller Vorfreude ins ${house.name} ein!`
+          : `Wechselte fröhlich ins ${house.name}.`
+      );
+      this._syncPetExpression(pet);
+      this.emit('particles', {
+        kind: isFirstMoveIn ? 'confetti' : 'sparkles',
+        x: pet.x,
+        y: pet.y + 0.55,
+        z: pet.z,
+        count: isFirstMoveIn ? 12 : 7
+      });
+    }
+
+    // 6. Journal, Save & Events
+    this._addJournal(
+      house.icon || '🏡',
+      isFirstMoveIn
+        ? `Umzug geschafft! Willkommen in deinem neuen ${house.name}${house.extraFurnitureSlots > 0 ? ` (+${house.extraFurnitureSlots} Möbelplätze je Raum!)` : '!'}`
+        : `Du bist mit deinen Tieren ins ${house.name} gewechselt.`
+    );
+
+    this.save();
+    this.emit('houseSwitched', { houseId, prevHouseId, house, isFirstMoveIn });
+    this.emit('furnitureChanged', { action: 'houseSwitched', houseId, prevHouseId });
+    this.emit('stateChanged', { reason: 'houseSwitched', houseId, prevHouseId, isFirstMoveIn });
+
+    return { ok: true, houseId, prevHouseId, house, isFirstMoveIn };
   }
 };

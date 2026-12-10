@@ -629,6 +629,18 @@ export class NeighborhoodBuilder {
     this._leashScratchA = new THREE.Vector3();
     this._leashScratchB = new THREE.Vector3();
 
+    // Haus-Theme-Umschaltung ('home' = Schnurr-Allee, 'forestCabin' = ruhige Waldlichtung)
+    this.activeHouseId = 'home';
+    this.forestBackdropGroup = null;
+    this.cityStreetDecorGroup = null;
+    this.leftNeighborhoodGroup = null;
+    this.rightNeighborhoodGroup = null;
+    this.lanternsGroup = null;
+    this.valleyCottageGroups = [];
+    this.charactersVehiclesGroup = null;
+    this.livingTownEventsGroup = null;
+    this.seasonalTownScenesGroup = null;
+
     // Alle Baugruppen errichten (streng nach Goldener Sichtachsen-Regel!)
     this._buildGroundAndStreets();
     this._buildFrontYardAndFence();
@@ -640,6 +652,7 @@ export class NeighborhoodBuilder {
     this._buildCharactersAndVehicles();
     this._buildLivingTownEvents();
     this._buildSeasonalTownScenes();
+    this._buildForestBackdrop();
     this.setSeason('spring');
   }
 
@@ -991,7 +1004,9 @@ export class NeighborhoodBuilder {
       group.add(cluster);
     }
 
-    // Niedrige gedrechselte Holz-Poller entlang des südlichen Straßenrands (h = 0.44m)
+    // Niedrige gedrechselte Holz-Poller entlang des südlichen Straßenrands (h = 0.44m) – nur im Stadt-Theme sichtbar
+    const cityStreetDecor = new THREE.Group();
+    cityStreetDecor.name = 'CityStreetBollards';
     const bollardGeo = new THREE.CylinderGeometry(0.075, 0.095, 0.4, 10);
     const bollardCapGeo = new THREE.SphereGeometry(0.082, 10, 8);
     const bollardXs = [-18.5, -13.5, -8.5, -3.5, 1.5, 6.5, 11.5, 16.5, 20.5, 26.2, 30.5];
@@ -1010,8 +1025,10 @@ export class NeighborhoodBuilder {
       band.position.y = 0.31;
       bGroup.add(post, cap, band);
       setShadows(bGroup, true, true);
-      group.add(bGroup);
+      cityStreetDecor.add(bGroup);
     }
+    this.cityStreetDecorGroup = cityStreetDecor;
+    group.add(cityStreetDecor);
 
     this.root.add(group);
   }
@@ -1975,6 +1992,7 @@ export class NeighborhoodBuilder {
     group.add(this._buildCherryTree(-19.5, -0.02, -6.5, 1.32));
     group.add(this._buildCherryTree(-24.8, -0.02, 1.5, 1.08));
 
+    this.leftNeighborhoodGroup = group;
     this.root.add(group);
   }
 
@@ -2351,6 +2369,7 @@ export class NeighborhoodBuilder {
     this.hoverStaticTargets.push(blumenLiesl);
     group.add(blumenLiesl);
 
+    this.rightNeighborhoodGroup = group;
     this.root.add(group);
   }
 
@@ -3093,12 +3112,13 @@ export class NeighborhoodBuilder {
       this.lanterns.push({ glassMat, haloMat, light: null, phase: i * 1.3 });
     }
 
-    // Ein gemeinsames warmes Abend-PointLight für Straße & Brücke (dauerhaft visible=true -> 0 Shader-Recompiles!)
+    // Ein gemeinsames warmes Abend-PointLight für Straße & Brücke (direkt an root mit visible=true -> 0 Shader-Recompiles!)
     this.bridgeLight = new THREE.PointLight('#ffbf69', 0.0, 28.0, 1.45);
     this.bridgeLight.position.set(2.5, 4.2, 7.2);
     this.bridgeLight.visible = true;
-    group.add(this.bridgeLight);
+    this.root.add(this.bridgeLight);
 
+    this.lanternsGroup = group;
     this.root.add(group);
   }
 
@@ -3362,7 +3382,9 @@ export class NeighborhoodBuilder {
       }
     ];
     for (const cfg of valleyCottages) {
-      group.add(this._buildValleyCottage(cfg, winterSnowMat));
+      const vc = this._buildValleyCottage(cfg, winterSnowMat);
+      this.valleyCottageGroups.push(vc);
+      group.add(vc);
     }
 
     // 4) Nur 7 locker verteilte, ruhige Bäume im Hinterland (z = -16.8..-24.8)
@@ -3717,6 +3739,7 @@ export class NeighborhoodBuilder {
     this.carRig.group.rotation.y = -Math.PI / 2;
     group.add(this.carRig.group);
 
+    this.charactersVehiclesGroup = group;
     this.root.add(group);
   }
 
@@ -4510,6 +4533,7 @@ export class NeighborhoodBuilder {
     group.add(this.dogWalkerRig.group);
     this.interactables.push(this.dogWalkerRig.dogGroup);
 
+    this.livingTownEventsGroup = group;
     this.root.add(group);
   }
 
@@ -5215,7 +5239,486 @@ export class NeighborhoodBuilder {
     this.autumnTownGroup = autumnGroup;
     seasonRoot.add(autumnGroup);
 
+    this.seasonalTownScenesGroup = seasonRoot;
     this.root.add(seasonRoot);
+  }
+
+  // -------------------------------------------------------------------------
+  // 9b. Friedliche 3D-Waldlichtungs-Kulisse für das Wald-Blockhaus „Moosbach-Hütte“
+  //     (0 neue Lichter! Standardmäßig unsichtbar -> 0 Draw-Calls im Stadthaus!)
+  // -------------------------------------------------------------------------
+
+  _buildForestBackdrop() {
+    const group = new THREE.Group();
+    group.name = 'ForestClearingBackdrop';
+    group.visible = false;
+    this.forestBackdropGroup = group;
+
+    const bump = this.feltBump;
+
+    // 1) Moosiger Wald-Trampelpfad vorne über dem Stadt-Pflaster (receiveShadow = true)
+    const mossFloorMat = new THREE.MeshStandardMaterial({
+      color: '#63944c',
+      map: createFeltTexture('#f2f2f2', '#dfe4d8', false),
+      bumpMap: bump,
+      bumpScale: 0.032,
+      emissive: '#14260d',
+      emissiveIntensity: 0.05,
+      roughness: 0.96
+    });
+    const dirtPathMat = new THREE.MeshStandardMaterial({
+      map: createFeltTexture('#a68259', '#8e6b45', false),
+      bumpMap: bump,
+      bumpScale: 0.036,
+      roughness: 0.94
+    });
+    const larchMat = new THREE.MeshStandardMaterial({
+      map: createFeltTexture('#74a350', '#58823c', false),
+      bumpMap: bump,
+      bumpScale: 0.028,
+      roughness: 0.88
+    });
+    const pineDarkMat = this.valleySeasonMats?.pineDark || new THREE.MeshStandardMaterial({
+      color: '#3c6e46',
+      bumpMap: bump,
+      bumpScale: 0.028,
+      roughness: 0.88
+    });
+    const pineLightMat = this.valleySeasonMats?.pineLight || new THREE.MeshStandardMaterial({
+      color: '#528654',
+      bumpMap: bump,
+      bumpScale: 0.028,
+      roughness: 0.88
+    });
+    const winterSnowMat = new THREE.MeshStandardMaterial({
+      color: '#f2f7fc',
+      bumpMap: bump,
+      bumpScale: 0.02,
+      roughness: 0.92
+    });
+    const forestStoneMat = new THREE.MeshStandardMaterial({
+      color: '#999287',
+      bumpMap: bump,
+      bumpScale: 0.028,
+      roughness: 0.9
+    });
+    const toadRedMat = new THREE.MeshStandardMaterial({ color: '#d9453b', roughness: 0.68 });
+    const honeyCapMat = new THREE.MeshStandardMaterial({ color: '#c88342', roughness: 0.72 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#f6ebd4', roughness: 0.84 });
+
+    // Breite moosige Waldlichtungs-Decke sauber knapp über Bürgersteig (y_top=0.05) & Straße (y_top=0.015)
+    const clearingSlabLeft = new THREE.Mesh(new THREE.BoxGeometry(36.0, 0.04, 6.2), mossFloorMat);
+    clearingSlabLeft.position.set(-12.6, 0.042, 8.45);
+    clearingSlabLeft.receiveShadow = true;
+    const clearingSlabRight = new THREE.Mesh(new THREE.BoxGeometry(30.0, 0.04, 6.2), mossFloorMat);
+    clearingSlabRight.position.set(22.0, 0.042, 8.45);
+    clearingSlabRight.receiveShadow = true;
+    // Mittelstück hinter/vor dem Briefkasten (x = 5.4..7.0, Briefkasten bei x = 6.15, z = 5.7 bleibt komplett frei!)
+    const clearingSlabFrontMid = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 5.2), mossFloorMat);
+    clearingSlabFrontMid.position.set(6.2, 0.042, 8.95);
+    clearingSlabFrontMid.receiveShadow = true;
+    group.add(clearingSlabLeft, clearingSlabRight, clearingSlabFrontMid);
+
+    // Geschwungener erdiger Wald-Trampelpfad vorne (flacher Streifen leicht über der Moosdecke, receiveShadow = true)
+    const trailSegments = [
+      { x: -24.0, z: 9.2, w: 7.5, d: 2.0, ry: -0.06 },
+      { x: -16.8, z: 8.85, w: 7.6, d: 2.05, ry: 0.05 },
+      { x: -9.5, z: 8.55, w: 7.8, d: 2.1, ry: 0.02 },
+      { x: -2.0, z: 8.6, w: 8.0, d: 2.15, ry: -0.04 },
+      { x: 5.5, z: 8.9, w: 8.0, d: 2.1, ry: 0.05 },
+      { x: 13.0, z: 8.75, w: 8.0, d: 2.05, ry: -0.05 },
+      { x: 20.5, z: 9.0, w: 8.0, d: 2.0, ry: 0.04 },
+      { x: 28.0, z: 8.8, w: 8.0, d: 1.95, ry: -0.03 }
+    ];
+    for (const seg of trailSegments) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.024, seg.d), dirtPathMat);
+      strip.position.set(seg.x, 0.066, seg.z);
+      strip.rotation.y = seg.ry;
+      strip.receiveShadow = true;
+      group.add(strip);
+    }
+
+    // Flache moosige Trittsteine entlang des Wald-Trampelpfads
+    const padStoneGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.036, 9);
+    for (const [sx, sz, s] of [
+      [-12.2, 8.6, 1.05], [-7.4, 8.45, 0.92], [-3.2, 8.7, 1.1], [1.4, 8.6, 0.96],
+      [6.15, 7.2, 1.15], [9.8, 8.85, 1.02], [14.6, 8.6, 0.95], [18.9, 8.95, 1.08]
+    ]) {
+      const st = new THREE.Mesh(padStoneGeo, this.sharedMaterials.stoneWarm);
+      st.position.set(sx, 0.072, sz);
+      st.scale.set(s * 1.2, 1, s * 0.85);
+      st.rotation.y = sx * 0.5;
+      st.receiveShadow = true;
+      group.add(st);
+    }
+
+    // 2) Dichtere runde Holz-Tannen & Lärchen links und rechts neben dem Haus (ersetzen optisch die Stadthäuser!)
+    const leftTrees = [
+      [-13.0, -0.02, 2.2, 1.22, 'spruceA'],
+      [-15.6, -0.02, 4.1, 1.08, 'larch'],
+      [-14.2, -0.02, -1.8, 1.48, 'spruceB'],
+      [-17.5, -0.02, -0.4, 1.56, 'spruceA'],
+      [-19.8, -0.02, 3.2, 1.32, 'spruceB'],
+      [-21.4, -0.02, -3.5, 1.65, 'larch'],
+      [-18.2, -0.02, -6.4, 1.52, 'spruceA'],
+      [-13.4, -0.02, -7.2, 1.38, 'spruceB'],
+      [-24.2, -0.02, 0.8, 1.46, 'spruceA'],
+      [-25.6, -0.02, -5.2, 1.7, 'spruceB'],
+      [-22.8, -0.02, 5.2, 1.15, 'larch']
+    ];
+    const rightTrees = [
+      [20.4, -0.02, 2.6, 1.18, 'spruceA'],
+      [22.6, -0.02, 4.4, 1.06, 'larch'],
+      [21.4, -0.02, -1.6, 1.44, 'spruceB'],
+      [24.8, -0.02, 0.5, 1.54, 'spruceA'],
+      [26.2, -0.02, -3.6, 1.62, 'larch'],
+      [23.5, -0.02, -7.8, 1.48, 'spruceA'],
+      [28.8, -0.02, 2.4, 1.38, 'spruceB'],
+      [30.5, -0.02, -2.0, 1.68, 'spruceA'],
+      [27.4, -0.02, 5.2, 1.14, 'spruceB'],
+      [32.4, -0.02, -6.2, 1.6, 'larch']
+    ];
+    const backTrees = [
+      [-9.5, -0.02, -10.8, 1.42, 'spruceA'],
+      [-3.5, -0.02, -11.4, 1.52, 'spruceB'],
+      [3.2, -0.02, -11.2, 1.46, 'larch'],
+      [11.8, -0.02, -10.6, 1.38, 'spruceA'],
+      [17.8, -0.02, -10.4, 1.48, 'spruceB']
+    ];
+
+    for (const [tx, ty, tz, sc, kind] of [...leftTrees, ...rightTrees, ...backTrees]) {
+      const matA = kind === 'larch' ? larchMat : kind === 'spruceA' ? pineDarkMat : pineLightMat;
+      const matB = kind === 'larch' ? pineLightMat : kind === 'spruceA' ? pineLightMat : pineDarkMat;
+      group.add(this._buildForestSpruce(tx, ty, tz, sc, matA, matB, winterSnowMat));
+    }
+
+    // 3) Kleiner hölzerner Wegweiser („🪵 Moosbach-Hütte“) vorne links am Trampelpfad
+    const signGroup = new THREE.Group();
+    signGroup.name = 'ForestCabinSignpost';
+    signGroup.position.set(-10.85, 0.05, 6.28);
+    signGroup.rotation.y = 0.28;
+
+    const signBaseStone = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.14, 10), forestStoneMat);
+    signBaseStone.position.y = 0.07;
+    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.088, 1.52, 9), this.sharedMaterials.woodDark);
+    signPost.position.y = 0.78;
+    const signCap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.12, 8), this.sharedMaterials.woodWarm);
+    signCap.position.y = 1.58;
+
+    const signTex = this._trackTex(createSignTexture('Moosbach-Hütte', 'Wald-Blockhaus', 'wood'));
+    const signFrontMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.62 });
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.38, 0.5, 0.075),
+      [
+        this.sharedMaterials.woodDark,
+        this.sharedMaterials.woodDark,
+        this.sharedMaterials.woodDark,
+        this.sharedMaterials.woodDark,
+        signFrontMat,
+        this.sharedMaterials.woodWarm
+      ]
+    );
+    signBoard.position.set(0.14, 1.24, 0.05);
+    signBoard.rotation.z = 0.03;
+
+    // Kleiner spitzer Holz-Pfeil rechts an der Tafel
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.28, 4), this.sharedMaterials.woodWarm);
+    arrowTip.rotation.z = -Math.PI / 2;
+    arrowTip.rotation.y = Math.PI / 4;
+    arrowTip.scale.set(1, 1, 0.24);
+    arrowTip.position.set(0.95, 1.26, 0.05);
+
+    signGroup.add(signBaseStone, signPost, signCap, signBoard, arrowTip);
+    setShadows(signGroup, true, true);
+    tagTree(signGroup, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Wegweiser „Moosbach-Hütte“',
+        icon: '🪵',
+        desc: 'Willkommen in deinem gemütlichen Wald-Blockhaus!'
+      }
+    });
+    this.hoverStaticTargets.push(signGroup);
+    group.add(signGroup);
+
+    // 4) Wald-Steine, Moos-Kissen & kleine Pilzgruppen am Waldrand
+    const boulderGeo = new THREE.DodecahedronGeometry(1, 1);
+    const boulderSpecs = [
+      [-12.4, 0.04, 5.2, 0.52, 0.34, 0.44],
+      [-15.2, 0.04, 6.4, 0.66, 0.42, 0.54],
+      [-18.4, 0.04, 5.8, 0.48, 0.32, 0.42],
+      [19.6, 0.04, 5.4, 0.56, 0.36, 0.48],
+      [22.4, 0.04, 6.5, 0.64, 0.4, 0.52],
+      [17.8, 0.04, 10.6, 0.44, 0.26, 0.38],
+      [-9.8, 0.04, 10.5, 0.48, 0.28, 0.4]
+    ];
+    for (const [bx, by, bz, sx, sy, sz] of boulderSpecs) {
+      const rock = new THREE.Mesh(boulderGeo, forestStoneMat);
+      rock.position.set(bx, by + sy * 0.45, bz);
+      rock.scale.set(sx, sy, sz);
+      rock.rotation.set(0.2, bx * 0.6, 0.1);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      group.add(rock);
+
+      const mossCap = new THREE.Mesh(new THREE.SphereGeometry(0.72, 8, 6), mossFloorMat);
+      mossCap.position.set(bx, by + sy * 0.82, bz);
+      mossCap.scale.set(sx * 0.72, sy * 0.28, sz * 0.68);
+      mossCap.receiveShadow = true;
+      group.add(mossCap);
+    }
+
+    const mushroomClusters = [
+      [-11.6, 0.05, 5.85, true],
+      [-14.3, 0.05, 6.85, false],
+      [19.2, 0.05, 6.05, true],
+      [21.6, 0.05, 7.1, false],
+      [-6.2, 0.05, 10.4, true]
+    ];
+    for (const [mx, my, mz, isRed] of mushroomClusters) {
+      const cl = new THREE.Group();
+      cl.position.set(mx, my, mz);
+      const offsets = [
+        [0, 0, 1.0, 0.08],
+        [0.18, 0.1, 0.74, -0.14],
+        [-0.14, 0.12, 0.62, 0.12]
+      ];
+      for (const [ox, oz, s, tilt] of offsets) {
+        const m = new THREE.Group();
+        m.position.set(ox, 0, oz);
+        m.scale.setScalar(s);
+        m.rotation.z = tilt;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 0.16, 8), stemMat);
+        st.position.y = 0.08;
+        const cap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          isRed ? toadRedMat : honeyCapMat
+        );
+        cap.scale.set(1.06, 0.72, 1.06);
+        cap.position.y = 0.15;
+        m.add(st, cap);
+        cl.add(m);
+      }
+      setShadows(cl, true, true);
+      group.add(cl);
+    }
+
+    // 5) 2 friedliche hölzerne Wald-Reh-Figuren in der hinteren linken & rechten Ferne
+    const leftDoe = this._buildForestDeer(-15.8, -0.02, -5.6, 0.58, 1.08, false);
+    tagTree(leftDoe, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Friedliches Wald-Reh',
+        icon: '🦌',
+        desc: 'Grast ruhig auf der hinteren Waldlichtung neben der Moosbach-Hütte.'
+      }
+    });
+    this.hoverStaticTargets.push(leftDoe);
+
+    const rightStag = this._buildForestDeer(22.4, -0.02, -5.9, -0.66, 1.18, true);
+    tagTree(rightStag, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Stolzer Wald-Hirsch',
+        icon: '🦌',
+        desc: 'Wacht sanft vom Waldrand über deine Tiere.'
+      }
+    });
+    this.hoverStaticTargets.push(rightStag);
+
+    group.add(leftDoe, rightStag);
+
+    this.root.add(group);
+  }
+
+  _buildForestSpruce(x, y, z, scale, matA, matB, winterSnowMat) {
+    const tree = new THREE.Group();
+    tree.position.set(x, y, z);
+    tree.scale.setScalar(scale);
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.24, 1.45, 9),
+      this.sharedMaterials.woodDark
+    );
+    trunk.position.y = 0.7;
+    tree.add(trunk);
+
+    const tiers = [
+      { y: 1.65, rBot: 1.24, rTop: 0.28, h: 1.18, mat: matA },
+      { y: 2.48, rBot: 0.98, rTop: 0.22, h: 1.08, mat: matB },
+      { y: 3.22, rBot: 0.72, rTop: 0.14, h: 0.94, mat: matA },
+      { y: 3.84, rBot: 0.42, rTop: 0.03, h: 0.78, mat: matB }
+    ];
+    for (const t of tiers) {
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(t.rTop, t.rBot, t.h, 11), t.mat);
+      cone.position.y = t.y;
+      tree.add(cone);
+
+      const snow = new THREE.Mesh(
+        new THREE.CylinderGeometry(t.rTop * 0.95, t.rBot * 0.86, t.h * 0.62, 11),
+        winterSnowMat
+      );
+      snow.position.y = t.y + t.h * 0.22;
+      snow.visible = false;
+      tree.add(snow);
+      this.winterSnowMeshes.push(snow);
+    }
+
+    setShadows(tree, true, true);
+    return tree;
+  }
+
+  _buildForestDeer(x, y, z, rotY = 0, scale = 1.0, isBuck = false) {
+    const deer = new THREE.Group();
+    deer.name = isBuck ? 'ForestWoodStag' : 'ForestWoodDoe';
+    deer.position.set(x, y, z);
+    deer.rotation.y = rotY;
+    deer.scale.setScalar(scale);
+
+    const bump = this.feltBump;
+    const coatMat = new THREE.MeshStandardMaterial({
+      map: createFeltTexture(isBuck ? '#a66d3f' : '#c08754', isBuck ? '#8a5831' : '#a66e3f', false),
+      bumpMap: bump,
+      bumpScale: 0.026,
+      roughness: 0.88
+    });
+    const creamMat = new THREE.MeshStandardMaterial({
+      color: '#f5e8d0',
+      bumpMap: bump,
+      bumpScale: 0.02,
+      roughness: 0.9
+    });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#2b221c', roughness: 0.28 });
+    const antlerMat = new THREE.MeshStandardMaterial({ color: '#e6d3b3', roughness: 0.76 });
+
+    // Körper & cremiger Bauch
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.56, 8, 12), coatMat);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0, 0.84, 0);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), creamMat);
+    belly.scale.set(0.88, 0.68, 1.5);
+    belly.position.set(0, 0.76, 0);
+    deer.add(body, belly);
+
+    // 4 schlanke gedrechselte Holz-Beinchen mit kleinen Hufen
+    const legGeo = new THREE.CylinderGeometry(0.042, 0.032, 0.72, 8);
+    const hoofGeo = new THREE.CylinderGeometry(0.034, 0.038, 0.07, 8);
+    for (const lx of [-0.12, 0.12]) {
+      for (const lz of [-0.26, 0.28]) {
+        const leg = new THREE.Mesh(legGeo, coatMat);
+        leg.position.set(lx, 0.39, lz);
+        const hoof = new THREE.Mesh(hoofGeo, darkMat);
+        hoof.position.set(lx, 0.035, lz);
+        deer.add(leg, hoof);
+      }
+    }
+
+    // Zarte weiße Reh-Tupfen auf dem Rücken (bei der Hirschkuh)
+    if (!isBuck) {
+      const spotGeo = new THREE.SphereGeometry(0.03, 6, 5);
+      for (const [sx, sy, sz] of [
+        [-0.14, 1.0, -0.14], [0.14, 1.0, -0.1], [-0.16, 0.96, 0.04],
+        [0.15, 0.97, 0.08], [-0.11, 1.02, -0.26], [0.12, 1.01, -0.24]
+      ]) {
+        const sp = new THREE.Mesh(spotGeo, creamMat);
+        sp.scale.set(1, 0.45, 1.15);
+        sp.position.set(sx, sy, sz);
+        deer.add(sp);
+      }
+    }
+
+    // Anmutiger Hals & sanft gerundeter Kopf
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.135, 0.48, 10), coatMat);
+    neck.position.set(0, 1.16, 0.36);
+    neck.rotation.x = 0.26;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), coatMat);
+    head.scale.set(0.86, 0.88, 1.24);
+    head.position.set(0, 1.4, 0.5);
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), creamMat);
+    muzzle.scale.set(0.92, 0.78, 1.1);
+    muzzle.position.set(0, 1.35, 0.64);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), darkMat);
+    nose.position.set(0, 1.36, 0.71);
+    deer.add(neck, head, muzzle, nose);
+
+    // Große blattförmige Öhrchen & glänzende Knopfaugen
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), coatMat);
+      ear.scale.set(0.52, 1.35, 0.36);
+      ear.position.set(side * 0.125, 1.52, 0.44);
+      ear.rotation.set(-0.2, 0, side * -0.58);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), darkMat);
+      eye.position.set(side * 0.1, 1.42, 0.56);
+      deer.add(ear, eye);
+
+      // Verzweigtes Holz-Geweih beim Hirsch
+      if (isBuck) {
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.38, 6), antlerMat);
+        beam.position.set(side * 0.11, 1.66, 0.47);
+        beam.rotation.set(-0.22, 0, side * -0.34);
+        const tineA = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.015, 0.18, 6), antlerMat);
+        tineA.position.set(side * 0.17, 1.72, 0.52);
+        tineA.rotation.set(0.35, 0, side * -0.65);
+        const tineB = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.013, 0.16, 6), antlerMat);
+        tineB.position.set(side * 0.19, 1.82, 0.44);
+        tineB.rotation.set(-0.35, 0, side * -0.18);
+        deer.add(beam, tineA, tineB);
+      }
+    }
+
+    // Kleines weißes Schwänzchen
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), creamMat);
+    tail.scale.set(0.85, 1.15, 0.65);
+    tail.position.set(0, 0.94, -0.45);
+    tail.rotation.x = -0.35;
+    deer.add(tail);
+
+    setShadows(deer, true, true);
+    return deer;
+  }
+
+  /**
+   * Schaltet die Umgebungskulisse sauber zwischen Stadthaus („Schnurr-Allee“)
+   * und Wald-Blockhaus („Moosbach-Hütte“) um — Briefkasten & Haus bleiben 100 % intakt!
+   */
+  setHouseTheme(houseId = 'home') {
+    this.activeHouseId = houseId === 'forestCabin' ? 'forestCabin' : 'home';
+    const isForest = this.activeHouseId === 'forestCabin';
+
+    if (this.forestBackdropGroup) {
+      this.forestBackdropGroup.visible = isForest;
+    }
+
+    // Stadt-Kulissen im Wald-Blockhaus ausblenden, im Stadthaus 100 % unverändert einblenden
+    if (this.leftNeighborhoodGroup) this.leftNeighborhoodGroup.visible = !isForest;
+    if (this.rightNeighborhoodGroup) this.rightNeighborhoodGroup.visible = !isForest;
+    if (this.lanternsGroup) this.lanternsGroup.visible = !isForest;
+    if (this.cityStreetDecorGroup) this.cityStreetDecorGroup.visible = !isForest;
+    if (this.charactersVehiclesGroup) this.charactersVehiclesGroup.visible = !isForest;
+    if (this.livingTownEventsGroup) this.livingTownEventsGroup.visible = !isForest;
+    if (this.seasonalTownScenesGroup) this.seasonalTownScenesGroup.visible = !isForest;
+    if (this.bikeRackGroup) this.bikeRackGroup.visible = !isForest;
+    if (this.frontBenchGroup) this.frontBenchGroup.visible = !isForest;
+
+    for (const vc of this.valleyCottageGroups) {
+      if (vc) vc.visible = !isForest;
+    }
+
+    // Abend-Brückenlicht im Wald-Modus sanft auf 0 dimmen (ohne visible-Toggle -> 0 Shader-Recompiles!)
+    if (this.bridgeLight && isForest) {
+      this.bridgeLight.intensity = 0;
+    }
+
+    return this.activeHouseId;
+  }
+
+  _isHierarchyVisible(obj) {
+    let cur = obj;
+    while (cur) {
+      if (cur.visible === false) return false;
+      cur = cur.parent;
+    }
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -6000,10 +6503,15 @@ export class NeighborhoodBuilder {
       b.haloMat.opacity = eveningFactor * 0.68 * twinkle;
     }
     if (this.bridgeLight) {
-      this.bridgeLight.intensity = eveningFactor * 1.75;
+      this.bridgeLight.intensity = this.activeHouseId === 'forestCabin' ? 0 : eveningFactor * 1.75;
     }
     for (const win of this.eveningWindows) {
       win.mat.emissiveIntensity = lerp(win.baseIntensity, win.maxIntensity, eveningFactor);
+    }
+
+    // Im Wald-Blockhaus-Modus sind Stadt-NPCs, Autos & Saison-Szenen ausgeblendet -> 0 unnötige CPU-Arbeit!
+    if (this.activeHouseId === 'forestCabin') {
+      return;
     }
 
     // 5. Stop-Motion-Figuren, Fahrzeuge, Regenschirme & lebendige Stadt-Ereignisse synchronisieren
@@ -6125,30 +6633,35 @@ export class NeighborhoodBuilder {
 
   getInteractables() {
     const list = [];
-    if (this.mailboxGroup) {
+    if (this.mailboxGroup && this._isHierarchyVisible(this.mailboxGroup)) {
       list.push(this.mailboxGroup);
     }
-    if (this.bakeryGroup && this.bakeryGroup.visible !== false) {
+    if (this.bakeryGroup && this._isHierarchyVisible(this.bakeryGroup)) {
       list.push(this.bakeryGroup);
     }
-    if (this.iceCreamGroup && this.iceCreamGroup.visible !== false) {
+    if (this.iceCreamGroup && this._isHierarchyVisible(this.iceCreamGroup)) {
       list.push(this.iceCreamGroup);
     }
-    if (this.blumenLieslGroup && this.blumenLieslGroup.visible !== false) {
+    if (this.blumenLieslGroup && this._isHierarchyVisible(this.blumenLieslGroup)) {
       list.push(this.blumenLieslGroup);
     }
     for (const rig of this.childrenMap.values()) {
-      if (rig && rig.group && rig.group.visible) {
+      if (rig && rig.group && this._isHierarchyVisible(rig.group)) {
         list.push(rig.group);
       }
     }
-    if (this.roofBirdRig && this.roofBirdRig.group && this.roofBirdRig.group.visible) {
+    if (this.roofBirdRig && this.roofBirdRig.group && this._isHierarchyVisible(this.roofBirdRig.group)) {
       list.push(this.roofBirdRig.group);
     }
-    if (this.strayCatRig && this.strayCatRig.group && this.strayCatRig.group.visible) {
+    if (this.strayCatRig && this.strayCatRig.group && this._isHierarchyVisible(this.strayCatRig.group)) {
       list.push(this.strayCatRig.group);
     }
-    if (this.dogWalkerRig && this.dogWalkerRig.group && this.dogWalkerRig.group.visible && this.dogWalkerRig.dogGroup) {
+    if (
+      this.dogWalkerRig &&
+      this.dogWalkerRig.group &&
+      this._isHierarchyVisible(this.dogWalkerRig.group) &&
+      this.dogWalkerRig.dogGroup
+    ) {
       list.push(this.dogWalkerRig.dogGroup);
     }
     return list;
@@ -6157,30 +6670,30 @@ export class NeighborhoodBuilder {
   getHoverTargets() {
     const targets = [];
     for (const obj of this.hoverStaticTargets) {
-      if (obj && obj.visible !== false) {
+      if (obj && this._isHierarchyVisible(obj)) {
         targets.push(obj);
       }
     }
     for (const rig of this.childrenMap.values()) {
-      if (rig && rig.group && rig.group.visible) {
+      if (rig && rig.group && this._isHierarchyVisible(rig.group)) {
         targets.push(rig.group);
       }
     }
-    if (this.mailmanRig && this.mailmanRig.group && this.mailmanRig.group.visible) {
+    if (this.mailmanRig && this.mailmanRig.group && this._isHierarchyVisible(this.mailmanRig.group)) {
       targets.push(this.mailmanRig.group);
     }
     for (const rig of this.strollersMap.values()) {
-      if (rig && rig.group && rig.group.visible) {
+      if (rig && rig.group && this._isHierarchyVisible(rig.group)) {
         targets.push(rig.group);
       }
     }
-    if (this.roofBirdRig && this.roofBirdRig.group && this.roofBirdRig.group.visible) {
+    if (this.roofBirdRig && this.roofBirdRig.group && this._isHierarchyVisible(this.roofBirdRig.group)) {
       targets.push(this.roofBirdRig.group);
     }
-    if (this.strayCatRig && this.strayCatRig.group && this.strayCatRig.group.visible) {
+    if (this.strayCatRig && this.strayCatRig.group && this._isHierarchyVisible(this.strayCatRig.group)) {
       targets.push(this.strayCatRig.group);
     }
-    if (this.dogWalkerRig && this.dogWalkerRig.group && this.dogWalkerRig.group.visible) {
+    if (this.dogWalkerRig && this.dogWalkerRig.group && this._isHierarchyVisible(this.dogWalkerRig.group)) {
       if (this.dogWalkerRig.walkerRig?.group) targets.push(this.dogWalkerRig.walkerRig.group);
       if (this.dogWalkerRig.dogGroup) targets.push(this.dogWalkerRig.dogGroup);
     }
@@ -6435,6 +6948,7 @@ export class NeighborhoodBuilder {
     this.summerPinwheels.length = 0;
     this.autumnRustleLeaves.length = 0;
     this.autumnLanterns.length = 0;
+    this.valleyCottageGroups.length = 0;
     if (this.umbrellaShared?.canopyMats) {
       this.umbrellaShared.canopyMats.clear();
     }

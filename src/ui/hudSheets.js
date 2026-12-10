@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=30';
+} from '../data/catalog.js?v=31';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,8 +40,8 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=30';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=30';
+} from './hudViewModels.js?v=31';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=31';
 
 export const hudSheetMethods = {
   _getPetCardTab(pet) {

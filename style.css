@@ -2395,7 +2395,7 @@ button {
   font-size: 0.84rem;
 }
 
-/* Live-Körpersprache-Banner im 3D-Tier-Fokus */
+/* Live-Körpersprache-Banner im 3D-Tier-Fokus (v16-Design: Links Info, Rechts 3 klare Aktionen) */
 .pet-focus-banner {
   position: absolute;
   left: 50%;
@@ -2404,69 +2404,105 @@ button {
   z-index: 17;
   display: flex;
   align-items: center;
-  gap: 9px;
-  max-width: min(640px, calc(100vw - 24px));
-  padding: 8px 13px;
-  border-radius: 20px;
-  background: var(--cream-soft);
-  border: 1.5px solid var(--wood-border);
-  box-shadow: var(--shadow-pill);
+  gap: 12px;
+  max-width: min(680px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(92, 58, 40, 0.09);
+  box-shadow: 0 8px 28px rgba(60, 38, 22, 0.14), 0 1px 3px rgba(60, 38, 22, 0.06);
 }
 .pet-focus-banner[hidden] { display: none; }
+.moment-ticker.hidden-by-focus {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 .pfb-icon {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: #f8ecd9;
-  border: 2px solid #dfcaa9;
+  background: #faf2e4;
+  border: 1.5px solid rgba(196, 160, 120, 0.35);
   overflow: hidden;
   font-size: 1.45rem;
   flex: 0 0 auto;
 }
-.pfb-body { min-width: 0; flex: 1; }
-.pfb-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.82rem; }
+.pfb-body { min-width: 0; flex: 1 1 auto; }
+.pfb-top { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; font-size: 0.86rem; min-width: 0; }
+.pfb-top strong {
+  color: var(--wood-dark);
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
 .pfb-room {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--parchment);
+  background: #f6efe3;
   color: var(--wood-mid);
   font-size: 0.72rem;
   font-weight: 750;
-}
-.pfb-mood { font-size: 0.75rem; font-weight: 750; color: var(--sage); }
-.pfb-follow-badge {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #fff5dc, #f6e0ae);
-  border: 1px solid #e1b86c;
-  color: #8b5414;
-  font-size: 0.7rem;
-  font-weight: 800;
   white-space: nowrap;
+}
+.pfb-mood {
+  font-size: 0.76rem;
+  font-weight: 750;
+  color: var(--sage);
+  white-space: nowrap;
+}
+.pfb-follow-badge {
+  display: none !important;
 }
 .pfb-cue {
-  margin-top: 2px;
-  font-size: 0.77rem;
+  margin-top: 3px;
+  font-size: 0.78rem;
   color: var(--wood-mid);
   line-height: 1.3;
-}
-.mini-btn.release {
-  background: linear-gradient(180deg, #f3e4cb, #e8d2b0);
-  border: 1px solid #d4b68c;
-  color: var(--wood-dark);
-  padding: 5px 10px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pfb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding-left: 11px;
+  border-left: 1px solid rgba(92, 58, 40, 0.1);
+}
+.pet-focus-banner .mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f6efe3;
+  border: 1px solid rgba(186, 152, 114, 0.32);
+  color: var(--wood-dark);
+  font-size: 0.78rem;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
   transition: transform 0.14s ease, background 0.14s ease;
 }
-.mini-btn.release:hover {
-  background: #edd6b2;
+.pet-focus-banner .mini-btn:hover {
+  background: #efe3cf;
   transform: translateY(-1px);
 }
-.mini-btn.ghost {
-  background: var(--parchment);
-  padding: 5px 9px;
+.pet-focus-banner .mini-btn.release {
+  background: #fff4d9;
+  border-color: rgba(218, 168, 78, 0.48);
+  color: #844f12;
+}
+.pet-focus-banner .mini-btn.release:hover {
+  background: #fae8be;
+}
+.pet-focus-banner .mini-btn.ghost {
+  background: #f6efe3;
+  padding: 6px 10px;
 }
 
 /* Kamera-Steuerung unten rechts */
@@ -6811,7 +6847,7 @@ button {
 }
 
 /* ==========================================================================
-   3D-Tier-Overhead-Stack (saubere Trennung: Gedanken oben, Action-Button unten)
+   3D-Tier-Overhead-Stack (sauber NEBENEINANDER: Gedankenblase mit Pfeil zum Tier + runder Action-Shortcut daneben!)
    - Kein backdrop-filter: blur() für maximale Safari/GPU-Performance!
    ========================================================================== */
 .pet-overhead-stack {
@@ -6821,14 +6857,15 @@ button {
   transform: translate(-50%, -100%);
   will-change: transform;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   pointer-events: none;
   z-index: 8;
 }
 .pet-overhead-stack.has-action {
-  gap: 9px;
+  gap: 8px;
   z-index: 10;
 }
 
@@ -10261,20 +10298,24 @@ html, body, #app {
     padding: 5px 9px;
     gap: 6px;
   }
+  .pet-focus-banner .pfb-actions {
+    padding-left: 7px;
+    gap: 4px;
+  }
   .pet-focus-banner .mini-btn {
     padding: 4px 8px;
     font-size: 0.72rem;
   }
 
-  /* iPhone: kompakte 1-zeilige Gedankenblase + knackiger 42px Action-Button */
+  /* iPhone: kompakte 1-zeilige Gedankenblase + knackiger Action-Button nebeneinander */
   .pet-overhead-stack {
     gap: 5px;
   }
   .pet-overhead-stack.has-action {
-    gap: 7px;
+    gap: 6px;
   }
   .pet-thought-text {
-    max-width: 158px;
+    max-width: 146px;
     padding: 4px 9px 4.5px 8px;
     border-radius: 13px;
     font-size: 0.71rem;

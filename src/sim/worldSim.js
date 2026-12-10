@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js?v=22';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=22';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=22';
+} from '../data/catalog.js?v=23';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=23';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=23';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,7 +53,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=22';
+} from './navGraph.js?v=23';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 

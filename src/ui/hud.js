@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=22';
+import * as Catalog from '../data/catalog.js?v=23';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=22';
+} from '../data/catalog.js?v=23';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2452,28 +2452,33 @@ export class HudController {
 
   _ensureFocusBannerControls() {
     if (!this.el.focusBanner) return;
-    const pfbTop = this.el.focusBanner.querySelector('.pfb-top');
-    if (pfbTop && !this.el.pfbFollowBadge) {
-      const badge = document.createElement('span');
-      badge.className = 'pfb-follow-badge';
-      badge.id = 'pfb-follow-badge';
-      badge.textContent = '🎥 Folgt';
-      pfbTop.appendChild(badge);
-      this.el.pfbFollowBadge = badge;
+    // Einheitlicher rechter Aktions-Block (.pfb-actions) – kein doppeltes „🎥 Folgt“ links + „🔓 Frei“ rechts!
+    let actionsWrap = this.el.focusBanner.querySelector('.pfb-actions');
+    if (!actionsWrap) {
+      actionsWrap = document.createElement('div');
+      actionsWrap.className = 'pfb-actions';
+      this.el.focusBanner.appendChild(actionsWrap);
+    }
+    if (this.el.pfbProfileBtn) {
+      this.el.pfbProfileBtn.textContent = '📋 Steckbrief';
+      if (this.el.pfbProfileBtn.parentNode !== actionsWrap) {
+        actionsWrap.appendChild(this.el.pfbProfileBtn);
+      }
     }
     if (!this.el.pfbReleaseBtn) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'mini-btn release';
       btn.id = 'pfb-release-btn';
-      btn.textContent = '🔓 Frei';
-      btn.title = 'Kamera lösen und frei bewegen';
-      if (this.el.pfbOverviewBtn && this.el.pfbOverviewBtn.parentNode === this.el.focusBanner) {
-        this.el.focusBanner.insertBefore(btn, this.el.pfbOverviewBtn);
-      } else {
-        this.el.focusBanner.appendChild(btn);
-      }
+      btn.textContent = '🎥 Lösen';
+      btn.title = 'Kamera folgt diesem Tier – klicken zum freien Bewegen';
+      actionsWrap.appendChild(btn);
       this.el.pfbReleaseBtn = btn;
+    } else if (this.el.pfbReleaseBtn.parentNode !== actionsWrap) {
+      actionsWrap.appendChild(this.el.pfbReleaseBtn);
+    }
+    if (this.el.pfbOverviewBtn && this.el.pfbOverviewBtn.parentNode !== actionsWrap) {
+      actionsWrap.appendChild(this.el.pfbOverviewBtn);
     }
   }
 
@@ -3772,6 +3777,7 @@ export class HudController {
       if (this._lastFocusBannerSig !== '') {
         this._lastFocusBannerSig = '';
         this.el.focusBanner.hidden = true;
+        this.el.momentTicker?.classList.remove('hidden-by-focus');
       }
       return;
     }
@@ -3779,13 +3785,13 @@ export class HudController {
     const roomName = ROOMS[pet.room]?.name || pet.room;
     const moodText = `${emo.emoji} ${emo.label}`;
     const cueText = pet.bodyLanguage || emo.bodyLanguage || pet.actionLabel || 'Schaut sich gemütlich um.';
-    const followState = '🎥 Folgt';
-    const sig = `${pet.id}|${pet.name}|${pet.room}|${moodText}|${cueText}|${followState}`;
+    const sig = `${pet.id}|${pet.name}|${pet.room}|${moodText}|${cueText}`;
     if (this._lastFocusBannerSig === sig) return;
     this._lastFocusBannerSig = sig;
 
     if (this.el.focusBanner.hidden) {
       this.el.focusBanner.hidden = false;
+      this.el.momentTicker?.classList.add('hidden-by-focus');
     }
     if (this.el.pfbIcon.dataset.petId !== pet.id) {
       this.el.pfbIcon.dataset.petId = pet.id;

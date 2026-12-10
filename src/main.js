@@ -1,16 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=22';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=22';
-import { WorldSim } from './sim/worldSim.js?v=22';
-import { HouseBuilder } from './render/houseBuilder.js?v=22';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=22';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=22';
-import * as PetMeshMod from './render/petMesh.js?v=22';
-import { PetMesh } from './render/petMesh.js?v=22';
-import { EffectsManager } from './render/effects.js?v=22';
-import { CameraRig } from './render/cameraRig.js?v=22';
-import { SoundEngine } from './audio/soundEngine.js?v=22';
-import { HudController } from './ui/hud.js?v=22';
+import * as Catalog from './data/catalog.js?v=23';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=23';
+import { WorldSim } from './sim/worldSim.js?v=23';
+import { HouseBuilder } from './render/houseBuilder.js?v=23';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=23';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=23';
+import * as PetMeshMod from './render/petMesh.js?v=23';
+import { PetMesh } from './render/petMesh.js?v=23';
+import { EffectsManager } from './render/effects.js?v=23';
+import { CameraRig } from './render/cameraRig.js?v=23';
+import { SoundEngine } from './audio/soundEngine.js?v=23';
+import { HudController } from './ui/hud.js?v=23';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },

@@ -17,9 +17,10 @@ import {
   HIDE_SPOTS,
   PHOTO_COMMISSIONS,
   WORLD_LOCATIONS,
-  SOUVENIRS
-} from '../data/catalog.js?v=29';
-import { NAV_SURFACE_NODES } from './navGraph.js?v=29';
+  SOUVENIRS,
+  DIY_RECIPES
+} from '../data/catalog.js?v=30';
+import { NAV_SURFACE_NODES } from './navGraph.js?v=30';
 
 export const ROOM_FURNITURE_CAP = {
   living: 9,
@@ -103,7 +104,10 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'loftTent',
     'loftCushions',
     'loftMobile',
-    'herbTable'
+    'herbTable',
+    'bakeryDisplay',
+    'bubbleFountain',
+    'mossTerrarium'
   ]),
   dog: new Set([
     'plushBed',
@@ -117,7 +121,10 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'livingRug',
     'loftTent',
     'loftCushions',
-    'loftMobile'
+    'loftMobile',
+    'bakeryDisplay',
+    'bubbleFountain',
+    'mossTerrarium'
   ]),
   rabbit: new Set([
     'catPlant',
@@ -130,7 +137,10 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'livingRug',
     'loftTent',
     'loftCushions',
-    'herbTable'
+    'herbTable',
+    'bakeryDisplay',
+    'bubbleFountain',
+    'mossTerrarium'
   ]),
   hamster: new Set([
     'hamsterWheel',
@@ -140,7 +150,10 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'livingRug',
     'loftTent',
     'loftCushions',
-    'herbTable'
+    'herbTable',
+    'bakeryDisplay',
+    'bubbleFountain',
+    'mossTerrarium'
   ]),
   bird: new Set([
     'birdPerch',
@@ -149,7 +162,10 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'sunRug',
     'bookshelf',
     'loftMobile',
-    'herbTable'
+    'herbTable',
+    'bakeryDisplay',
+    'bubbleFountain',
+    'mossTerrarium'
   ])
 };
 
@@ -281,7 +297,8 @@ export const HIDE_SPOT_MAP = new Map((HIDE_SPOTS || []).map((s) => [s.id, s]));
 export const PHOTO_COMMISSION_MAP = new Map((PHOTO_COMMISSIONS || []).map((c) => [c.id, c]));
 export const WORLD_LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
 export const SOUVENIR_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
-export { WORLD_LOCATIONS, SOUVENIRS };
+export const DIY_RECIPE_MAP = new Map((DIY_RECIPES || []).map((r) => [r.id, r]));
+export { WORLD_LOCATIONS, SOUVENIRS, DIY_RECIPES };
 export const STARTER_TRACK_IDS = ['pfoten_morgen', 'kuechen_bossa'];
 
 export function getMusicTrackCatalog() {

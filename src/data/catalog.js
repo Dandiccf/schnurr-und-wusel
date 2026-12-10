@@ -712,6 +712,46 @@ export const SHOP_ITEMS = [
     allowedRooms: ['loft', 'living', 'bedroom', 'atelier'],
     desc: 'Schwingender Spielbogen mit Federn und Wollknäuel – animiert Katzen, Hunde und Vögel zum Spielen.'
   },
+  // 3 exklusive selbst gebastelte DIY-Souvenir-Möbel (nur über Bastel-Werkbank aus Ausflugs-Souvenirs!)
+  {
+    id: 'bakeryDisplay',
+    name: 'Mini-Keks-Etagere',
+    category: 'furniture',
+    craftOnly: true,
+    topic: 'bowl',
+    icon: '🥐',
+    price: 90,
+    currency: 'coins',
+    radius: 0.42,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
+    desc: 'Zweistöckige Holz-Etagere mit ofenfrischen Mini-Croissants fürs Wohnzimmer – exklusiv aus dem Knusper-Keks-Korb gebastelt!'
+  },
+  {
+    id: 'bubbleFountain',
+    name: 'Duft-Seifenblasen-Schale',
+    category: 'furniture',
+    craftOnly: true,
+    topic: 'toy',
+    icon: '🫧',
+    price: 90,
+    currency: 'coins',
+    radius: 0.42,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Schillernde Pastell-Spa-Schale mit schwebenden Seifenblasen – exklusiv aus dem Duft-Seifenblasen-Set gebastelt!'
+  },
+  {
+    id: 'mossTerrarium',
+    name: 'Wald-Moos-Kugel',
+    category: 'furniture',
+    craftOnly: true,
+    topic: 'sun',
+    icon: '🌿',
+    price: 90,
+    currency: 'coins',
+    radius: 0.42,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Gemütliche Glas-Kuppel mit Filz-Moos, Mini-Pilzen & warmen Glühwürmchen – exklusiv aus dem Wald-Schatz-Beutel gebastelt!'
+  },
   // Tier-Accessoires (direkt in 3D tragbar!)
   {
     id: 'bandanaRed',
@@ -1202,7 +1242,7 @@ export const RELATIONSHIP_TIERS = [
   { min: 92, id: 'inseparable', label: 'Unzertrennlich', icon: '💕', color: '#df6b8a' }
 ];
 
-// 19 sammelbare Entdecker-Sticker für das Wusel-Stickeralbum
+// 21 sammelbare Entdecker-Sticker für das Wusel-Stickeralbum
 export const STICKERS = [
   { id: 'first_trick', category: 'tricks', icon: '🎓', title: 'Erster Trick-Star', hint: 'Bringe einem Tier seinen ersten Trick bei.', rewardCoins: 12, rewardBells: 0 },
   { id: 'trick_master', category: 'tricks', icon: '🌟', title: 'Zirkus-Direktor', hint: 'Meistere einen Trick auf Stufe 3 oder lerne 4 Tricks.', rewardCoins: 20, rewardBells: 1 },
@@ -1222,7 +1262,9 @@ export const STICKERS = [
   { id: 'four_seasons', category: 'world', icon: '🌸', title: 'Jahreszeiten-Sammler', hint: 'Erlebe alle 4 Jahreszeiten (Frühling, Sommer, Herbst, Winter).', rewardCoins: 20, rewardBells: 1 },
   { id: 'mystery_parcel', category: 'world', icon: '📦', title: 'Überraschungs-Post', hint: 'Öffne ein geheimnisvolles Paket vor deiner Haustür.', rewardCoins: 15, rewardBells: 0 },
   { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 18, rewardBells: 1 },
-  { id: 'bakery_buddy', category: 'world', icon: '🥐', title: 'Kleine Bäcker-Pfote', hint: 'Deinen ersten gemeinsamen Ausflug in die Bäckerei Krümel erlebt!', rewardCoins: 20, rewardBells: 0 }
+  { id: 'bakery_buddy', category: 'world', icon: '🥐', title: 'Kleine Bäcker-Pfote', hint: 'Deinen ersten gemeinsamen Ausflug in die Bäckerei Krümel erlebt!', rewardCoins: 20, rewardBells: 0 },
+  { id: 'salon_star', category: 'world', icon: '✂️', title: 'Salon-Star', hint: 'Einen fröhlichen Wohlfühl-Besuch im Pfoten-Salon „Locke & Glanz“ erlebt!', rewardCoins: 24, rewardBells: 0 },
+  { id: 'forest_explorer', category: 'world', icon: '🌲', title: 'Wald-Entdecker', hint: 'Gemeinsam den geheimnisvollen Flüsterwald & Bachlauf erkundet!', rewardCoins: 26, rewardBells: 0 }
 ];
 
 // 4 dynamische Überraschungs-Events im Haus & Garten
@@ -1871,11 +1913,12 @@ export const WORLD_LOCATIONS = [
     name: 'Pfoten-Salon „Locke & Glanz“',
     shortName: 'Friseur',
     icon: '✂️',
-    subtitle: 'Schaumbad, Föhn-Wind & schicke Schleifen (Phase 2)',
-    playable: false,
-    comingPhase: 2,
-    minHouseLevel: 3,
-    accent: '#e882a8'
+    subtitle: 'Schaumbad, Föhn-Wind & Glanz-Styling bei Friseurin Flora!',
+    playable: true,
+    minHouseLevel: 2,
+    rewardHint: '28–48 🪙 · 🫧 Blasen-Set',
+    accent: '#e882a8',
+    souvenirId: 'salonBubbleSet'
   },
   {
     id: 'forest',
@@ -1883,11 +1926,12 @@ export const WORLD_LOCATIONS = [
     name: 'Flüsterwald & Bachlauf',
     shortName: 'Flüsterwald',
     icon: '🌲',
-    subtitle: 'Spuren schnüffeln, Glühwürmchen & Waldschätze (Phase 2)',
-    playable: false,
-    comingPhase: 2,
-    minHouseLevel: 4,
-    accent: '#5e9c6f'
+    subtitle: 'Spuren schnüffeln, Bach-Brücke, Igel, Frosch & Glühwürmchen!',
+    playable: true,
+    minHouseLevel: 3,
+    rewardHint: '30–50 🪙 · 🌲 Wald-Schatz',
+    accent: '#5e9c6f',
+    souvenirId: 'forestTreasurePouch'
   },
   {
     id: 'forestCabin',
@@ -1926,5 +1970,59 @@ export const SOUVENIRS = [
     happinessBoost: 0.22,
     hungerReduce: 0.28,
     bondBoost: 3.5
+  },
+  {
+    id: 'salonBubbleSet',
+    name: 'Duft-Seifenblasen-Set',
+    icon: '🫧',
+    fromLocation: 'salon',
+    desc: 'Zaubert eine schillernde Seifenblasen-Party für alle Tiere daheim – oder bastle eine Seifenblasen-Schale!',
+    happinessBoost: 0.24,
+    hygieneBoost: 0.30,
+    bondBoost: 3.5
+  },
+  {
+    id: 'forestTreasurePouch',
+    name: 'Wald-Schatz-Beutel',
+    icon: '🌲',
+    fromLocation: 'forest',
+    desc: 'Duftendes Moos, Eicheln & Waldblumen zum Schnüffeln daheim – oder zum Basteln einer Wald-Moos-Kugel!',
+    happinessBoost: 0.24,
+    playBoost: 0.28,
+    bondBoost: 3.5
+  }
+];
+
+// 3 klare 1-Souvenir-DIY-Bastelrezepte für exklusive Ausflugs-Möbel
+export const DIY_RECIPES = [
+  {
+    id: 'craft_bakery_display',
+    itemId: 'bakeryDisplay',
+    name: 'Mini-Keks-Etagere',
+    icon: '🥐',
+    souvenirId: 'bakeryCookieBasket',
+    souvenirCount: 1,
+    coins: 25,
+    desc: 'Zweistöckige Holz-Etagere mit ofenfrischen Mini-Croissants fürs Wohnzimmer!'
+  },
+  {
+    id: 'craft_bubble_fountain',
+    itemId: 'bubbleFountain',
+    name: 'Duft-Seifenblasen-Schale',
+    icon: '🫧',
+    souvenirId: 'salonBubbleSet',
+    souvenirCount: 1,
+    coins: 25,
+    desc: 'Schillernde Pastell-Spa-Schale mit schwebenden Seifenblasen!'
+  },
+  {
+    id: 'craft_moss_terrarium',
+    itemId: 'mossTerrarium',
+    name: 'Wald-Moos-Kugel',
+    icon: '🌿',
+    souvenirId: 'forestTreasurePouch',
+    souvenirCount: 1,
+    coins: 25,
+    desc: 'Gemütliche Glas-Kuppel mit Filz-Moos, Mini-Pilzen & warmen Glühwürmchen!'
   }
 ];

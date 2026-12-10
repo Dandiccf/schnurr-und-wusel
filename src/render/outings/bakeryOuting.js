@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { PetMesh } from '../petMesh.js?v=29';
+import { PetMesh } from '../petMesh.js?v=30';
 import {
   createFeltTexture,
   createFeltBumpMap,
@@ -11,7 +11,7 @@ import {
   tagTree,
   setShadows,
   disposeObject3D
-} from '../house/houseHelpers.js?v=29';
+} from '../house/houseHelpers.js?v=30';
 
 // --- Kleine Mathe-Helfer ---
 
@@ -830,7 +830,7 @@ export class BakeryOutingScene {
       new THREE.BoxGeometry(9.46, 0.16, 0.22),
       this._mats.woodWarm
     );
-    topFrontBeam.position.set(0, wallH + 0.06, 2.95);
+    topFrontBeam.position.set(0, wallH + 0.44, 2.95);
     room.add(topBackBeam, topFrontBeam);
 
     // --- Großes sonniges Sprossenfenster an der Rückwand ---

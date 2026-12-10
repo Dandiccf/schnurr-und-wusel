@@ -1,12 +1,14 @@
 // Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, Orte & Ausflüge sowie Souvenir-Korb
 
-import { WORLD_LOCATIONS } from '../data/catalog.js?v=29';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=30';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=29';
+} from './hudViewModels.js?v=30';
+
+const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 
 export function renderWorldMapSheet(hud, bodyEl) {
   if (!hud || !bodyEl) return;
@@ -37,6 +39,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
           ${pets.map((pet) => {
             const isSelected = pet.id === selectedPetId;
             const accMeta = getPetAccessoryMeta(pet.accessory);
+            const fav = typeof sim?.getPetFavoriteOuting === 'function' ? sim.getPetFavoriteOuting(pet) : null;
             return `
               <button
                 type="button"
@@ -44,7 +47,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
                 aria-checked="${isSelected ? 'true' : 'false'}"
                 class="wm-pet-option${isSelected ? ' selected' : ''}"
                 data-wm-pet="${escapeHtml(pet.id)}"
-                title="${escapeHtml(pet.name)} mitnehmen"
+                title="${escapeHtml(pet.name)} mitnehmen${fav ? ` (Liebt ${fav.label})` : ''}"
               >
                 <span class="wm-pet-avatar" style="border-color:${escapeHtml(pet.coat || '#e5cba4')}">
                   ${createPetAvatarSvg(pet)}
@@ -52,6 +55,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
                   ${isSelected ? '<span class="wm-pet-check" aria-hidden="true">✓</span>' : ''}
                 </span>
                 <span class="wm-pet-name">${escapeHtml(pet.name)}</span>
+                ${fav ? `<span class="wm-pet-fav">♥ ${escapeHtml(fav.icon)}</span>` : ''}
               </button>
             `;
           }).join('')}
@@ -156,11 +160,57 @@ export function renderWorldMapSheet(hud, bodyEl) {
     `
     : '';
 
+  // Abschnitt 4: Mini-Bastel-Ecke (DIY-Deko aus Ausflugs-Souvenirs)
+  const recipes = Array.isArray(DIY_RECIPES) ? DIY_RECIPES : [];
+  const coinsNow = Math.floor(sim?.coins || 0);
+  const diyHtml = recipes.length
+    ? `
+      <section class="wm-section wm-diy-card" aria-label="Mini-Bastel-Ecke">
+        <div class="wm-section-head">
+          <h3 class="wm-section-title">🎨 Mini-Bastel-Ecke</h3>
+          <span class="wm-count-pill">Souvenir → 3D-Deko</span>
+        </div>
+        <div class="wm-diy-grid">
+          ${recipes.map((r) => {
+            const reqSouvenir = SOUVENIR_CATALOG_MAP.get(r.souvenirId);
+            const haveSouvenir = typeof sim?.getSouvenirCount === 'function' ? sim.getSouvenirCount(r.souvenirId) : 0;
+            const needSouvenir = r.souvenirCount || 1;
+            const costCoins = r.coins || 0;
+            const storedCount = typeof sim?.getStoredFurnitureCount === 'function' ? sim.getStoredFurnitureCount(r.itemId) : 0;
+            const canCraft = haveSouvenir >= needSouvenir && coinsNow >= costCoins;
+            return `
+              <article class="wm-diy-item${canCraft ? ' is-ready' : ''}">
+                <div class="wm-diy-top">
+                  <span class="wm-diy-icon" aria-hidden="true">${escapeHtml(r.icon || '🎨')}</span>
+                  <div class="wm-diy-meta">
+                    <strong class="wm-diy-name">${escapeHtml(r.name)}</strong>
+                    <span class="wm-diy-req">
+                      ${escapeHtml(reqSouvenir?.icon || '🎁')} ${haveSouvenir}/${needSouvenir} ${escapeHtml(reqSouvenir?.name || 'Souvenir')} · ${costCoins} 🪙
+                    </span>
+                  </div>
+                </div>
+                <p class="wm-diy-desc">${escapeHtml(r.desc || '')}</p>
+                <div class="wm-diy-actions">
+                  ${canCraft
+                    ? `<button type="button" class="sheet-btn btn-gold full wm-craft-btn" data-wm-craft="${escapeHtml(r.id)}">🎨 Jetzt basteln!</button>`
+                    : (storedCount > 0
+                      ? `<button type="button" class="sheet-btn btn-sage full wm-place-diy-btn" data-wm-place="${escapeHtml(r.itemId)}">📦 Im Lager (${storedCount}) · Aufstellen</button>`
+                      : `<span class="wm-badge is-soon">${haveSouvenir < needSouvenir ? `Hole ${escapeHtml(reqSouvenir?.icon || '🎁')} beim Ausflug` : `Noch ${costCoins - coinsNow} 🪙`}</span>`)}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
   bodyEl.innerHTML = `
     <div class="wm-sheet">
       ${petPickerHtml}
       ${locationsHtml}
       ${souvenirsHtml}
+      ${diyHtml}
     </div>
   `;
 
@@ -189,6 +239,23 @@ export function renderWorldMapSheet(hud, bodyEl) {
       const souvenirId = btn.dataset.wmSouvenir;
       if (!souvenirId) return;
       hud.actions?.onUseSouvenir?.(souvenirId);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-wm-craft]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const recipeId = btn.dataset.wmCraft;
+      if (!recipeId) return;
+      hud.actions?.onCraftDiy?.(recipeId);
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-wm-place]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const itemId = btn.dataset.wmPlace;
+      if (!itemId) return;
+      hud.closeSheet?.();
+      hud.actions?.onStartPlace?.(itemId);
     });
   });
 }

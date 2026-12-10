@@ -6,7 +6,7 @@ import {
   QUEST_TEMPLATES,
   HOUSE_EVENTS,
   STARTER_CHOICES
-} from '../data/catalog.js?v=29';
+} from '../data/catalog.js?v=30';
 import {
   getOnboardingData,
   coinIcon,
@@ -27,8 +27,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=29';
-import { hudSheetMethods } from './hudSheets.js?v=29';
+} from './hudViewModels.js?v=30';
+import { hudSheetMethods } from './hudSheets.js?v=30';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -955,9 +955,9 @@ export class HudController {
 
     // Großer taktiler Haupt-Aktions-Button
     if (this.el.outingCtaBtn) {
-      const ctaText = isDone
-        ? '🎉 Keks-Korb mitnehmen & heim!'
-        : (state.stepCta || '🥖 Weiter backen');
+      const ctaText = state.stepCta || (isDone
+        ? '🎉 Mitbringsel mitnehmen & heim!'
+        : '✨ Weiter');
       this.el.outingCtaBtn.textContent = ctaText;
       this.el.outingCtaBtn.classList.toggle('is-done', isDone);
     }

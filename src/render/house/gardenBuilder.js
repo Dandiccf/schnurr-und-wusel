@@ -7,7 +7,7 @@ import {
   createDigSignTexture,
   createSkyGlowTexture,
   createStarSpriteTexture
-} from './houseHelpers.js?v=29';
+} from './houseHelpers.js?v=30';
 
 export const gardenMethods = {
   _buildGarden() {

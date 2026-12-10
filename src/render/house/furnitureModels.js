@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { ROOMS } from '../../data/catalog.js?v=29';
+import { ROOMS } from '../../data/catalog.js?v=30';
 import { createFeltTexture } from '../textures.js';
 import {
   ITEM_MAP,
@@ -7,7 +7,7 @@ import {
   setShadows,
   disposeObject3D,
   createRoundedRectShape
-} from './houseHelpers.js?v=29';
+} from './houseHelpers.js?v=30';
 
 export const furnitureModelsMethods = {
   _buildLivingRug(x = 0, y = 0, z = 0) {
@@ -1420,6 +1420,409 @@ export const furnitureModelsMethods = {
         break;
       }
 
+      case 'bakeryDisplay': {
+        // 🥐 Mini-Keks-Etagere: Zweistöckige gedrechselte Holz-Etagere mit Croissants, Brezeln, Pfoten-Keksen, Glashaube & Schleife
+        const pastryGold = new THREE.MeshStandardMaterial({ color: '#d88d3b', roughness: 0.54 });
+        const pastryCrust = new THREE.MeshStandardMaterial({ color: '#b06024', roughness: 0.58 });
+        const cookieMat = new THREE.MeshStandardMaterial({ color: '#e0a552', roughness: 0.62 });
+        const chocoMat = new THREE.MeshStandardMaterial({ color: '#593118', roughness: 0.36 });
+        const saltMat = new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.85 });
+        const bowMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#ef8e86', '#d66f68', false),
+          bumpMap: bump,
+          bumpScale: 0.025,
+          roughness: 0.88
+        });
+        const clocheGlass = new THREE.MeshPhysicalMaterial({
+          color: '#eef8ff',
+          roughness: 0.08,
+          metalness: 0.02,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        });
+
+        // Gedrechselter Holz-Standfuß & Mittel-Spindel
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.07, 18), m.woodDark);
+        foot.position.y = 0.035;
+        const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 18), m.woodWarm);
+        footRing.rotation.x = Math.PI / 2;
+        footRing.position.y = 0.07;
+        const lowerSpindle = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.058, 0.16, 12), m.woodWarm);
+        lowerSpindle.position.y = 0.14;
+        const upperSpindle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.22, 12), m.woodWarm);
+        upperSpindle.position.y = 0.34;
+        const spindleBead = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), m.woodLight);
+        spindleBead.position.y = 0.33;
+
+        // Untere & obere Holz-Servierplatten mit sanft erhöhtem Rand
+        const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.29, 0.036, 22), m.woodLight);
+        tier1.position.y = 0.22;
+        const tier1Rim = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.016, 8, 24), m.woodWarm);
+        tier1Rim.rotation.x = Math.PI / 2;
+        tier1Rim.position.y = 0.236;
+
+        const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.032, 20), m.woodLight);
+        tier2.position.y = 0.44;
+        const tier2Rim = new THREE.Mesh(new THREE.TorusGeometry(0.212, 0.014, 8, 22), m.woodWarm);
+        tier2Rim.rotation.x = Math.PI / 2;
+        tier2Rim.position.y = 0.454;
+
+        group.add(foot, footRing, lowerSpindle, upperSpindle, spindleBead, tier1, tier1Rim, tier2, tier2Rim);
+
+        // Kleine 3D-Croissant-Hilfsfunktion
+        const makeMiniCroissant = (cx, cy, cz, ry) => {
+          const cr = new THREE.Group();
+          cr.position.set(cx, cy, cz);
+          cr.rotation.y = ry;
+          const mid = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), pastryGold);
+          mid.scale.set(1.25, 0.78, 0.92);
+          cr.add(mid);
+          for (const side of [-1, 1]) {
+            const horn = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), pastryGold);
+            horn.scale.set(1.1, 0.7, 0.85);
+            horn.position.set(side * 0.045, -0.005, 0.018);
+            horn.rotation.y = side * -0.45;
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.04, 7), pastryCrust);
+            tip.position.set(side * 0.072, -0.01, 0.042);
+            tip.rotation.set(0.6, side * -0.6, side * -1.1);
+            cr.add(horn, tip);
+          }
+          return cr;
+        };
+
+        // Kleine 3D-Brezel-Hilfsfunktion
+        const makeMiniPretzel = (px, py, pz, ry) => {
+          const pr = new THREE.Group();
+          pr.position.set(px, py, pz);
+          pr.rotation.y = ry;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.014, 7, 16), pastryCrust);
+          ring.rotation.x = Math.PI / 2;
+          const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.065, 4, 6), pastryCrust);
+          armL.rotation.set(Math.PI / 2, 0, 0.68);
+          armL.position.set(0, 0.008, 0.004);
+          const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.065, 4, 6), pastryCrust);
+          armR.rotation.set(Math.PI / 2, 0, -0.68);
+          armR.position.set(0, 0.008, 0.004);
+          pr.add(ring, armL, armR);
+          for (const [sx, sz] of [[-0.025, -0.02], [0.028, -0.015], [0.0, 0.032]]) {
+            const s = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.01), saltMat);
+            s.position.set(sx, 0.018, sz);
+            pr.add(s);
+          }
+          return pr;
+        };
+
+        // Kleiner 3D-Pfoten-Keks
+        const makePawCookie = (kx, ky, kz, ry) => {
+          const ck = new THREE.Group();
+          ck.position.set(kx, ky, kz);
+          ck.rotation.y = ry;
+          const biscuit = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.018, 12), cookieMat);
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 6), chocoMat);
+          pad.scale.set(1.1, 0.42, 1.0);
+          pad.position.set(0, 0.011, 0.008);
+          ck.add(biscuit, pad);
+          for (const [tx, tz] of [[-0.022, -0.018], [0, -0.025], [0.022, -0.018]]) {
+            const toe = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), chocoMat);
+            toe.scale.set(1.0, 0.45, 1.0);
+            toe.position.set(tx, 0.011, tz);
+            ck.add(toe);
+          }
+          return ck;
+        };
+
+        // Untere Platte bestücken (2 Croissants, 2 Brezeln, 2 Pfoten-Kekse)
+        group.add(
+          makeMiniCroissant(-0.18, 0.268, 0.09, 0.4),
+          makeMiniCroissant(0.18, 0.268, -0.08, -2.2),
+          makeMiniPretzel(0.16, 0.252, 0.14, 0.5),
+          makeMiniPretzel(-0.17, 0.252, -0.13, -0.7),
+          makePawCookie(0.0, 0.248, 0.2, 0.1),
+          makePawCookie(0.01, 0.248, -0.2, 2.9)
+        );
+
+        // Obere Platte bestücken (Pfoten-Kekse & goldenes Mini-Croissant unter der Glashaube!)
+        group.add(
+          makeMiniCroissant(0.0, 0.486, -0.02, 0.2),
+          makePawCookie(-0.095, 0.466, 0.085, 0.35),
+          makePawCookie(0.098, 0.466, 0.075, -0.45)
+        );
+
+        // Durchsichtige Mini-Glashaube + gedrechselter Messing-Knauf
+        const cloche = new THREE.Mesh(
+          new THREE.SphereGeometry(0.195, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+          clocheGlass
+        );
+        cloche.position.y = 0.456;
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), m.brass);
+        finial.position.y = 0.662;
+        const finialNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.026, 8), m.brass);
+        finialNeck.position.y = 0.645;
+        group.add(cloche, finialNeck, finial);
+
+        // Süße rosa Stoff-Schleife an der Vorderseite des Holz-Ständers
+        const bowGroup = new THREE.Group();
+        bowGroup.position.set(0, 0.35, 0.048);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), bowMat);
+        bowGroup.add(knot);
+        for (const side of [-1, 1]) {
+          const loop = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), bowMat);
+          loop.scale.set(1.25, 0.72, 0.45);
+          loop.position.set(side * 0.038, 0.008, 0.004);
+          loop.rotation.z = side * 0.28;
+          const tail = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.068, 0.008), bowMat);
+          tail.position.set(side * 0.024, -0.042, 0.004);
+          tail.rotation.z = side * 0.24;
+          bowGroup.add(loop, tail);
+        }
+        group.add(bowGroup);
+        break;
+      }
+
+      case 'bubbleFountain': {
+        // 🫧 Duft-Seifenblasen-Schale: Pastell-türkise Keramik-Schale auf Holzfüßchen mit schimmerndem Wasser & 5 Mini-Seifenblasen
+        const ceramicTurquoise = new THREE.MeshStandardMaterial({
+          color: '#7ed3d4',
+          roughness: 0.24,
+          metalness: 0.06
+        });
+        const ceramicInner = new THREE.MeshStandardMaterial({
+          color: '#b4eceb',
+          roughness: 0.28,
+          metalness: 0.04
+        });
+        const waterMat = new THREE.MeshStandardMaterial({
+          color: '#9cf0f4',
+          emissive: new THREE.Color('#4ab9cc'),
+          emissiveIntensity: 0.34,
+          roughness: 0.12,
+          metalness: 0.08,
+          transparent: true,
+          opacity: 0.88
+        });
+
+        // 4 gedrechselte warme Holzfüßchen + kleiner Holz-Standring
+        const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.024, 8, 22), m.woodWarm);
+        footRing.rotation.x = Math.PI / 2;
+        footRing.position.y = 0.095;
+        group.add(footRing);
+
+        const legGeo = new THREE.CylinderGeometry(0.028, 0.022, 0.11, 10);
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          const leg = new THREE.Mesh(legGeo, m.woodWarm);
+          leg.position.set(Math.cos(a) * 0.21, 0.055, Math.sin(a) * 0.21);
+          leg.rotation.z = -Math.cos(a) * 0.14;
+          leg.rotation.x = Math.sin(a) * 0.14;
+          group.add(leg);
+        }
+
+        // Pastell-türkise gerundete Keramik-Schale
+        const bowlOuter = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 22, 14, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58),
+          ceramicTurquoise
+        );
+        bowlOuter.scale.set(1.06, 0.72, 1.06);
+        bowlOuter.position.y = 0.31;
+        const bowlRim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.028, 10, 26), m.ceramicCream);
+        bowlRim.rotation.x = Math.PI / 2;
+        bowlRim.position.y = 0.34;
+        const bowlInner = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.11, 22), ceramicInner);
+        bowlInner.position.y = 0.26;
+        group.add(bowlOuter, bowlRim, bowlInner);
+
+        // Schimmernde Duft-Wasseroberfläche & sanfter Wellenring
+        const waterDisc = new THREE.Mesh(new THREE.CircleGeometry(0.295, 22), waterMat);
+        waterDisc.rotation.x = -Math.PI / 2;
+        waterDisc.position.y = 0.325;
+        const rippleRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.11, 0.132, 22),
+          new THREE.MeshBasicMaterial({
+            color: '#e8feff',
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false
+          })
+        );
+        rippleRing.rotation.x = -Math.PI / 2;
+        rippleRing.position.y = 0.332;
+        group.add(waterDisc, rippleRing);
+
+        // Kleine schwimmende Pastell-Blütenblättchen im Duftwasser
+        const petalMat = new THREE.MeshStandardMaterial({ color: '#f8bdd0', roughness: 0.65 });
+        for (const [px, pz, ry] of [[-0.14, 0.08, 0.4], [0.15, -0.06, 1.8], [0.02, 0.16, 2.6]]) {
+          const pet = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), petalMat);
+          pet.scale.set(1.35, 0.22, 0.85);
+          pet.position.set(px, 0.334, pz);
+          pet.rotation.y = ry;
+          group.add(pet);
+        }
+
+        // 5 schwebende schillernde Mini-Seifenblasen-Kugeln über der Schale (sanft wiegend über swayPivot!)
+        const bubblePivot = new THREE.Group();
+        bubblePivot.position.set(0, 0.34, 0);
+        const bubbleSpecs = [
+          { pos: [-0.09, 0.14, 0.05], r: 0.068, tint: '#d4f6ff', em: '#7ce2f5' },
+          { pos: [0.11, 0.21, -0.04], r: 0.056, tint: '#ffe0f2', em: '#f29ed0' },
+          { pos: [-0.02, 0.31, -0.03], r: 0.074, tint: '#dcfce8', em: '#8ee6b8' },
+          { pos: [0.08, 0.39, 0.06], r: 0.048, tint: '#e4deff', em: '#b3a3ff' },
+          { pos: [-0.11, 0.44, -0.02], r: 0.042, tint: '#fff2cc', em: '#ffd97a' }
+        ];
+        const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+        for (const bs of bubbleSpecs) {
+          const bMat = new THREE.MeshPhysicalMaterial({
+            color: bs.tint,
+            emissive: new THREE.Color(bs.em),
+            emissiveIntensity: 0.28,
+            roughness: 0.06,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.48,
+            depthWrite: false
+          });
+          const bubble = new THREE.Mesh(new THREE.SphereGeometry(bs.r, 14, 12), bMat);
+          bubble.position.set(bs.pos[0], bs.pos[1], bs.pos[2]);
+
+          const speck = new THREE.Mesh(new THREE.SphereGeometry(bs.r * 0.22, 6, 5), glintMat);
+          speck.position.set(-bs.r * 0.32, bs.r * 0.36, bs.r * 0.36);
+          bubble.add(speck);
+          bubblePivot.add(bubble);
+        }
+        group.add(bubblePivot);
+        animData.swayPivot = bubblePivot;
+        break;
+      }
+
+      case 'mossTerrarium': {
+        // 🌿 Wald-Moos-Kugel: Gedrechselter Holz-Sockel, durchscheinende Glaskuppel, Filz-Moos, 2 rote Holz-Pilze & Glühwürmchen-Pünktchen
+        const mossMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#5fa34b', '#3f7634', false),
+          bumpMap: bump,
+          bumpScale: 0.038,
+          roughness: 0.94
+        });
+        const mossLightMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#7ec05a', '#5a943e', false),
+          bumpMap: bump,
+          bumpScale: 0.032,
+          roughness: 0.92
+        });
+        const capRedMat = new THREE.MeshStandardMaterial({ color: '#d9483b', roughness: 0.58 });
+        const stemCreamMat = new THREE.MeshStandardMaterial({ color: '#f8edd8', roughness: 0.82 });
+        const domeGlassMat = new THREE.MeshPhysicalMaterial({
+          color: '#ecf8f2',
+          roughness: 0.08,
+          metalness: 0.02,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        });
+        const fireflyMat = new THREE.MeshStandardMaterial({
+          color: '#fff4b0',
+          emissive: new THREE.Color('#ffbe3d'),
+          emissiveIntensity: 1.55,
+          roughness: 0.2
+        });
+
+        // Gedrechselter warmer Holz-Sockel mit Messing-Zierring
+        const baseLow = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.075, 22), m.woodDark);
+        baseLow.position.y = 0.038;
+        const baseMid = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.285, 0.06, 22), m.woodWarm);
+        baseMid.position.y = 0.105;
+        const brassRim = new THREE.Mesh(new THREE.TorusGeometry(0.258, 0.015, 8, 24), m.brass);
+        brassRim.rotation.x = Math.PI / 2;
+        brassRim.position.y = 0.136;
+        group.add(baseLow, baseMid, brassRim);
+
+        // Sattes weiches Filz-Moos-Hügelchen + kleine Moos-Polster & Bachkiesel innen
+        const mainMoss = new THREE.Mesh(
+          new THREE.SphereGeometry(0.235, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          mossMat
+        );
+        mainMoss.scale.set(1.0, 0.58, 1.0);
+        mainMoss.position.y = 0.132;
+        group.add(mainMoss);
+
+        for (const [mx, my, mz, r] of [
+          [-0.09, 0.2, 0.08, 0.082],
+          [0.1, 0.19, -0.05, 0.075],
+          [0.01, 0.21, -0.09, 0.068]
+        ]) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mossLightMat);
+          puff.scale.set(1.15, 0.62, 1.05);
+          puff.position.set(mx, my, mz);
+          group.add(puff);
+        }
+
+        // Winzige Bachkiesel & Mini-Farnblättchen
+        const stoneMat = new THREE.MeshStandardMaterial({ color: '#b8b0a2', roughness: 0.8 });
+        for (const [px, pz, s] of [[0.12, 0.1, 0.032], [0.07, 0.14, 0.024], [-0.14, -0.04, 0.028]]) {
+          const st = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), stoneMat);
+          st.scale.set(1.25, 0.55, 0.95);
+          st.position.set(px, 0.165, pz);
+          group.add(st);
+        }
+
+        // 2 winzige rote Holz-Fliegenpilze mit cremefarbenen Tupfen
+        const shroomSpecs = [
+          { x: -0.06, y: 0.22, z: 0.03, s: 1.05, tilt: 0.1 },
+          { x: 0.075, y: 0.21, z: -0.03, s: 0.78, tilt: -0.14 }
+        ];
+        const spotGeo = new THREE.SphereGeometry(0.011, 6, 5);
+        for (const sh of shroomSpecs) {
+          const mug = new THREE.Group();
+          mug.position.set(sh.x, sh.y, sh.z);
+          mug.scale.setScalar(sh.s);
+          mug.rotation.z = sh.tilt;
+
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.095, 10), stemCreamMat);
+          stem.position.y = 0.045;
+          const cap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.068, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+            capRedMat
+          );
+          cap.scale.set(1.06, 0.74, 1.06);
+          cap.position.y = 0.088;
+          mug.add(stem, cap);
+
+          for (const [dx, dy, dz] of [[0, 0.136, 0], [0.036, 0.118, 0.02], [-0.034, 0.12, 0.018], [0.01, 0.115, -0.038]]) {
+            const dot = new THREE.Mesh(spotGeo, stemCreamMat);
+            dot.scale.set(1, 0.5, 1);
+            dot.position.set(dx, dy, dz);
+            mug.add(dot);
+          }
+          group.add(mug);
+        }
+
+        // Warm-emissive Glühwürmchen-Pünktchen in der Moos-Kugel (0 Lichter!)
+        const ffGeo = new THREE.SphereGeometry(0.014, 7, 6);
+        const fireflyPts = [
+          [-0.08, 0.36, 0.07],
+          [0.09, 0.42, 0.04],
+          [-0.02, 0.47, -0.05],
+          [0.11, 0.31, -0.07],
+          [-0.12, 0.29, -0.03],
+          [0.02, 0.39, 0.11]
+        ];
+        for (const [fx, fy, fz] of fireflyPts) {
+          const ff = new THREE.Mesh(ffGeo, fireflyMat);
+          ff.position.set(fx, fy, fz);
+          group.add(ff);
+        }
+
+        // Sanft durchscheinende Glas-Kuppel + kleiner Messing-Ösenknauf oben
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.255, 22, 16), domeGlassMat);
+        dome.scale.set(1.0, 1.06, 1.0);
+        dome.position.y = 0.335;
+        const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 8, 16), m.brass);
+        topRing.position.y = 0.625;
+        const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 0.022, 12), m.brass);
+        topCap.position.y = 0.598;
+        group.add(dome, topCap, topRing);
+        break;
+      }
+
       default: {
         // Fallback für unbekannte Item-IDs
         const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), m.pillowCream);
@@ -1430,6 +1833,11 @@ export const furnitureModelsMethods = {
     }
 
     setShadows(group, itemId !== 'livingRug', true);
+    group.traverse((child) => {
+      if (child.isMesh && child.material && child.material.transparent && child.material.opacity < 0.7) {
+        child.castShadow = false;
+      }
+    });
     return { group, animData };
   },
 
@@ -1453,7 +1861,10 @@ export const furnitureModelsMethods = {
       herbTable: { icon: '🌿', name: 'Kräutertischchen', desc: 'Runder Landhaus-Beistelltisch mit Basilikum & Schnittlauch' },
       loftCushions: { icon: '🛋️', name: 'Kuschel-Kissenburg', desc: 'Weiche Pastell-Kissenburg zum Entspannen' },
       loftTent: { icon: '🎪', name: 'Kuschel-Tipi', desc: 'Ruhiges Versteck-Zelt für Katzen & müde Entdecker' },
-      loftMobile: { icon: '🧶', name: 'Feder-Spielbogen', desc: 'Schwingendes Wollknäuel-Mobile mit Glöckchen & Filz-Federn' }
+      loftMobile: { icon: '🧶', name: 'Feder-Spielbogen', desc: 'Schwingendes Wollknäuel-Mobile mit Glöckchen & Filz-Federn' },
+      bakeryDisplay: { icon: '🥐', name: 'Mini-Keks-Etagere', desc: 'Zweistöckige gedrechselte Holz-Etagere mit Croissants, Brezeln & Pfoten-Keksen' },
+      bubbleFountain: { icon: '🫧', name: 'Duft-Seifenblasen-Schale', desc: 'Pastell-türkise Keramik-Schale mit schimmerndem Duftwasser & schwebenden Seifenblasen' },
+      mossTerrarium: { icon: '🌿', name: 'Wald-Moos-Kugel', desc: 'Glas-Kuppel auf Holz-Sockel mit Filz-Moos, roten Mini-Pilzen & warmen Glühwürmchen' }
     };
 
     for (const item of list) {
@@ -1618,7 +2029,10 @@ export const furnitureModelsMethods = {
       herbTable: 0.66,
       loftCushions: 0.34,
       loftTent: 0.11,
-      loftMobile: 0.04
+      loftMobile: 0.04,
+      bakeryDisplay: 0.62,
+      bubbleFountain: 0.42,
+      mossTerrarium: 0.56
     };
     const labelMap = {
       cardboardBox: '📦 Lieblings-Pappkarton',
@@ -1636,7 +2050,10 @@ export const furnitureModelsMethods = {
       herbTable: '🌿 Kräutertischchen',
       loftCushions: '🛋️ Kuschel-Kissenburg',
       loftTent: '🎪 Kuschel-Tipi',
-      loftMobile: '🧶 Feder-Spielbogen'
+      loftMobile: '🧶 Feder-Spielbogen',
+      bakeryDisplay: '🥐 Mini-Keks-Etagere',
+      bubbleFountain: '🫧 Duft-Seifenblasen-Schale',
+      mossTerrarium: '🌿 Wald-Moos-Kugel'
     };
     const dropData = {
       room,

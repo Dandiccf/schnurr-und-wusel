@@ -2,10 +2,27 @@
 // Isoliert Beleuchtung, Kamera & Draw-Calls beim Ausflug (z. B. 🥐 Bäckerei Krümel) vollständig.
 
 import * as THREE from '../../vendor/three.module.min.js';
-import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=29';
-import { WORLD_LOCATIONS } from '../data/catalog.js?v=29';
+import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=30';
+import { SalonOutingScene } from '../render/outings/salonOuting.js?v=30';
+import { ForestOutingScene } from '../render/outings/forestOuting.js?v=30';
+import { WORLD_LOCATIONS } from '../data/catalog.js?v=30';
 
 const LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
+
+function createOutingSceneByLocation(locationId, callbacks) {
+  if (locationId === 'salon') return new SalonOutingScene(callbacks);
+  if (locationId === 'forest') return new ForestOutingScene(callbacks);
+  return new BakeryOutingScene(callbacks);
+}
+
+function getOutingBackdropHex(locationId, hour = 14) {
+  if (locationId === 'salon') return '#f3e9f2';
+  if (locationId === 'forest') {
+    const isEvening = typeof hour === 'number' && (hour >= 18 || hour < 6);
+    return isEvening ? '#243248' : '#d6ecf4';
+  }
+  return '#f6ead8';
+}
 
 export class SceneManager {
   constructor({
@@ -201,11 +218,12 @@ export class SceneManager {
       node.visible = false;
     }
 
-    // Hintergrund & Nebel sichern und warmes Bäckerei-Ambiente setzen
+    // Hintergrund & Nebel sichern und passendes Ausflugs-Ambiente setzen
     this._savedBg = this.scene ? this.scene.background : null;
     this._savedFog = this.scene ? this.scene.fog : null;
+    const simHour = Number.isFinite(this.sim?.hour) ? this.sim.hour : 14;
     if (this.scene) {
-      this.scene.background = new THREE.Color('#f6ead8');
+      this.scene.background = new THREE.Color(getOutingBackdropHex(locationId, simHour));
       this.scene.fog = null;
     }
 
@@ -225,15 +243,15 @@ export class SceneManager {
     };
     this._outingElapsed = 0;
 
-    // 3D-Bäckerei-Szene erstellen, initialisieren & in den Scene-Root hängen
-    const outingScene = new BakeryOutingScene({
+    // Passende 3D-Ausflugs-Szene (Bäckerei, Pfoten-Salon oder Flüsterwald) erstellen & einhängen
+    const outingScene = createOutingSceneByLocation(location.id, {
       onStateChange: (state, meta) => this._handleOutingStateChange(state, meta),
       onSound: (soundKind, payload) => this._handleOutingSound(soundKind, payload)
     });
     this.activeOutingScene = outingScene;
     this.mode = 'outing';
 
-    outingScene.init(pet);
+    outingScene.init(pet, { hour: simHour });
     if (this.scene && outingScene.root) {
       this.scene.add(outingScene.root);
     }

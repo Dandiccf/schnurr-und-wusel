@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=29';
+} from '../data/catalog.js?v=30';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,8 +40,8 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=29';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=29';
+} from './hudViewModels.js?v=30';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=30';
 
 export const hudSheetMethods = {
   _getPetCardTab(pet) {
@@ -700,7 +700,13 @@ export const hudSheetMethods = {
     } else if (this.modalSubTab === 'styles') {
       this._renderRoomStylesTab();
     } else if (this.modalSubTab === 'furniture') {
-      const items = SHOP_ITEMS.filter((i) => i.category === 'furniture');
+      const items = SHOP_ITEMS.filter((i) => {
+        if (i.category !== 'furniture') return false;
+        if (i.craftOnly) {
+          return (this.sim.getStoredFurnitureCount?.(i.id) || 0) > 0;
+        }
+        return true;
+      });
       const roomOrder = ['living', 'kitchen', 'garden', 'loft', 'bedroom', 'atelier'];
       const placedList = (Array.isArray(this.sim.furniture) ? [...this.sim.furniture] : []).sort((a, b) => {
         const ia = roomOrder.indexOf(a.room);

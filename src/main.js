@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=29';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=29';
-import { WorldSim } from './sim/worldSim.js?v=29';
-import { HouseBuilder } from './render/houseBuilder.js?v=29';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=29';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=29';
-import * as PetMeshMod from './render/petMesh.js?v=29';
-import { PetMesh } from './render/petMesh.js?v=29';
-import { EffectsManager } from './render/effects.js?v=29';
-import { CameraRig } from './render/cameraRig.js?v=29';
-import { SoundEngine } from './audio/soundEngine.js?v=29';
-import { HudController } from './ui/hud.js?v=29';
-import { createIdleManager } from './app/idleManager.js?v=29';
-import { SceneManager } from './app/sceneManager.js?v=29';
+import * as Catalog from './data/catalog.js?v=30';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=30';
+import { WorldSim } from './sim/worldSim.js?v=30';
+import { HouseBuilder } from './render/houseBuilder.js?v=30';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=30';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=30';
+import * as PetMeshMod from './render/petMesh.js?v=30';
+import { PetMesh } from './render/petMesh.js?v=30';
+import { EffectsManager } from './render/effects.js?v=30';
+import { CameraRig } from './render/cameraRig.js?v=30';
+import { SoundEngine } from './audio/soundEngine.js?v=30';
+import { HudController } from './ui/hud.js?v=30';
+import { createIdleManager } from './app/idleManager.js?v=30';
+import { SceneManager } from './app/sceneManager.js?v=30';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2093,6 +2093,16 @@ const hud = new HudController(sim, {
   onUseSouvenir(souvenirId) {
     sound.unlock();
     handleUseSouvenir(souvenirId);
+  },
+  onCraftDiy(recipeId) {
+    sound.unlock();
+    const res = sim.craftDiyRecipe?.(recipeId);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || 'Dafür fehlt noch ein Souvenir oder ein paar Taler!');
+      return;
+    }
+    hud.closeSheet?.();
   }
 });
 
@@ -3432,6 +3442,7 @@ sim.on('furnitureApproved', (ev = {}) => {
 sim.on('outingCompleted', (ev = {}) => {
   if (!ev) return;
   const petName = ev.petName || 'Dein Liebling';
+  const locId = ev.locationId || 'bakery';
   const locName = ev.locationName || 'Bäckerei Krümel';
   const stars = Math.max(1, Math.min(3, Math.round(Number(ev.stars) || 3)));
   const coins = Math.max(0, Math.floor(Number(ev.coins) || 0));
@@ -3446,32 +3457,73 @@ sim.on('outingCompleted', (ev = {}) => {
   const rewardParts = [];
   if (coins > 0) rewardParts.push(`+${coins} 🪙`);
   if (bells > 0) rewardParts.push(`+${bells} 🔔`);
-  if (souvenir) rewardParts.push(`${souvenir.icon || '🥐'} ${souvenir.name}`);
+  if (souvenir) rewardParts.push(`${souvenir.icon || '🎁'} ${souvenir.name}`);
+  if (ev.favoriteBonus) rewardParts.push('💕 Lieblingsort!');
 
-  const mischiefNote = mischiefCount > 0
-    ? ` und dabei ${mischiefCount}× süßen Mehl-Schabernack angestellt`
-    : '';
-  const subtitle = `${petName} hat in ${locName} (${'★'.repeat(stars)}) duftende Pfoten-Kekse gebacken${mischiefNote}! Alle daheim schnuppern schon begeistert.`;
+  let eyebrow = '🥐 Ausflug abgeschlossen!';
+  let revealTitle = 'Ofenfrische Beute!';
+  let accent = 'gold';
+  let subtitle = `${petName} hat in ${locName} (${'★'.repeat(stars)}) duftende Pfoten-Kekse gebacken${mischiefCount > 0 ? ` und ${mischiefCount}× süßen Schabernack angestellt` : ''}!`;
+  let primaryLabel = souvenirId ? '🐾 Keks-Korb jetzt verteilen!' : '🏡 Willkommen daheim!';
+
+  if (locId === 'salon') {
+    eyebrow = '✂️ Wohlfühl-Besuch abgeschlossen!';
+    revealTitle = 'Flauschig & glänzend!';
+    accent = 'rose';
+    subtitle = `${petName} strahlt nach dem Besuch im ${locName} (${'★'.repeat(stars)}) mit schimmerndem Glanz-Fell${mischiefCount > 0 ? ` und ${mischiefCount}× lustigem Schaum-Spaß` : ''}!`;
+    primaryLabel = souvenirId ? '🫧 Blasen-Party daheim starten!' : '🏡 Willkommen daheim!';
+  } else if (locId === 'forest') {
+    eyebrow = '🌲 Wald-Abenteuer abgeschlossen!';
+    revealTitle = 'Geheimer Wald-Schatz!';
+    accent = 'mint';
+    subtitle = `${petName} hat im ${locName} (${'★'.repeat(stars)}) geheimnisvolle Spuren & Schätze entdeckt${mischiefCount > 0 ? ` und ${mischiefCount}× Wald-Freunde gegrüßt` : ''}!`;
+    primaryLabel = souvenirId ? '🌲 Wald-Schatz daheim schnüffeln!' : '🏡 Willkommen daheim!';
+  }
 
   const petObj = ev.petId ? sim.getPetById?.(ev.petId) : sim.pets[0];
   const confettiPos = petObj ? [petObj.x, (petObj.y ?? 0) + 0.85, petObj.z] : null;
 
   const revealed = hud.showCelebrationReveal?.({
-    eyebrow: '🥐 Ausflug abgeschlossen!',
-    icon: souvenir?.icon || '🥐',
-    title: 'Ofenfrische Beute!',
+    eyebrow,
+    icon: souvenir?.icon || '🎁',
+    title: revealTitle,
     subtitle,
     rewardPill: rewardParts.join(' · '),
-    accent: 'gold',
-    primaryLabel: souvenirId ? '🐾 Keks-Korb jetzt verteilen!' : '🏡 Willkommen daheim!',
+    accent,
+    primaryLabel,
     onPrimary: souvenirId ? () => handleUseSouvenir(souvenirId) : null,
-    secondaryLabel: souvenirId ? 'Für später aufheben' : null,
+    secondaryLabel: souvenirId ? '🎨 Fürs Basteln aufheben' : null,
     soundKind: 'fanfare',
     confettiPos
   });
   if (!revealed) {
     sound.playBell();
-    hud.toast(`🥐 Ausflug abgeschlossen! ${rewardParts.join(' · ')}`, 'reward');
+    hud.toast(`${eyebrow} ${rewardParts.join(' · ')}`, 'reward');
+  }
+  hud.refreshAll();
+});
+
+sim.on('diyCrafted', (ev = {}) => {
+  if (!ev) return;
+  hud.bumpCurrency?.('coins');
+  const itemName = ev.itemName || ev.recipe?.name || 'Selbstgebastelte Deko';
+  const icon = ev.icon || ev.recipe?.icon || '🎨';
+  const itemId = ev.itemId || ev.recipe?.itemId || null;
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🎨 Mini-Bastel-Ecke',
+    icon,
+    title: `${itemName} fertig!`,
+    subtitle: `Dein selbstgebasteltes Erinnerungsstück wartet kostenlos in deinem 📦 Möbel-Lager!`,
+    rewardPill: `📦 1× im Lager · 0 🪙`,
+    accent: 'mint',
+    primaryLabel: itemId ? '📦 Direkt im Haus aufstellen!' : '✨ Wunderbar!',
+    onPrimary: itemId ? () => hud.actions?.onStartPlace?.(itemId) : null,
+    secondaryLabel: itemId ? 'Im Lager behalten' : null,
+    soundKind: 'fanfare'
+  });
+  if (!revealed) {
+    sound.playBell();
+    hud.toast(`🎨 ${itemName} gebastelt & kostenlos im 📦 Lager!`, 'reward');
   }
   hud.refreshAll();
 });

@@ -555,6 +555,7 @@ export function isKitchenSurfaceNode(node) {
 export function getStaticObstaclesForRoom(room, opts = {}) {
   const ignoreStairs = Boolean(opts?.ignoreStairs || opts?.isStairs || opts?.ignoreWhenStairs);
   const ignoreIds = opts?.ignoreIds || null;
+  const extraObstacles = Array.isArray(opts?.extraObstacles) ? opts.extraObstacles : null;
   const result = [];
   for (const obs of STATIC_OBSTACLES) {
     if (obs.room !== room) continue;
@@ -565,6 +566,18 @@ export function getStaticObstaclesForRoom(room, opts = {}) {
       }
     }
     result.push(obs);
+  }
+  if (extraObstacles && extraObstacles.length > 0) {
+    for (const obs of extraObstacles) {
+      if (!obs) continue;
+      if (obs.room && obs.room !== room) continue;
+      if (ignoreIds && obs.id) {
+        if (ignoreIds instanceof Set ? ignoreIds.has(obs.id) : Array.isArray(ignoreIds) && ignoreIds.includes(obs.id)) {
+          continue;
+        }
+      }
+      result.push(obs);
+    }
   }
   return result;
 }
@@ -1021,6 +1034,23 @@ export function computeStaticDetour(room, x1, z1, x2, z2, petRadius = 0.45, boun
   }
 
   return best;
+}
+
+export function computeObstacleDetour(
+  room,
+  x1,
+  z1,
+  x2,
+  z2,
+  petRadius = 0.45,
+  bounds = null,
+  extraObstacles = [],
+  opts = {}
+) {
+  return computeStaticDetour(room, x1, z1, x2, z2, petRadius, bounds, {
+    ...opts,
+    extraObstacles
+  });
 }
 
 // -----------------------------------------------------------------------------

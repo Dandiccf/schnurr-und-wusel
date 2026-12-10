@@ -1,16 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=21';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=21';
-import { WorldSim } from './sim/worldSim.js?v=21';
-import { HouseBuilder } from './render/houseBuilder.js?v=21';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=21';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=21';
-import * as PetMeshMod from './render/petMesh.js?v=21';
-import { PetMesh } from './render/petMesh.js?v=21';
-import { EffectsManager } from './render/effects.js?v=21';
-import { CameraRig } from './render/cameraRig.js?v=21';
-import { SoundEngine } from './audio/soundEngine.js?v=21';
-import { HudController } from './ui/hud.js?v=21';
+import * as Catalog from './data/catalog.js?v=22';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=22';
+import { WorldSim } from './sim/worldSim.js?v=22';
+import { HouseBuilder } from './render/houseBuilder.js?v=22';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=22';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=22';
+import * as PetMeshMod from './render/petMesh.js?v=22';
+import { PetMesh } from './render/petMesh.js?v=22';
+import { EffectsManager } from './render/effects.js?v=22';
+import { CameraRig } from './render/cameraRig.js?v=22';
+import { SoundEngine } from './audio/soundEngine.js?v=22';
+import { HudController } from './ui/hud.js?v=22';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1024,9 +1024,78 @@ const hud = new HudController(sim, {
   onFocusMailbox() {
     sound.unlock();
     sound.playPop();
-    cameraRig.setOverview();
-    hud.setActiveViewPill('overview');
-    hud.setActivePetIndicator(null);
+    focusMailboxPoint(9.0);
+  },
+  onFocusHouseEvent(eventId) {
+    sound.unlock();
+    sound.playPop();
+    focusHouseEvent(eventId);
+  },
+  onStatusAlertClick(kind, target = null, meta = null) {
+    sound.unlock();
+    sound.playPop();
+    if (kind === 'bowls') {
+      cameraRig.focusWorldPoint(2.3, 0.4, -2.0, { dist: 9.5, roomId: 'kitchen' });
+      sim.notifyPlayerRoomChange?.('kitchen');
+      hud.setActiveViewPill('kitchen');
+      hud.setActivePetIndicator(null);
+      effects.spawnSparkles([2.3, 0.55, -2.0], 10, '#ffd966');
+      return;
+    }
+    if (kind === 'litter') {
+      cameraRig.focusWorldPoint(5.2, 0.35, -1.6, { dist: 9.5, roomId: 'kitchen' });
+      sim.notifyPlayerRoomChange?.('kitchen');
+      hud.setActiveViewPill('kitchen');
+      hud.setActivePetIndicator(null);
+      effects.spawnSparkles([5.2, 0.5, -1.6], 10, '#8fe3b5');
+      return;
+    }
+    if (kind === 'mischiefProp') {
+      const props = Array.isArray(sim.mischiefProps) ? sim.mischiefProps : [];
+      const propId = meta?.propId || target;
+      const roomHint = meta?.roomId || (ROOMS[target] ? target : null);
+      const prop =
+        (propId && props.find((p) => String(p.id) === String(propId))) ||
+        (roomHint && props.find((p) => p.room === roomHint)) ||
+        props[0] ||
+        null;
+      if (prop && Number.isFinite(prop.x) && Number.isFinite(prop.z)) {
+        const py = Number.isFinite(prop.y) ? prop.y : (ROOMS[prop.room]?.floorY ?? 0);
+        cameraRig.focusWorldPoint(prop.x, py + 0.3, prop.z, {
+          dist: 9.0,
+          roomId: prop.room && ROOMS[prop.room] ? prop.room : null
+        });
+        if (prop.room && ROOMS[prop.room]) {
+          sim.notifyPlayerRoomChange?.(prop.room);
+          hud.setActiveViewPill(prop.room);
+        } else {
+          hud.setActiveViewPill('overview');
+        }
+        hud.setActivePetIndicator(null);
+        effects.spawnSparkles([prop.x, py + 0.45, prop.z], 14, '#ffe07d');
+        hud.toast('✨ Tippe direkt auf die glitzernde Stelle, um aufzuräumen!');
+      } else {
+        const fallbackRoom = roomHint && ROOMS[roomHint] ? roomHint : 'living';
+        cameraRig.focusRoom(fallbackRoom);
+        hud.setActiveViewPill(fallbackRoom);
+        hud.setActivePetIndicator(null);
+      }
+      return;
+    }
+    if (kind === 'mailbox') {
+      focusMailboxPoint(9.0);
+      return;
+    }
+    if (kind === 'vet' && target) {
+      const pet = sim.getPetById(target);
+      if (pet) {
+        cameraRig.focusPet(pet.id, pet);
+        sim.notifyPlayerFocus?.(pet.id, cameraRig.camera.position);
+        hud.setActivePetIndicator(pet);
+        hud.setActiveViewPill(pet.room);
+      }
+      return;
+    }
   },
   onPickUpPet(petId) {
     sound.unlock();
@@ -2487,16 +2556,79 @@ function syncHouseEventVisuals(force = false) {
   }
 }
 
+function getMysteryParcelWorldPos() {
+  const p = house.mysteryParcelGroup?.position || null;
+  const x = Number.isFinite(p?.x) ? p.x : 4.6;
+  const y = Number.isFinite(p?.y) ? Math.max(0.45, p.y + 0.4) : 0.45;
+  const z = Number.isFinite(p?.z) ? p.z : 4.8;
+  return { x, y, z };
+}
+
+function focusMailboxPoint(dist = 9.0) {
+  const mp = sim.neighborhood?.getState?.()?.mailbox?.pos;
+  const mx = Number.isFinite(mp?.x) ? mp.x : 6.15;
+  const my = Number.isFinite(mp?.y) && mp.y > 0.2 ? mp.y : 1.0;
+  const mz = Number.isFinite(mp?.z) ? mp.z : 5.7;
+  cameraRig.focusWorldPoint(mx, my, mz, { dist });
+  effects.spawnSparkles([mx, my + 0.25, mz], 10, '#ffe07d');
+  hud.setActiveViewPill('overview');
+  hud.setActivePetIndicator(null);
+}
+
+function focusCloseUpIfOverview(x, y, z, { dist = 9.2, roomId = null } = {}) {
+  if (cameraRig.getMode?.() !== 'overview') return;
+  cameraRig.focusWorldPoint(x, y, z, { dist, roomId });
+  if (roomId && ROOMS[roomId]) {
+    sim.notifyPlayerRoomChange?.(roomId);
+    hud.setActiveViewPill(roomId);
+  }
+  hud.setActivePetIndicator(null);
+}
+
+function focusHouseEvent(eventIdOverride = null) {
+  const ev = sim.activeHouseEvent;
+  const evId = eventIdOverride || ev?.id || null;
+  if (!evId) return false;
+  if (evId === 'mysteryParcel') {
+    const pp = getMysteryParcelWorldPos();
+    cameraRig.focusWorldPoint(pp.x, pp.y, pp.z, { dist: 9.5 });
+    effects.spawnSparkles([pp.x, pp.y + 0.25, pp.z], 14, '#ffe07d');
+    hud.setActiveViewPill('overview');
+    hud.setActivePetIndicator(null);
+    return true;
+  }
+  if (evId === 'goldenButterflies') {
+    const gardenUnlocked = Boolean(sim.unlockedRooms?.has('garden'));
+    cameraRig.focusWorldPoint(13.2, 1.1, -0.4, {
+      dist: 12.0,
+      roomId: gardenUnlocked ? 'garden' : null
+    });
+    sim.notifyPlayerRoomChange?.('garden');
+    hud.setActiveViewPill(gardenUnlocked ? 'garden' : 'overview');
+    hud.setActivePetIndicator(null);
+    return true;
+  }
+  if (evId === 'fenceFestival') {
+    cameraRig.focusWorldPoint(11.5, 0.9, 4.6, { dist: 11.5 });
+    effects.spawnSparkles([11.5, 1.2, 4.6], 10, '#ffd966');
+    hud.setActiveViewPill('overview');
+    hud.setActivePetIndicator(null);
+    return true;
+  }
+  if (evId === 'shootingStars') {
+    cameraRig.setPreset('house');
+    hud.setActiveViewPill('overview');
+    hud.setActivePetIndicator(null);
+    return true;
+  }
+  return false;
+}
+
 function handleClaimHouseEvent(eventIdOverride = null) {
   sound.unlock();
   const ev = sim.activeHouseEvent;
   const evId = eventIdOverride || ev?.id || null;
-  if (evId === 'goldenButterflies') {
-    cameraRig.focusRoom('garden');
-    sim.notifyPlayerRoomChange?.('garden');
-    hud.setActiveViewPill('garden');
-    hud.setActivePetIndicator(null);
-  }
+  focusHouseEvent(evId);
   const res = sim.claimActiveHouseEvent?.();
   if (res?.ok) {
     const finalId = res.eventId || evId;
@@ -2519,17 +2651,20 @@ function handleClaimHouseEvent(eventIdOverride = null) {
       title = 'Dein Wunsch wird wahr!';
       subtitle = res.message || 'Eine glitzernde Sternschnuppe hat dir ein Geschenk gebracht!';
     } else if (finalId === 'mysteryParcel') {
+      const pp = getMysteryParcelWorldPos();
       house.setMysteryParcelVisible?.(false);
-      confettiPos = [6.0, 1.0, 5.2];
+      confettiPos = [pp.x, pp.y + 0.55, pp.z];
       eyebrow = '🎁 Überraschungs-Paket!';
       icon = '🎁';
       title = 'Paket ausgepackt!';
       subtitle = res.message || 'Was für eine tolle Überraschung vor deiner Haustür!';
     } else if (finalId === 'goldenButterflies') {
-      confettiPos = [11.0, 1.25, 0.2];
+      confettiPos = [13.2, 1.35, -0.4];
       eyebrow = '🦋 Garten-Zauber!';
       icon = meta.icon || '🦋';
       title = meta.title || 'Goldene Schmetterlinge!';
+    } else if (finalId === 'fenceFestival') {
+      confettiPos = [11.5, 1.35, 4.6];
     }
 
     const rewards = [];
@@ -2657,25 +2792,46 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
   hud.refreshAll();
 });
 
-function playTownSound(kind) {
+function playTownSound(kind, x = null, y = null, z = null) {
+  const hasPos = typeof x === 'number' && Number.isFinite(x) && typeof z === 'number' && Number.isFinite(z);
+  const py = typeof y === 'number' && Number.isFinite(y) ? y : 0;
+
   if (kind === 'birdChirp' || kind === 'roofBird') {
-    if (typeof sound.playPetSound === 'function') sound.playPetSound('bird', 'happy', 'happy');
+    if (typeof sound.playPetSound === 'function') sound.playPetSound('bird', 'happy');
     else sound.playBell?.();
+    if (hasPos) {
+      const sc = projectToScreen(x, py + 0.85, z);
+      if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, '🐦 Tschilp!', 'heart');
+    }
   } else if (kind === 'catMeow' || kind === 'strayCat') {
-    if (typeof sound.playPetSound === 'function') sound.playPetSound('cat', 'greet', 'curious');
+    if (typeof sound.playPetSound === 'function') sound.playPetSound('cat', 'happy');
     else sound.playPop?.();
+    if (hasPos) {
+      const sc = projectToScreen(x, py + 0.95, z);
+      if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, '🐈 Miau!', 'heart');
+    }
   } else if (kind === 'dogBark' || kind === 'walkerDog') {
-    if (typeof sound.playPetSound === 'function') sound.playPetSound('dog', 'play', 'playful');
-    else sound.playPop?.();
+    if (typeof sound.playPetSound === 'function') {
+      sound.playPetSound('dog', 'excited');
+      setTimeout(() => {
+        sound.playPetSound('dog', 'playful');
+      }, 220);
+    } else {
+      sound.playPop?.();
+    }
+    if (hasPos) {
+      const sc = projectToScreen(x, py + 1.15, z);
+      if (sc.visible) hud.spawnFloatingText(sc.x, sc.y, '🐕 Wau-Wau!', 'heart');
+    }
   }
 }
 
-sim.on('townAmbienceSound', ({ kind } = {}) => {
-  playTownSound(kind);
+sim.on('townAmbienceSound', ({ kind, x, y, z } = {}) => {
+  playTownSound(kind, x, y, z);
 });
 
-sim.on('townAnimalSound', ({ kind } = {}) => {
-  playTownSound(kind);
+sim.on('townAnimalSound', ({ kind, x, y, z } = {}) => {
+  playTownSound(kind, x, y, z);
 });
 
 sim.on('treatEaten', ({ x, y, z } = {}) => {
@@ -4157,6 +4313,7 @@ function executeSpecialInteractable(inter) {
   }
   if (inter.interact === 'loftMobile') {
     lastMobileFxMs = performance.now();
+    focusCloseUpIfOverview(-5.25, 5.05, 0.55, { dist: 9.2, roomId: 'loft' });
     sim.triggerLoftMobile?.();
     house.triggerLoftMobileSwing?.(1.1);
     sound.playMobileJingle?.();
@@ -4166,6 +4323,7 @@ function executeSpecialInteractable(inter) {
   }
   if (inter.interact === 'musicbox') {
     lastMusicBoxFxMs = performance.now();
+    focusCloseUpIfOverview(0.75, 4.95, -1.75, { dist: 9.2, roomId: 'loft' });
     const res = sim.toggleLoftMusicBox?.();
     const active = Boolean(res?.active ?? sim.loftMusicBoxActive);
     house.setMusicBoxActive?.(active);
@@ -4183,6 +4341,7 @@ function executeSpecialInteractable(inter) {
     const res = sim.triggerSecretCloset?.();
     house.pulseSecretCloset?.();
     const pt = inter.point || { x: -7.5, y: 9.2, z: -1.8 };
+    focusCloseUpIfOverview(pt.x, pt.y ?? 9.2, pt.z, { dist: 9.2, roomId: 'bedroom' });
     effects.spawnSparkles([pt.x, (pt.y ?? 9.2) + 0.3, pt.z], 14, '#ffe07d');
     sound.playBell();
     if (res?.coins > 0) {
@@ -4200,6 +4359,7 @@ function executeSpecialInteractable(inter) {
     const active = res?.active !== undefined ? Boolean(res.active) : Boolean(sim.bubbleMachineActive ?? true);
     house.setBubbleMachineActive?.(active);
     const pt = inter.point || { x: 2.35, y: 9.1, z: -1.35 };
+    focusCloseUpIfOverview(pt.x, pt.y ?? 9.1, pt.z, { dist: 9.2, roomId: 'atelier' });
     effects.spawnSoapBubbles?.([pt.x, (pt.y ?? 9.1) + 0.35, pt.z], 10);
     sound.playPop();
     const msg = res?.message || res?.text || (active
@@ -4212,6 +4372,7 @@ function executeSpecialInteractable(inter) {
   if (inter.interact === 'starTelescope') {
     const res = sim.triggerStarTelescope?.();
     const pt = inter.point || { x: 3.9, y: 9.4, z: -1.4 };
+    focusCloseUpIfOverview(pt.x, pt.y ?? 9.4, pt.z, { dist: 9.2, roomId: 'atelier' });
     effects.spawnSparkles([pt.x, (pt.y ?? 9.4) + 0.4, pt.z], 16, '#b8d8ff');
     sound.playBell();
     if (res?.coins > 0) {
@@ -4243,7 +4404,7 @@ function executeSpecialInteractable(inter) {
       if (res.message) hud.toast(res.message, 'reward');
       hud.refreshAll();
     } else {
-      playTownSound(inter.animalKind);
+      playTownSound(inter.animalKind, pt?.x, pt?.y, pt?.z);
       if (res?.message) hud.toast(res.message);
     }
     return true;
@@ -4252,6 +4413,20 @@ function executeSpecialInteractable(inter) {
     const res = sim.requestNeighborhoodShopGoodie?.(inter.shopId);
     const pt = inter.point || { x: 0, y: 1.5, z: 4.5 };
     if (res?.ok) {
+      const shopFocusMap = {
+        bakery: { x: -7.5, y: 1.0, z: 3.8, dist: 16.5 },
+        iceCream: { x: -9.5, y: 1.0, z: 4.5, dist: 17.5 },
+        florist: { x: 20.5, y: 1.0, z: 3.5, dist: 17.5 }
+      };
+      const sf = shopFocusMap[inter.shopId] || {
+        x: Number.isFinite(pt?.x) ? pt.x : 0,
+        y: 1.0,
+        z: Number.isFinite(pt?.z) ? pt.z : 4.2,
+        dist: 16.5
+      };
+      cameraRig.focusWorldPoint(sf.x, sf.y, sf.z, { dist: sf.dist });
+      hud.setActiveViewPill('overview');
+      hud.setActivePetIndicator(null);
       sound.playBell();
       effects.spawnSparkles([pt.x, (pt.y ?? 1.2) + 0.6, pt.z], 14, '#ffe07d');
       hud.toast(
@@ -4283,6 +4458,7 @@ function executeSpecialInteractable(inter) {
       (mailText || res.coins > 0 || res.bells > 0 || res.letter || res.mail || res.collected || res === true)
     );
     if (hasMail) {
+      focusMailboxPoint(9.5);
       neighborhood.triggerMailboxOpen?.();
       sound.playBell();
       effects.spawnSparkles([6.15, 1.15, 5.7], 12, '#ffe07d');

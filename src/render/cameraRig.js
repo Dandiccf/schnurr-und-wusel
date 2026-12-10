@@ -26,7 +26,7 @@ const OVERVIEW_UPPER_PITCH = Math.atan2(
 const WORLD_TARGET_BOUNDS = {
   minX: -10.0,
   maxX: 18.0,
-  minY: 0.6,
+  minY: 0.3,
   maxY: 12.2,
   minZ: -3.0,
   maxZ: 4.0
@@ -34,8 +34,8 @@ const WORLD_TARGET_BOUNDS = {
 
 // Erweiterte Overview-Pan-Grenzen für die gesamte „Schnurr-Allee“ (Bäckerei bis Blumen-Cottage & Straße)
 const OVERVIEW_PAN_BOUNDS = {
-  minX: -14.5,
-  maxX: 16.5,
+  minX: -15.5,
+  maxX: 18.5,
   minY: WORLD_TARGET_BOUNDS.minY - OVERVIEW_BASE_TARGET.y,
   maxY: WORLD_TARGET_BOUNDS.maxY - OVERVIEW_BASE_TARGET.y,
   minZ: -4.5,
@@ -334,6 +334,87 @@ export class CameraRig {
   }
 
   /**
+   * Gleitet die Kamera sanft auf einen beliebigen 3D-Weltpunkt (z. B. Paket vor der Tür,
+   * Briefkasten, Futternäpfe, Katzenklo, Unfug-Spur, Nachbarschafts-Laden oder Garten-Event).
+   * Bleibt im nahtlosen Zoom-Modus und skaliert im Hochformat harmonisch mit `_getRoomAspectScale()`.
+   */
+  focusWorldPoint(x, y, z, { dist = 10.5, roomId = null, yaw = 0, pitch = null } = {}) {
+    const tx = Number(x);
+    const ty = Number(y);
+    const tz = Number(z);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty) || !Number.isFinite(tz)) {
+      return false;
+    }
+
+    const reqDist = Number.isFinite(Number(dist)) ? Number(dist) : 10.5;
+    const reqYaw = Number.isFinite(Number(yaw)) ? Number(yaw) : 0;
+
+    this._panVel.set(0, 0, 0);
+    this._panActiveThisFrame = false;
+    this._introActive = false;
+    this._focusPetId = null;
+    this._pendingPetFrontYaw = false;
+
+    const validRoom = Boolean(roomId && ROOMS[roomId] && ROOMS[roomId].camera3D);
+    const insideRoomBounds =
+      tx >= WORLD_TARGET_BOUNDS.minX &&
+      tx <= WORLD_TARGET_BOUNDS.maxX &&
+      ty >= WORLD_TARGET_BOUNDS.minY &&
+      ty <= WORLD_TARGET_BOUNDS.maxY &&
+      tz >= WORLD_TARGET_BOUNDS.minZ &&
+      tz <= WORLD_TARGET_BOUNDS.maxZ;
+
+    if (validRoom && insideRoomBounds && reqDist <= 15.5) {
+      const room = ROOMS[roomId];
+      this._mode = 'room';
+      this._prevNonCozyMode = 'room';
+      this._activeRoom = roomId;
+
+      this._roomBaseTarget.set(...room.camera3D.target);
+      this._roomPan.set(
+        tx - this._roomBaseTarget.x,
+        ty - this._roomBaseTarget.y,
+        tz - this._roomBaseTarget.z
+      );
+      this._clampPanForBase(this._roomBaseTarget, this._roomPan);
+
+      this._roomDist = THREE.MathUtils.clamp(reqDist, 2.6, 15.5);
+      const targetPitch = Number.isFinite(Number(pitch)) ? Number(pitch) : 0.28;
+      this._roomPitch = THREE.MathUtils.clamp(targetPitch, PITCH_MIN, PITCH_MAX);
+      this._roomYaw = THREE.MathUtils.clamp(reqYaw, -0.58, 0.58);
+      return true;
+    }
+
+    // Außenbereich / Straße / Nachbarschaft / Weiter Fokus: nahtloser Overview-Zoom auf den Weltpunkt
+    const base = this._getActiveOverviewBase();
+    this._mode = 'overview';
+    this._prevNonCozyMode = 'overview';
+    this._activeRoom = null;
+
+    this._overviewPan.set(
+      tx - base.target.x,
+      ty - base.target.y,
+      tz - base.target.z
+    );
+    this._clampOverviewPan();
+
+    const clampedDist = THREE.MathUtils.clamp(reqDist, 4.8, 36.0);
+    const desiredWorldDist = clampedDist * this._getRoomAspectScale();
+    const overviewDenom = Math.max(1e-4, base.dist * this._getOverviewAspectScale());
+    this._overviewZoom = THREE.MathUtils.clamp(
+      desiredWorldDist / overviewDenom,
+      0.20,
+      1.95
+    );
+
+    const defaultPitch = clampedDist <= 13.0 ? 0.30 : 0.33;
+    const targetPitch = Number.isFinite(Number(pitch)) ? Number(pitch) : defaultPitch;
+    this._overviewPitch = THREE.MathUtils.clamp(targetPitch, 0.14, 0.85);
+    this._overviewYaw = THREE.MathUtils.clamp(reqYaw, -0.58, 0.58);
+    return true;
+  }
+
+  /**
    * Berechnet den idealen ¾-Front-Blickwinkel auf das Tier innerhalb der sicheren
    * vorderen Puppenhaus-Halbkugel (yaw ∈ [-0.85, +0.85]).
    * Steht das Tier mit dem Rücken zur offenen Hausfront, wählen wir weich seitlich-vorn
@@ -561,7 +642,7 @@ export class CameraRig {
     const ROOM_MIN_DIST = 2.6;
     const ROOM_MAX_DIST = 15.5;
     const ROOM_STEP = 1.15;
-    const OVERVIEW_MIN_ZOOM = 0.24;
+    const OVERVIEW_MIN_ZOOM = 0.20;
     const OVERVIEW_MAX_ZOOM = 1.95;
     const OVERVIEW_STEP = 0.14;
 

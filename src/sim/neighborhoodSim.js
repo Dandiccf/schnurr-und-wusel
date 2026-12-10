@@ -161,49 +161,49 @@ const POSTCARD_POOL = [
   {
     sender: 'Bäckerin Clara',
     text: 'Frisch aus dem Ofen der Bäckerei Krümel: liebe Grüße & ein paar Glückstaler für eure Fellnasen!',
-    coins: 15,
+    coins: 4,
     happinessBonus: 0.08
   },
   {
     sender: 'Nachbar Otto',
     text: 'Euer Sonnengarten blüht so herrlich – da bleibt jeder an der Schnurr-Allee lächelnd stehen!',
-    coins: 14,
+    coins: 4,
     happinessBonus: 0.07
   },
   {
     sender: 'Oma Helga',
     text: 'Aus dem Rosengarten sende ich ganz viele Streicheleinheiten für all eure lieben Schützlinge!',
-    coins: 16,
+    coins: 5,
     happinessBonus: 0.09
   },
   {
     sender: 'Mina, Leo & Tobi',
     text: 'Wir haben eure Tiere mit bunter Straßenkreide gemalt – sie sind die süßesten im ganzen Dorf!',
-    coins: 18,
+    coins: 6,
     happinessBonus: 0.1
   },
   {
     sender: 'Bürgermeister Brummel',
     text: 'Urkunde für das gemütlichste Tierhaus der Schnurr-Allee – weiter so mit der tollen Pflege!',
-    coins: 17,
+    coins: 5,
     happinessBonus: 0.08
   },
   {
     sender: 'Gärtnerin Flora',
     text: 'Ein kleiner Brief mit vierblättrigem Glücksklee und sonnigen Gartengrüßen für eure Bande!',
-    coins: 13,
+    coins: 3,
     happinessBonus: 0.07
   },
   {
     sender: 'Dr. Sonnenschein',
     text: 'Beim Vorbeispazieren gesehen: So glänzendes Fell und fröhliche Augen – ein echtes Vorbild!',
-    coins: 15,
+    coins: 5,
     happinessBonus: 0.09
   },
   {
     sender: 'Briefträger Opa Emil',
     text: 'Mein liebster Stopp auf der ganzen Runde ist immer euer Gartenzaun! Herzliche Dorfgrüße!',
-    coins: 12,
+    coins: 3,
     happinessBonus: 0.08
   }
 ];
@@ -966,7 +966,7 @@ export class NeighborhoodSim {
             v._complimentGiven = true;
             const pool = FENCE_COMPLIMENTS[nearbyPet.species] || FENCE_COMPLIMENTS.default;
             const quote = pickRandom(pool);
-            const coins = randInt(7, 10);
+            const coins = randInt(2, 3);
             const fullSpeech = `${v.name}: ${quote}`;
             this._setSpeech(v, '💕', fullSpeech, 5.5);
             events.push({
@@ -1994,6 +1994,13 @@ export class NeighborhoodSim {
           c._peekZ = randRange(5.86, 5.98);
           c._peekDone = false;
           c._peekTimer = 0;
+          c._walkObsDone = false;
+          const catWalkLines = [
+            'Oh, hier duftet es nach Katzenminze…',
+            'Schöner Garten – ob da ein Sonnenplatz frei ist?',
+            'Mal schauen, wer heute am Fenster sitzt!'
+          ];
+          this._setSpeech(c, '🐈', pickRandom(catWalkLines), 4.6);
         }
       }
       return;
@@ -2042,6 +2049,11 @@ export class NeighborhoodSim {
         this._setSpeech(c, '🐈', 'Miau? Wer schnurrt denn da drinnen?', 4.8);
         events.push({ type: 'neighborCatMeow', x: c.x, z: c.z });
         return;
+      }
+
+      if (c._peekDone && !c._walkObsDone && Math.abs(c.x - c._peekX) > 4.2) {
+        c._walkObsDone = true;
+        this._setSpeech(c, '🐈', 'Gemütliches Haus – bis bald, ihr Schnurrer!', 4.0);
       }
 
       if ((c._dir > 0 && c.x >= 24.5) || (c._dir < 0 && c.x <= -24.5)) {
@@ -2126,6 +2138,12 @@ export class NeighborhoodSim {
           dw._barksRemaining = 0;
           dw._barkCooldown = 0;
           dw._barkPulse = 0;
+          const dogWalkLines = [
+            'Schnüffel… hier riecht’s nach Spielkameraden!',
+            'Gleich sind wir am bunten Tierhaus!',
+            'Bello zieht schon ganz aufgeregt an der Leine!'
+          ];
+          this._setSpeech(dw, '🐕', pickRandom(dogWalkLines), 4.6);
           this._syncDogWalkerLeash(dt, true);
         }
       }
@@ -2148,7 +2166,7 @@ export class NeighborhoodSim {
           dw.barking = true;
           dw._barkPulse = 0.78;
           dw._barkCooldown = randRange(1.15, 1.65);
-          this._setSpeech(dw, '🐕', 'Wuff! Wuff! Hallo ihr da drinnen!', 3.6);
+          this._setSpeech(dw, '🐕', 'Wau-Wau! Hallo ihr da drinnen!', 3.8);
           events.push({
             type: 'neighborDogBark',
             x: dw.dogX,
@@ -2533,7 +2551,7 @@ export class NeighborhoodSim {
       this.mailbox.latestMail = {
         sender: saved.latestMail.sender,
         text: String(saved.latestMail.text || ''),
-        coins: clamp(Math.floor(Number(saved.latestMail.coins) || 15), 12, 18),
+        coins: clamp(Math.floor(Number(saved.latestMail.coins) || 4), 3, 6),
         happinessBonus: clamp(Number(saved.latestMail.happinessBonus) || 0.08, 0.03, 0.2)
       };
     } else if (this.mailbox.hasUnreadMail) {

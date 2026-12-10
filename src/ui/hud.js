@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=21';
+import * as Catalog from '../data/catalog.js?v=22';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=21';
+} from '../data/catalog.js?v=22';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -4382,12 +4382,13 @@ export class HudController {
 
     el.dataset.eventId = ev.id;
     el.className = `event-banner ui-chrome event-${escapeHtml(ev.id)}`;
+    el.title = 'Klicken, um mit der Kamera direkt hinzufliegen';
     el.innerHTML = `
       <div class="eb-top">
         <span class="eb-icon" aria-hidden="true">${escapeHtml(icon)}</span>
         <div class="eb-copy">
           <div class="eb-head-row">
-            <span class="eb-eyebrow">🎉 Live-Event</span>
+            <span class="eb-eyebrow">🎉 Live-Event · 👀 Hinsehen</span>
             <span class="eb-timer">${remainingSec}s</span>
           </div>
           <div class="eb-title">${escapeHtml(title)}</div>
@@ -4398,6 +4399,11 @@ export class HudController {
       <button type="button" class="sheet-btn btn-gold full eb-cta-btn" id="eb-claim-btn">${escapeHtml(ctaText)}</button>
     `;
     el.hidden = false;
+    el.onclick = (e) => {
+      if (e.target.closest('#eb-claim-btn')) return;
+      e.stopPropagation();
+      this.actions.onFocusHouseEvent?.(ev.id);
+    };
     el.querySelector('#eb-claim-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.actions.onClaimHouseEvent?.(ev.id);
@@ -4406,9 +4412,41 @@ export class HudController {
 
   _executeGoalOrAlertAction(actionType, target = null, meta = null) {
     const act = String(actionType || '').toLowerCase();
+    const metaId = String(meta?.id || '');
+
+    if (
+      act === 'focusmischiefprop' ||
+      act === 'mischiefprop' ||
+      metaId.startsWith('prop_') ||
+      metaId === 'mischief_props'
+    ) {
+      this.closeSheet();
+      const propId = metaId.startsWith('prop_') ? metaId.slice(5) : null;
+      if (typeof this.actions.onStatusAlertClick === 'function') {
+        this.actions.onStatusAlertClick('mischiefProp', propId || target, {
+          ...(meta || {}),
+          propId,
+          roomId: target
+        });
+      } else {
+        const roomId = target && ROOMS[target] ? target : 'living';
+        this.actions.onSelectView?.(roomId);
+      }
+      return;
+    }
+    if (act === 'focusevent' || act === 'event') {
+      this.closeSheet();
+      this.actions.onFocusHouseEvent?.(target || this.sim?.activeHouseEvent?.id || null);
+      return;
+    }
     if (act === 'openpetvet' || act === 'vet') {
       const petId = target || this.sim.pets.find((p) => getPetHealthInfo(p).isAilment)?.id || this.sim.pets[0]?.id;
       if (petId) {
+        if (typeof this.actions.onStatusAlertClick === 'function') {
+          this.actions.onStatusAlertClick('vet', petId, meta);
+        } else {
+          this.actions.onFocusPet?.(petId);
+        }
         this.openPetProfile(petId, 'care');
       } else {
         this.openSheet('pets', 'roster');
@@ -4422,19 +4460,29 @@ export class HudController {
     }
     if (act === 'focusbowls' || act === 'focusbowl' || act === 'bowls' || act === 'refillbowls') {
       this.closeSheet();
-      this.actions.onSelectView?.('kitchen');
+      if (typeof this.actions.onStatusAlertClick === 'function') {
+        this.actions.onStatusAlertClick('bowls', target || 'kitchen', meta);
+      } else {
+        this.actions.onSelectView?.('kitchen');
+      }
       this.toast('🥣 Näpfe in der Küche – klicke auf die Näpfe oder unten auf „Näpfe füllen“!');
       return;
     }
     if (act === 'focuslitter' || act === 'litter' || act === 'cleanlitter') {
       this.closeSheet();
-      this.actions.onSelectView?.('kitchen');
+      if (typeof this.actions.onStatusAlertClick === 'function') {
+        this.actions.onStatusAlertClick('litter', target || 'kitchen', meta);
+      } else {
+        this.actions.onSelectView?.('kitchen');
+      }
       this.toast('🧹 Das Katzenklo in der Küche wartet auf Reinigung (+15 🪙)!');
       return;
     }
     if (act === 'focusmailbox' || act === 'mailbox') {
       this.closeSheet();
-      if (typeof this.actions.onFocusMailbox === 'function') {
+      if (typeof this.actions.onStatusAlertClick === 'function') {
+        this.actions.onStatusAlertClick('mailbox', target, meta);
+      } else if (typeof this.actions.onFocusMailbox === 'function') {
         this.actions.onFocusMailbox();
       } else {
         this.actions.onSelectView?.('overview');

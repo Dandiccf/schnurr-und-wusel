@@ -2455,19 +2455,24 @@ export class PetMind {
       this.neglectLevel = clamp(this.neglectLevel - careRecover * safeDt, 0, 1.0);
     }
 
-    // Immunität (`immunity`, 0..1) & Trägheit (`isLethargic`): sanftes Cozy-Tempo
+    // Immunität (`immunity`, 0..1) & Trägheit (`isLethargic`): realistisches, gemütliches Tempo
+    // Geimpfte & gut gepflegte Tiere bleiben dauerhaft kerngesund; erst echte Vernachlässigung schwächt spürbar.
     if (this.vaccinated) {
       if (this.condition === 'checkupDue') {
-        this.immunity = clamp(this.immunity - 0.0007 * safeDt, 0.58, 1.0);
+        this.immunity = clamp(this.immunity - 0.00018 * safeDt, 0.72, 1.0);
       } else {
-        this.immunity = clamp(this.immunity + 0.010 * safeDt, 0.85, 1.0);
+        this.immunity = clamp(this.immunity + 0.010 * safeDt, 0.90, 1.0);
       }
+    } else if (this.neglectLevel < 0.25 && !inColdGarden && this.condition !== 'checkupDue' && this.careGlow > 0.20) {
+      this.immunity = clamp(this.immunity + 0.00035 * safeDt, 0.15, 0.84);
     } else {
+      const careShield = this.careGlow > 0.20 && this.neglectLevel < 0.35 ? 0.45 : 1.0;
       const immunityDrain =
-        0.0010 +
-        (this.condition === 'checkupDue' ? 0.0015 : 0) +
-        (this.neglectLevel > 0.45 ? 0.0012 : 0) +
-        (inColdGarden ? 0.0008 : 0);
+        (0.00012 +
+          (this.condition === 'checkupDue' ? 0.00018 : 0) +
+          (this.neglectLevel > 0.55 ? 0.00085 : 0) +
+          (inColdGarden ? 0.00030 : 0)) *
+        careShield;
       this.immunity = clamp(this.immunity - immunityDrain * safeDt, 0.15, 1.0);
     }
 

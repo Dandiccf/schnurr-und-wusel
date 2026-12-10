@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js?v=21';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=21';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=21';
+} from '../data/catalog.js?v=22';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=22';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=22';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,7 +53,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=21';
+} from './navGraph.js?v=22';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -259,6 +259,7 @@ export class WorldSim {
     this._proximityCheckAcc = 0;
     this._neighborhoodCheckAcc = 0;
     this._vetCheckAcc = 0;
+    this._globalAilmentCooldownUntil = 0;
     this._starterCheckupTriggered = false;
     this._elevatedOccupants = new Map();
 
@@ -319,7 +320,7 @@ export class WorldSim {
     this._roomLightsManualOff = { loft: false, bedroom: false, atelier: false };
     this._lastLightPhase = (this.hour >= 19 || this.hour < 6) ? 'night' : 'day';
 
-    this.coins = 30;
+    this.coins = 20;
     this.bells = 1;
     this._playCoinCooldownUntil = 0;
     this._lastLoftMobileCoinAt = -30;
@@ -480,6 +481,7 @@ export class WorldSim {
       dogBark: 0
     };
     this._vetCheckAcc = 0;
+    this._globalAilmentCooldownUntil = 0;
     this._starterCheckupTriggered = false;
     this._lastPlayerRoom = 'living';
 
@@ -549,7 +551,7 @@ export class WorldSim {
   startFreshStory({ starterId = 'momo', customName = '' } = {}) {
     this._initDefaultState();
     this.unlockedRooms = new Set(['living']);
-    this.coins = 30;
+    this.coins = 20;
     this.bells = 1;
     this.storyStarted = true;
     this.onboardingActive = true;
@@ -1484,6 +1486,57 @@ export class WorldSim {
       margin
     });
     return this.clampToRoom(roomId, pushed.x, pushed.z, margin);
+  }
+
+  _buildFurnitureObstaclesForRoom(roomId, petRadius = 0.45, ignoreUids = null, targetPos = null, petId = null) {
+    const extra = [];
+    for (const furn of this.furniture) {
+      if (!furn || furn.room !== roomId) continue;
+      if (ignoreUids && ignoreUids.has(furn.uid)) continue;
+      if (petId && furn.occupant === petId) continue;
+      const { furnRadius, flapBonus } = this._getFurnitureAvoidRadius(furn, petRadius);
+      if (targetPos && distXZ(targetPos.x, targetPos.z, furn.x, furn.z) < furnRadius + 0.42) {
+        continue;
+      }
+      extra.push({
+        id: `furn:${furn.uid}`,
+        room: roomId,
+        type: 'circle',
+        x: furn.x,
+        z: furn.z,
+        r: furnRadius + flapBonus
+      });
+    }
+    return extra;
+  }
+
+  _clampSafeFloorWithFurniture(roomId, x, z, petRadius = 0.45, margin = 0.28, opts = {}) {
+    const ignoreFurnUids = opts?.ignoreFurnUids || null;
+    let cur = this._clampSafeFloor(roomId, x, z, petRadius, margin, opts);
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      for (const furn of this.furniture) {
+        if (!furn || furn.room !== roomId) continue;
+        if (ignoreFurnUids && ignoreFurnUids.has(furn.uid)) continue;
+        const { minDist } = this._getFurnitureAvoidRadius(furn, petRadius);
+        const d = distXZ(cur.x, cur.z, furn.x, furn.z);
+        if (d < minDist) {
+          const nudged = this._findUnblockedPointAroundFurniture(
+            roomId,
+            furn,
+            cur.x,
+            cur.z,
+            minDist,
+            petRadius,
+            ignoreFurnUids
+          );
+          cur = this._clampSafeFloor(roomId, nudged.x, nudged.z, petRadius, margin, opts);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return cur;
   }
 
   inferRoomAt(x, y = 0, z = 0) {
@@ -3108,19 +3161,20 @@ export class WorldSim {
     const destRoom = this.unlockedRooms.has(targetRoom) ? targetRoom : pet.room;
     const petRadius = SPECIES[pet?.species]?.size ?? 0.45;
     const allowInsideStatic = Boolean(options?.allowInsideStatic);
+    const ignoredFurnUids = new Set();
+    if (pet?.onFurnitureUid) ignoredFurnUids.add(pet.onFurnitureUid);
+    if (pet?.elevatedSpot?.furnUid) ignoredFurnUids.add(pet.elevatedSpot.furnUid);
     const destPos = allowInsideStatic
       ? this.clampToRoom(destRoom, tx, tz)
-      : this._clampSafeFloor(destRoom, tx, tz, petRadius);
+      : options?.avoidFurnitureDest
+        ? this._clampSafeFloorWithFurniture(destRoom, tx, tz, petRadius, 0.28, { ignoreFurnUids: ignoredFurnUids })
+        : this._clampSafeFloor(destRoom, tx, tz, petRadius);
     const destFloorY = ROOMS[destRoom].floorY;
 
     const roomPath = this._findRoomPath(pet.room, destRoom);
     if (!roomPath) {
       return [{ x: destPos.x, y: destFloorY, z: destPos.z, room: destRoom, kind: 'move' }];
     }
-
-    const ignoredFurnUids = new Set();
-    if (pet?.onFurnitureUid) ignoredFurnUids.add(pet.onFurnitureUid);
-    if (pet?.elevatedSpot?.furnUid) ignoredFurnUids.add(pet.elevatedSpot.furnUid);
 
     const waypoints = [];
     let curX = pet.x;
@@ -3145,7 +3199,7 @@ export class WorldSim {
       const segDz = toZ - fromZ;
       const segLen = Math.hypot(segDx, segDz);
 
-      if (depth >= 3 || segLen < 0.25) {
+      if (depth >= 5 || segLen < 0.25) {
         waypoints.push({ x: toX, y: endY, z: toZ, room: endRoom, kind: endKind });
         return;
       }
@@ -3213,9 +3267,18 @@ export class WorldSim {
         }
       }
 
-      // 1b. Statische Hausmöbel-Umfahrung (blaue Couch, Bücherregal, Stehlampe, Treppe, Küchenzeile, Kräutertisch, Treppenloch!)
+      // 1b. Statische Hausmöbel + platzierte Möbel-Umfahrung (Couch, Bücherregal, Stehlampe, Treppe, Küchenzeile, Kratzbaum, Kissen, Karton!)
       if (!allowInsideStatic) {
         const ignoreStairsObs = endKind === 'stairs' || endKind === 'stairsExit';
+        const targetPosForFurn =
+          endKind === 'move' && endRoom === segRoom && !options?.avoidFurnitureDest ? { x: toX, z: toZ } : null;
+        const placedFurnObs = this._buildFurnitureObstaclesForRoom(
+          segRoom,
+          petRadius,
+          ignoredFurnUids,
+          targetPosForFurn,
+          pet?.id || null
+        );
         const staticDetour = computeStaticDetour(
           segRoom,
           fromX,
@@ -3224,11 +3287,19 @@ export class WorldSim {
           toZ,
           petRadius,
           ROOMS[segRoom]?.bounds,
-          { ignoreStairs: ignoreStairsObs, ignoreIds: avoidedStaticIds }
+          {
+            ignoreStairs: ignoreStairsObs,
+            ignoreIds: avoidedStaticIds,
+            extraObstacles: placedFurnObs
+          }
         );
         if (staticDetour && staticDetour.blocker) {
           const nextStatic = new Set(avoidedStaticIds || []);
           nextStatic.add(staticDetour.blocker.id);
+          const nextAvoidedUids = new Set(avoidedUids || []);
+          if (typeof staticDetour.blocker.id === 'string' && staticDetour.blocker.id.startsWith('furn:')) {
+            nextAvoidedUids.add(staticDetour.blocker.id.slice(5));
+          }
           routeSegmentInRoom(
             fromX,
             fromZ,
@@ -3239,7 +3310,7 @@ export class WorldSim {
             segFloorY,
             'move',
             depth + 1,
-            avoidedUids,
+            nextAvoidedUids,
             nextStatic
           );
           routeSegmentInRoom(
@@ -3252,7 +3323,7 @@ export class WorldSim {
             endY,
             endKind,
             depth + 1,
-            avoidedUids,
+            nextAvoidedUids,
             nextStatic
           );
           return;
@@ -3577,7 +3648,7 @@ export class WorldSim {
     return chosen;
   }
 
-  _sendPetTo(pet, targetRoom, tx, tz, moveState = 'walk', onArriveAction = null) {
+  _sendPetTo(pet, targetRoom, tx, tz, moveState = 'walk', onArriveAction = null, options = {}) {
     pet._climbPlan = null;
     if (
       onArriveAction?.type !== 'eatBowl' &&
@@ -3691,7 +3762,7 @@ export class WorldSim {
       return;
     }
 
-    this._sendPetToDirect(pet, targetRoom, tx, tz, moveState, onArriveAction);
+    this._sendPetToDirect(pet, targetRoom, tx, tz, moveState, onArriveAction, null, options);
   }
 
   _sendPetToDirect(pet, targetRoom, tx, tz, moveState = 'walk', onArriveAction = null, targetY = null, options = {}) {
@@ -3702,11 +3773,13 @@ export class WorldSim {
     pet.waypoints = waypoints;
     pet.target = waypoints.length > 0 ? { ...waypoints[waypoints.length - 1] } : null;
     pet._activeAction = onArriveAction;
-    pet._lastProgressX = pet.x;
-    pet._lastProgressZ = pet.z;
-    pet._progressCheckAcc = 0;
-    pet._stuckTimer = 0;
-    pet._stuckRecoveries = 0;
+    if (!options?.preserveStuckTracker) {
+      pet._lastProgressX = pet.x;
+      pet._lastProgressZ = pet.z;
+      pet._progressCheckAcc = 0;
+      pet._stuckTimer = 0;
+      pet._stuckRecoveries = 0;
+    }
 
     const speciesCfg = SPECIES[pet.species] || SPECIES.cat;
     let effectiveMoveState = moveState;
@@ -4202,17 +4275,18 @@ export class WorldSim {
       return true;
     }
 
-    // Überreizung nach `full` (selten ~10 % nach 3.+ Leckerli in Folge -> kleines Bauchgrummeln!)
+    // Überreizung nach `full` (nur bei echtem Überfüttern >= 4 Leckerlis in Folge!)
     if (this.time - (pet._lastFullTreatNagAt || -999) <= 45) {
       pet._fullTreatNagCount = (pet._fullTreatNagCount || 0) + 1;
     } else {
       pet._fullTreatNagCount = 1;
     }
     pet._lastFullTreatNagAt = this.time;
+    const treatTummyChance = this.getMachineLevel('wellnessStation') >= 2 ? 0.015 : 0.04;
     if (
-      (pet._treatStreakCount >= 3 || pet._fullTreatNagCount >= 2) &&
+      (pet._treatStreakCount || 0) >= 4 &&
       this._canGetMinorAilment(pet) &&
-      Math.random() < 0.10
+      Math.random() < treatTummyChance
     ) {
       this._assignVetCondition(pet, 'tummyAche');
       this.emit('petFull', { petId: pet.id, name: pet.name, tummyAche: true });
@@ -4383,13 +4457,124 @@ export class WorldSim {
         const lastWp = pet.waypoints[pet.waypoints.length - 1];
         if (lastWp && lastWp.kind === 'move' && lastWp.room === toyRoom) {
           const petRadiusTmp = SPECIES[pet.species]?.size ?? 0.45;
-          const upd = this._clampSafeFloor(toyRoom, pos.x, pos.z, petRadiusTmp, 0.28);
+          const upd = this._clampSafeFloorWithFurniture(toyRoom, pos.x, pos.z, petRadiusTmp, 0.28);
           lastWp.x = upd.x;
           lastWp.z = upd.z;
           pet.target = { ...lastWp };
         }
         reactedCount++;
         continue;
+      }
+
+      const isContinuousToy = tool === 'laser' || tool === 'ribbon';
+      const petRadiusEarly = SPECIES[pet.species]?.size ?? 0.45;
+      if (isContinuousToy) {
+        // Blickrichtung immer sofort live auf Lichtpunkt / Band nachführen (ohne Waypoints zu zerstören!)
+        pet.lookAtPoint = { x: pos.x, y: typeof pos.y === 'number' ? pos.y : toyFloorY, z: pos.z };
+        pet._lookAtUntil = this.time + 1.8;
+
+        // Falls das Tier gerade wegen unerreichbarem Hindernis kurz neugierig zuschaut:
+        // erst wieder loslaufen, wenn die Pause um ist ODER das Spielzeug deutlich (>1.25 m) woanders hingezogen wurde!
+        if (this.time < (pet._toyBlockedPauseUntil || 0)) {
+          const bp = pet._toyBlockedPos;
+          const movedFar = bp && distXZ(bp.x, bp.z, pos.x, pos.z) >= 1.25;
+          if (!movedFar) {
+            const lookDx = pos.x - pet.x;
+            const lookDz = pos.z - pet.z;
+            if (Math.hypot(lookDx, lookDz) > 0.08) {
+              pet.yaw = lerpAngle(pet.yaw, Math.atan2(lookDx, lookDz), 0.18);
+            }
+            reactedCount++;
+            continue;
+          }
+          pet._toyBlockedPauseUntil = 0;
+          pet._toyBlockedPos = null;
+        }
+      }
+
+      const spreadAngleEarly = idx * 2.15 + (pet.id.charCodeAt(0) % 5) * 0.4;
+      const spreadREarly = tool === 'treat' ? 0.08 : 0.44;
+      const safeToyDestEarly = isContinuousToy && !isWallLaser
+        ? this._clampSafeFloorWithFurniture(
+            toyRoom,
+            pos.x + Math.cos(spreadAngleEarly) * spreadREarly,
+            pos.z + Math.sin(spreadAngleEarly) * spreadREarly,
+            petRadiusEarly,
+            0.28
+          )
+        : null;
+
+      // Falls das Tier bereits unmittelbar am nächsten erreichbaren Bodenpunkt vor Hindernis/Möbel steht (< 0.58 m),
+      // nicht endlos in Mikro-Schritten gegen Hindernis oder Mitbewohner anlaufen, sondern neugierig fixieren!
+      if (
+        isContinuousToy &&
+        !isWallLaser &&
+        sameRoom &&
+        safeToyDestEarly &&
+        distXZ(pet.x, pet.z, safeToyDestEarly.x, safeToyDestEarly.z) < 0.58
+      ) {
+        const lookDx = pos.x - pet.x;
+        const lookDz = pos.z - pet.z;
+        if (Math.hypot(lookDx, lookDz) > 0.08) {
+          pet.yaw = lerpAngle(pet.yaw, Math.atan2(lookDx, lookDz), 0.22);
+        }
+        if (pet.waypoints.length > 0 && pet.waypoints[0]?.kind !== 'detour') {
+          pet.waypoints = [];
+          pet.vx = 0;
+          pet.vz = 0;
+          pet.speed = 0;
+          pet.state = 'idle';
+          pet.stateTimer = 0.65;
+        }
+        reactedCount++;
+        continue;
+      }
+
+      // Reroute-Throttle & Detour-Schutz für kontinuierliches Ziehen (Lichtpunkt & Rotes Band):
+      // Verhindert, dass 60×/s-Updates laufende Umgehungs-Waypoints zerstören oder das Tier gegen Möbel zappeln lassen!
+      const isActivelyChasingContinuousToy =
+        isContinuousToy &&
+        !isWallLaser &&
+        pet.waypoints.length > 0 &&
+        pet.target?.room === toyRoom &&
+        (pet.state === 'chaseToy' || pet.state === 'gallop' || pet.state === 'stalk' || pet.state === 'scurry') &&
+        (pet._activeAction?.type === 'toy' || pet._activeAction?.type === 'pounceToy');
+
+      if (isActivelyChasingContinuousToy && safeToyDestEarly) {
+        const targetDelta = distXZ(pet.target.x, pet.target.z, safeToyDestEarly.x, safeToyDestEarly.z);
+        const sinceReroute = this.time - (pet._lastToyRerouteAt || -10);
+
+        // 1) Throttle: Ziel hat sich < 0.65m bewegt UND letztes Rerouting ist < 0.30s her -> Waypoints komplett unberührt lassen!
+        if (targetDelta < 0.65 && sinceReroute < 0.30) {
+          pet.stateTimer = Math.max(pet.stateTimer || 0, 2.4);
+          reactedCount++;
+          continue;
+        }
+
+        // 2) Detour-Schutz: Wenn das Tier gerade aktiv eine Umgehungs-Route (waypoints.length > 1) läuft,
+        //    nur den *letzten* Ziel-Waypoint sanft nachführen, statt den aktuellen Umgehungs-Waypoint wegzulöschen!
+        if (pet.waypoints.length > 1) {
+          const firstIsDetour = pet.waypoints[0]?.kind === 'detour';
+          const lastWp = pet.waypoints[pet.waypoints.length - 1];
+          if (lastWp && lastWp.kind === 'move' && lastWp.room === toyRoom) {
+            lastWp.x = safeToyDestEarly.x;
+            lastWp.z = safeToyDestEarly.z;
+            pet.target = { ...lastWp };
+            if (pet._activeAction?.type === 'toy') {
+              pet._activeAction.x = pos.x;
+              pet._activeAction.z = pos.z;
+            } else if (pet._activeAction?.type === 'pounceToy') {
+              pet._activeAction.x = safeToyDestEarly.x;
+              pet._activeAction.z = safeToyDestEarly.z;
+            }
+            pet.stateTimer = Math.max(pet.stateTimer || 0, 2.8);
+            pet._lastToyRerouteAt = this.time;
+            if (firstIsDetour || sinceReroute < 0.45 || targetDelta < 1.35) {
+              reactedCount++;
+              continue;
+            }
+          }
+        }
       }
 
       pet.isRetreating = false;
@@ -4416,7 +4601,7 @@ export class WorldSim {
         };
         const rawDestX = clamp(pos.x + spreadOffset, rb.minX + 0.45, rb.maxX - 0.45);
         const rawDestZ = clamp(pos.z + 0.55, rb.minZ + 0.35, rb.maxZ - 0.35);
-        const safeFloorDest = this._clampSafeFloor(toyRoom, rawDestX, rawDestZ, petRadius, 0.30);
+        const safeFloorDest = this._clampSafeFloorWithFurniture(toyRoom, rawDestX, rawDestZ, petRadius, 0.30);
         const floorY = ROOMS[toyRoom].floorY ?? 0;
 
         if (pet.species === 'cat') {
@@ -4486,6 +4671,28 @@ export class WorldSim {
             continue;
           }
 
+          // Laufenden Boden-Umweg zum Wand-Laser nicht 60×/s überschreiben!
+          if (
+            pet._activeAction?.type === 'startWallReach' &&
+            pet.waypoints.length > 0 &&
+            pet.target?.room === toyRoom
+          ) {
+            pet._activeAction.target = wallTarget;
+            pet.lookAtPoint = wallTarget;
+            pet._lookAtUntil = this.time + 4.5;
+            const deltaWall = distXZ(pet.target.x, pet.target.z, safeFloorDest.x, safeFloorDest.z);
+            if (deltaWall < 0.65 || pet.waypoints.length > 1) {
+              const lastWp = pet.waypoints[pet.waypoints.length - 1];
+              if (lastWp && lastWp.kind === 'move' && lastWp.room === toyRoom) {
+                lastWp.x = safeFloorDest.x;
+                lastWp.z = safeFloorDest.z;
+                pet.target = { ...lastWp };
+              }
+              reactedCount++;
+              continue;
+            }
+          }
+
           this._releaseFurniture(pet);
           pet.socialTarget = null;
           pet.lookAtPoint = wallTarget;
@@ -4499,10 +4706,18 @@ export class WorldSim {
           if (pet.thought.until < this.time + 0.5) {
             this._setThought(pet, '🔴', approachState === 'stalk' ? 'Ganz leise an die Wand…' : 'Ich krieg den Wandpunkt!', 2.8);
           }
-          this._sendPetTo(pet, toyRoom, safeFloorDest.x, safeFloorDest.z, approachState, {
-            type: 'startWallReach',
-            target: wallTarget
-          });
+          this._sendPetTo(
+            pet,
+            toyRoom,
+            safeFloorDest.x,
+            safeFloorDest.z,
+            approachState,
+            {
+              type: 'startWallReach',
+              target: wallTarget
+            },
+            { avoidFurnitureDest: true, preserveStuckTracker: pet._activeAction?.type === 'startWallReach' }
+          );
           reactedCount++;
           continue;
         }
@@ -4556,7 +4771,7 @@ export class WorldSim {
 
           this._releaseFurniture(pet);
           pet.socialTarget = null;
-          const dogFloor = this._clampSafeFloor(
+          const dogFloor = this._clampSafeFloorWithFurniture(
             toyRoom,
             rawDestX,
             clamp(rawDestZ + 0.4, rb.minZ + 0.45, rb.maxZ - 0.35),
@@ -4567,14 +4782,35 @@ export class WorldSim {
           pet._lookAtUntil = this.time + 4.0;
           if (sameRoom && !pet.elevatedSpot && distXZ(pet.x, pet.z, dogFloor.x, dogFloor.z) <= 0.85) {
             this._enterWallReach(pet, wallTarget);
+          } else if (
+            pet._activeAction?.type === 'startWallReach' &&
+            pet.waypoints.length > 0 &&
+            pet.target?.room === toyRoom &&
+            (distXZ(pet.target.x, pet.target.z, dogFloor.x, dogFloor.z) < 0.65 || pet.waypoints.length > 1)
+          ) {
+            pet._activeAction.target = wallTarget;
+            const lastWp = pet.waypoints[pet.waypoints.length - 1];
+            if (lastWp && lastWp.kind === 'move' && lastWp.room === toyRoom) {
+              lastWp.x = dogFloor.x;
+              lastWp.z = dogFloor.z;
+              pet.target = { ...lastWp };
+            }
           } else {
             pet.actionLabel = 'Rennt aufgeregt zur Wand!';
             pet.reason = 'Hat den roten Lichtpunkt hoch an der Wand entdeckt';
             this._setThought(pet, '🔴', 'Wuff! Da oben an der Wand!', 2.8);
-            this._sendPetTo(pet, toyRoom, dogFloor.x, dogFloor.z, 'gallop', {
-              type: 'startWallReach',
-              target: wallTarget
-            });
+            this._sendPetTo(
+              pet,
+              toyRoom,
+              dogFloor.x,
+              dogFloor.z,
+              'gallop',
+              {
+                type: 'startWallReach',
+                target: wallTarget
+              },
+              { avoidFurnitureDest: true, preserveStuckTracker: pet._activeAction?.type === 'startWallReach' }
+            );
           }
           reactedCount++;
           continue;
@@ -4638,13 +4874,15 @@ export class WorldSim {
       const petRadius = SPECIES[pet.species]?.size ?? 0.45;
       const spreadAngle = idx * 2.15 + (pet.id.charCodeAt(0) % 5) * 0.4;
       const spreadR = tool === 'treat' ? 0.08 : 0.44;
-      const dest = this._clampSafeFloor(
-        toyRoom,
-        pos.x + Math.cos(spreadAngle) * spreadR,
-        pos.z + Math.sin(spreadAngle) * spreadR,
-        petRadius,
-        0.25
-      );
+      const dest =
+        safeToyDestEarly ||
+        this._clampSafeFloorWithFurniture(
+          toyRoom,
+          pos.x + Math.cos(spreadAngle) * spreadR,
+          pos.z + Math.sin(spreadAngle) * spreadR,
+          petRadius,
+          0.25
+        );
 
       // -----------------------------------------------------------------------
       // ECHTES HUNDE-APPORTIEREN vs. KATZEN-PIRSCHEN-&-KICKEN beim Hüpfball!
@@ -4727,18 +4965,27 @@ export class WorldSim {
         const stalkStep = Math.min(0.95, d * 0.35);
         const ux = (dest.x - pet.x) / (d || 1);
         const uz = (dest.z - pet.z) / (d || 1);
-        const stalkPos = this.clampToRoom(toyRoom, pet.x + ux * stalkStep, pet.z + uz * stalkStep, 0.3);
+        const stalkPos = this._clampSafeFloorWithFurniture(toyRoom, pet.x + ux * stalkStep, pet.z + uz * stalkStep, petRadius, 0.3);
         pet.yaw = Math.atan2(dest.x - pet.x, dest.z - pet.z);
         pet.actionLabel = 'Schleicht sich geduckt an';
         pet.reason = `Fixiert das Spielzeug (${tool}) für einen Sprung-Galopp`;
         this._setThought(pet, '👀', 'Ganz leise anschleichen...', 2.4);
-        this._sendPetToDirect(pet, toyRoom, stalkPos.x, stalkPos.z, 'stalk', {
-          type: 'pounceToy',
-          tool,
-          room: toyRoom,
-          x: dest.x,
-          z: dest.z
-        });
+        this._sendPetToDirect(
+          pet,
+          toyRoom,
+          stalkPos.x,
+          stalkPos.z,
+          'stalk',
+          {
+            type: 'pounceToy',
+            tool,
+            room: toyRoom,
+            x: dest.x,
+            z: dest.z
+          },
+          null,
+          { avoidFurnitureDest: true }
+        );
         pet.stateTimer = randRange(1.2, 1.7);
         reactedCount++;
         continue;
@@ -4780,7 +5027,10 @@ export class WorldSim {
               z: pos.z,
               room: toyRoom
             };
-      this._sendPetTo(pet, toyRoom, dest.x, dest.z, moveState, arriveAction);
+      this._sendPetTo(pet, toyRoom, dest.x, dest.z, moveState, arriveAction, {
+        avoidFurnitureDest: tool !== 'treat',
+        preserveStuckTracker: isActivelyChasingContinuousToy
+      });
       const isCrossFloorLure = toyRoom !== pet.room && (toyRoom === 'loft' || pet.room === 'loft');
       pet.stateTimer =
         tool === 'treat'
@@ -9194,7 +9444,7 @@ export class WorldSim {
             0.5
           );
           const kind = this.gardenUpgraded && Math.random() < 0.35 ? 'gift' : Math.random() < 0.5 ? 'coin' : 'clover';
-          const amount = kind === 'gift' ? 28 : kind === 'coin' ? 16 : 12;
+          const amount = kind === 'gift' ? 14 : kind === 'coin' ? 8 : 6;
           this._spawnTreasureAt('garden', pos.x, pos.z, kind, amount, false);
         }
       }
@@ -9792,7 +10042,7 @@ export class WorldSim {
       if (!ev || !ev.type) continue;
 
       if (ev.type === 'fenceCompliment') {
-        const coins = clamp(Math.round((ev.coins || 6) * 0.45), 2, 4);
+        const coins = clamp(Math.round(ev.coins || 2), 2, 3);
         this.coins += coins;
         const pet = ev.petId ? this.getPetById(ev.petId) : null;
         if (pet) {
@@ -10452,15 +10702,15 @@ export class WorldSim {
       pet._muddyPawsUntil = Math.max(pet._muddyPawsUntil || 0, this.time + 22);
     }
 
-    // Im Winter/Regen/Gewitter draußen: geringe Chance auf kleinen Schnupfen (~80 % seltener wenn geimpft!)
+    // Im Winter/Regen/Gewitter draußen: sehr seltene Chance auf kleinen Schnupfen (geimpft kaum möglich!)
     if (pet.room === 'garden' && (this.season === 'winter' || this.weather === 'rain' || this.weather === 'storm')) {
       pet._coldExposureAcc = (pet._coldExposureAcc || 0) + dt;
-      if (pet._coldExposureAcc >= 15) {
+      if (pet._coldExposureAcc >= 60) {
         pet._coldExposureAcc = 0;
         if (this._canGetMinorAilment(pet)) {
-          const baseChance = 0.06;
+          const baseChance = 0.025;
           const wellnessMult = this.getMachineLevel('wellnessStation') >= 2 ? 0.5 : 1.0;
-          const chance = (mind.vaccinated ? baseChance * 0.2 : baseChance) * wellnessMult;
+          const chance = (mind.vaccinated ? 0.004 : baseChance) * wellnessMult;
           if (Math.random() < chance) {
             this._assignVetCondition(pet, 'sniffles');
             pet._sneezeAcc = randRange(3.5, 6.5);
@@ -10666,11 +10916,17 @@ export class WorldSim {
         pet._anchorAge = 0;
       }
 
-      // 1) Kurzfristiger Fortschritts-Check
+      // 1) Kurzfristiger Fortschritts-Check (< 0.12 m Fortschritt -> _stuckTimer läuft an!)
       pet._progressCheckAcc = (pet._progressCheckAcc || 0) + dt;
+      if (typeof pet._anchorX !== 'number' || typeof pet._anchorZ !== 'number') {
+        pet._anchorX = pet.x;
+        pet._anchorZ = pet.z;
+        pet._anchorAge = 0;
+      }
       const progressedDist = distXZ(pet.x, pet.z, pet._lastProgressX, pet._lastProgressZ);
-      if (progressedDist >= 0.18) {
-        if (pet._progressCheckAcc <= 0.65) {
+      const anchorDisp = distXZ(pet.x, pet.z, pet._anchorX, pet._anchorZ);
+      if (progressedDist >= 0.12 && anchorDisp >= 0.22) {
+        if (pet._progressCheckAcc <= 0.55) {
           pet._stuckTimer = Math.max(0, (pet._stuckTimer || 0) - 0.35);
         } else {
           pet._stuckTimer = Math.max(0, (pet._stuckTimer || 0) - 0.15);
@@ -10678,22 +10934,17 @@ export class WorldSim {
         pet._lastProgressX = pet.x;
         pet._lastProgressZ = pet.z;
         pet._progressCheckAcc = 0;
-      } else {
+      } else if (progressedDist < 0.12 || anchorDisp < 0.22) {
         pet._stuckTimer = (pet._stuckTimer || 0) + dt;
       }
 
-      // 2) Oszillations-/Zappel-Wächter (Netto-Verlagerung über 2.2s Fenster!):
-      // Fängt JEDE Engstellen-Falle ab, selbst wenn ein Tier pro Frame 0.2m hin- und herprallt!
-      if (typeof pet._anchorX !== 'number' || typeof pet._anchorZ !== 'number') {
-        pet._anchorX = pet.x;
-        pet._anchorZ = pet.z;
-        pet._anchorAge = 0;
-      }
+      // 2) Oszillations-/Zappel-Wächter (Netto-Verlagerung über 0.95s Fenster!):
+      // Fängt JEDE Engstellen- oder Gedränge-Falle sofort ab, selbst wenn ein Tier pro Frame hin- und herprallt!
       pet._anchorAge = (pet._anchorAge || 0) + dt;
-      if (pet._anchorAge >= 2.2) {
+      if (pet._anchorAge >= 0.95) {
         const netDisp = distXZ(pet.x, pet.z, pet._anchorX, pet._anchorZ);
-        if (netDisp < 0.52) {
-          pet._stuckTimer = Math.max(pet._stuckTimer || 0, 1.5);
+        if (netDisp < 0.24) {
+          pet._stuckTimer = Math.max(pet._stuckTimer || 0, 0.96);
         } else {
           pet._stuckRecoveries = 0;
         }
@@ -10702,24 +10953,85 @@ export class WorldSim {
         pet._anchorAge = 0;
       }
 
-      if ((pet._stuckTimer || 0) >= 1.4) {
+      if ((pet._stuckTimer || 0) >= 0.95) {
         pet._stuckTimer = 0;
         pet._anchorX = pet.x;
         pet._anchorZ = pet.z;
         pet._anchorAge = 0;
         pet._stuckRecoveries = (pet._stuckRecoveries || 0) + 1;
-        if (pet._stuckRecoveries >= 2) {
-          // Stufe 2 – Sauberer Ziel-Reset + bei echtem Einklemmen sanft auf freien Platz schieben
+
+        const isToyChase =
+          pet.state === 'chaseToy' ||
+          pet.state === 'gallop' ||
+          pet.state === 'stalk' ||
+          pet._activeAction?.type === 'toy' ||
+          pet._activeAction?.type === 'pounceToy' ||
+          pet._activeAction?.type === 'startWallReach';
+
+        if (isToyChase && pet._stuckRecoveries >= 2) {
+          // Spielzeug liegt unerreichbar hinter einem Hindernis -> elegant zu neugierigem Beobachten wechseln!
+          const toyLook =
+            pet.lookAtPoint ||
+            (pet._activeAction?.x != null
+              ? { x: pet._activeAction.x, y: pet.y + 0.15, z: pet._activeAction.z }
+              : pet.target
+                ? { x: pet.target.x, y: pet.y + 0.15, z: pet.target.z }
+                : null);
+          const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+          const safeStand = this._clampSafeFloorWithFurniture(pet.room, pet.x, pet.z, petRadius, 0.30);
+          pet.x = safeStand.x;
+          pet.z = safeStand.z;
+          pet.waypoints = [];
+          pet.target = null;
+          pet._activeAction = null;
+          pet._climbPlan = null;
+          pet._stuckRecoveries = 0;
+          pet._progressCheckAcc = 0;
+          pet.vx = 0;
+          pet.vy = 0;
+          pet.vz = 0;
+          pet.speed = 0;
+          pet.state = 'sit';
+          pet.stateTimer = 1.4;
+          pet._decideCooldown = 1.4;
+          pet._toyBlockedPauseUntil = this.time + 1.4;
+          pet._toyBlockedPos = toyLook ? { x: toyLook.x, z: toyLook.z } : { x: pet.x, z: pet.z };
+          if (toyLook) {
+            pet.lookAtPoint = toyLook;
+            pet._lookAtUntil = this.time + 2.2;
+            const ldx = toyLook.x - pet.x;
+            const ldz = toyLook.z - pet.z;
+            if (Math.hypot(ldx, ldz) > 0.06) {
+              pet.yaw = Math.atan2(ldx, ldz);
+            }
+          }
+          pet.actionLabel = 'Beobachtet das Spielzeug neugierig';
+          pet.reason = 'Hält vor dem Hindernis inne und beobachtet das Spielzeug wachsam';
+          if (pet.thought.until < this.time + 0.3) {
+            this._setThought(pet, '👀', 'Hmm… da komm ich drumrum!', 2.2);
+          }
+          pet._lastProgressX = pet.x;
+          pet._lastProgressZ = pet.z;
+          pet._anchorX = pet.x;
+          pet._anchorZ = pet.z;
+          pet._anchorAge = 0;
+        } else if (pet._stuckRecoveries >= 2) {
+          // Stufe 2 – Sauberer Ziel-Reset + sicheres Zurücksetzen auf den nächsten freien Bodenpunkt
           if (pet.carryingBall) {
             this._dropCarriedBall(pet, { reward: false, toPlayBow: false });
           }
           if (pet.carryingItem) {
             this._dropCarriedItem(pet, { reward: false });
           }
+          const petRadius = SPECIES[pet.species]?.size ?? 0.45;
           const freeSpot = this.findClearSpotForPose(pet, 0.72);
           if (freeSpot && freeSpot.moved && distXZ(pet.x, pet.z, freeSpot.x, freeSpot.z) <= 2.4) {
             pet.x = freeSpot.x;
             pet.z = freeSpot.z;
+          } else {
+            const safePos = this._clampSafeFloorWithFurniture(pet.room, pet.x, pet.z, petRadius, 0.30);
+            pet.x = safePos.x;
+            pet.z = safePos.z;
           }
           pet.waypoints = [];
           pet.target = null;
@@ -10747,7 +11059,7 @@ export class WorldSim {
           pet._anchorZ = pet.z;
           pet._anchorAge = 0;
         } else {
-          // Stufe 1 – Umgehungs-Manöver: garantiert freien Ausweich-Wegpunkt vorschieben
+          // Stufe 1 – Umgehungs-Manöver: garantiert freien seitlichen Ausweich-Wegpunkt vorschieben
           const escape = this._findEscapeWaypoint(pet);
           const roomFloorY = ROOMS[pet.room]?.floorY ?? 0;
           if (pet.waypoints[0]?.kind === 'detour') {
@@ -11115,7 +11427,11 @@ export class WorldSim {
     }
 
     const arriveRadius =
-      wp.kind === 'portal' || wp.kind === 'stairsEntry' || wp.kind === 'stairsExit' ? 0.24 : 0.22;
+      wp.kind === 'portal' || wp.kind === 'stairsEntry' || wp.kind === 'stairsExit'
+        ? 0.24
+        : pet.waypoints.length > 1 && (wp.kind === 'move' || wp.kind === 'detour')
+          ? 0.38
+          : 0.22;
 
     // Höfliches Warten am Treppeneinstieg bei Gegenverkehr (garantiert 0 Deadlocks durch 2.8s-Limit + Gegenspur ±0.22m!)
     const nextWp = pet.waypoints[1];
@@ -11185,9 +11501,129 @@ export class WorldSim {
       const inv = 1 / dist2D;
       pet.vx = dx * inv * moveSpeed;
       pet.vz = dz * inv * moveSpeed;
-      pet.x += pet.vx * dt;
-      pet.z += pet.vz * dt;
-      pet.yaw = lerpAngle(pet.yaw, Math.atan2(dx, dz), dt * 9);
+      const prevX = pet.x;
+      const prevZ = pet.z;
+      const intendedDx = pet.vx * dt;
+      const intendedDz = pet.vz * dt;
+      const intendedMove = Math.hypot(intendedDx, intendedDz);
+      let nextX = prevX + intendedDx;
+      let nextZ = prevZ + intendedDz;
+
+      // Tangentiales Hindernis-Gleiten (Wall/Obstacle Sliding) direkt im Bewegungsschritt:
+      // Verhindert Zappeln an Sofaecken, Bücherregal, Küchenzeile & platzierten Möbeln!
+      // Wichtig: Bei Portal-Übergängen (`wp.kind === 'portal'`) darf die Raumgrenze NICHT blockieren,
+      // da Portale gezielt knapp außerhalb von `bounds.minX/maxX` liegen (z. B. -1.0 / 6.5)!
+      const isPortalApproach = wp.kind === 'portal';
+      const isGroundSlideAllowed =
+        !isFly &&
+        !pet.elevatedSpot &&
+        !isPortalApproach &&
+        wp.kind !== 'stairsEntry' &&
+        wp.kind !== 'stairsExit';
+
+      if (isGroundSlideAllowed && intendedMove > 0.002) {
+        const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+        const roomBounds = ROOMS[pet.room]?.bounds || null;
+        const activeFurnUid = pet._activeAction?.furnUid || pet._activeAction?.spot?.furnUid || null;
+        const openCenter = pet.room === 'living' ? LIVING_RUG_POS : (ROOMS[pet.room]?.center || { x: 0, z: 0 });
+
+        const resolveGroundPoint = (qx, qz) => {
+          let rx = qx;
+          let rz = qz;
+          let hit = false;
+          let bnx = 0;
+          let bnz = 0;
+
+          const sRes = pushOutOfStaticObstacles(pet.room, rx, rz, petRadius, roomBounds, { ignoreStairs: false });
+          if (sRes.pushed) {
+            rx = sRes.x;
+            rz = sRes.z;
+            hit = true;
+            bnx = sRes.nx;
+            bnz = sRes.nz;
+          }
+
+          for (const furn of this.furniture) {
+            if (!furn || furn.room !== pet.room) continue;
+            if (pet.onFurnitureUid === furn.uid || furn.occupant === pet.id || activeFurnUid === furn.uid) continue;
+            const { minDist } = this._getFurnitureAvoidRadius(furn, petRadius);
+            const fdx = rx - furn.x;
+            const fdz = rz - furn.z;
+            const fd = Math.hypot(fdx, fdz);
+            if (fd < minDist) {
+              const fnx = fd > 1e-4 ? fdx / fd : 0;
+              const fnz = fd > 1e-4 ? fdz / fd : 1;
+              rx = furn.x + fnx * (minDist + 0.01);
+              rz = furn.z + fnz * (minDist + 0.01);
+              hit = true;
+              bnx = fnx;
+              bnz = fnz;
+            }
+          }
+
+          const cl = this.clampToRoom(pet.room, rx, rz, 0.28);
+          if (Math.hypot(cl.x - rx, cl.z - rz) > 0.005 && !hit) {
+            const wdx = cl.x - rx;
+            const wdz = cl.z - rz;
+            const wd = Math.hypot(wdx, wdz) || 1;
+            hit = true;
+            bnx = wdx / wd;
+            bnz = wdz / wd;
+          }
+          return { x: cl.x, z: cl.z, hit, nx: bnx, nz: bnz };
+        };
+
+        const first = resolveGroundPoint(nextX, nextZ);
+        nextX = first.x;
+        nextZ = first.z;
+        const actualMove = Math.hypot(nextX - prevX, nextZ - prevZ);
+
+        if (first.hit && actualMove < intendedMove * 0.45 && (Math.abs(first.nx) > 1e-4 || Math.abs(first.nz) > 1e-4)) {
+          let tx = -first.nz;
+          let tz = first.nx;
+          const dotGoal = tx * dx + tz * dz;
+          let sign = 1;
+          if (Math.abs(dotGoal) > 0.08 * dist2D) {
+            sign = dotGoal >= 0 ? 1 : -1;
+          } else if (this.time < (pet._slideSignUntil || 0) && pet._slideSign) {
+            sign = pet._slideSign;
+          } else {
+            const cx = openCenter.x - prevX;
+            const cz = openCenter.z - prevZ;
+            sign = tx * cx + tz * cz >= 0 ? 1 : -1;
+          }
+          pet._slideSign = sign;
+          pet._slideSignUntil = this.time + 0.75;
+          tx *= sign;
+          tz *= sign;
+
+          const slideStep = intendedMove * 0.90;
+          const candA = resolveGroundPoint(nextX + tx * slideStep, nextZ + tz * slideStep);
+          const gainA = Math.hypot(candA.x - prevX, candA.z - prevZ);
+          if (gainA >= slideStep * 0.35) {
+            nextX = candA.x;
+            nextZ = candA.z;
+          } else {
+            const candB = resolveGroundPoint(nextX - tx * slideStep, nextZ - tz * slideStep);
+            const gainB = Math.hypot(candB.x - prevX, candB.z - prevZ);
+            if (gainB > gainA + 0.004) {
+              nextX = candB.x;
+              nextZ = candB.z;
+              pet._slideSign = -sign;
+              pet._slideSignUntil = this.time + 0.75;
+            }
+          }
+        }
+      }
+
+      pet.x = nextX;
+      pet.z = nextZ;
+      const movedDx = nextX - prevX;
+      const movedDz = nextZ - prevZ;
+      const movedLen = Math.hypot(movedDx, movedDz);
+      const steerX = movedLen > 0.004 ? movedDx : dx;
+      const steerZ = movedLen > 0.004 ? movedDz : dz;
+      pet.yaw = lerpAngle(pet.yaw, Math.atan2(steerX, steerZ), dt * 9);
     }
 
     // Timer für zeitlich begrenzte Jagden (nicht während laufender Treppen-Route ins andere Stockwerk abbrechen!)
@@ -11773,8 +12209,8 @@ export class WorldSim {
             this._setThought(pet, '😋', '„Mmmh! Danke! Jetzt bin ich herrlich satt!“', 5.4);
             this._addPetLog(pet, '😋', 'Hat sich den Bauch mit Leckerlis kugelrund geknuspert – jetzt erstmal Pause!');
             this.emit('petFull', { petId: pet.id, name: pet.name, justFinished: true });
-            const treatTummyChance = this.getMachineLevel('wellnessStation') >= 2 ? 0.05 : 0.10;
-            if (pet._treatStreakCount >= 3 && this._canGetMinorAilment(pet) && Math.random() < treatTummyChance) {
+            const treatTummyChance = this.getMachineLevel('wellnessStation') >= 2 ? 0.015 : 0.04;
+            if ((pet._treatStreakCount || 0) >= 4 && this._canGetMinorAilment(pet) && Math.random() < treatTummyChance) {
               this._assignVetCondition(pet, 'tummyAche');
             }
           } else {
@@ -13534,7 +13970,7 @@ export class WorldSim {
       this._startShakeOff(pet, 'Schüttelt sich den glitzernden Tiefschnee aus dem Fell!');
       this._setThought(pet, '❄️', 'Schüttel, schüttel! Schnee aus dem Fell!', 3.2);
       this.emit('particles', { kind: 'snow', x: pet.x, y: pet.y + 0.45, z: pet.z, count: 9 });
-      this._tryTriggerPawSplinter(pet, 0.07);
+      this._tryTriggerPawSplinter(pet, 0.018);
       return;
     }
 
@@ -13870,7 +14306,7 @@ export class WorldSim {
           this._releaseFurniture(pet);
         }
         if (action.seasonAction === 'autumnLeafPile') {
-          this._tryTriggerPawSplinter(pet, 0.07);
+          this._tryTriggerPawSplinter(pet, 0.018);
         }
       } else if (action.type === 'finishTopic') {
         pet.mind.learn(action.topic, action.reward ?? 0.6, this.time);
@@ -13896,7 +14332,7 @@ export class WorldSim {
         this._setThought(pet, '🪙', 'Schau mal, ein Schatz!', 4.5);
         this._addPetLog(pet, '🪙', 'Buddelte im Garten einen glitzernden Schatz aus!');
         this._addJournal('🪙', `${pet.name} hat im Garten einen glitzernden Schatz ausgebuddelt!`);
-        this._tryTriggerPawSplinter(pet, 0.07);
+        this._tryTriggerPawSplinter(pet, 0.018);
         if (pet.species === 'dog' && Math.random() < 0.45) {
           this._startShakeOff(pet, 'Schüttelt sich nach dem Buddeln die Gartenkrümel aus dem Fell!');
           return;
@@ -15518,7 +15954,7 @@ export class WorldSim {
     const res = this.neighborhood.collectMail();
     if (!res.ok) return res;
 
-    const coins = clamp(Math.round((res.coins || 12) * 0.45), 4, 8);
+    const coins = clamp(Math.round(res.coins || 4), 3, 6);
     const happinessBonus = typeof res.happinessBonus === 'number' ? res.happinessBonus : 0.08;
     this.coins += coins;
 
@@ -15683,7 +16119,7 @@ export class WorldSim {
       };
     }
 
-    this._townAnimalClickCooldownUntil[canonical] = this.time + 25.0;
+    this._townAnimalClickCooldownUntil[canonical] = this.time + 60.0;
     const react =
       typeof this.neighborhood.reactToTownAnimalClick === 'function'
         ? this.neighborhood.reactToTownAnimalClick(canonical)
@@ -15692,7 +16128,7 @@ export class WorldSim {
     const x = Number.isFinite(react?.x) ? react.x : fallbackPos.x;
     const y = Number.isFinite(react?.y) ? react.y : fallbackPos.y;
     const z = Number.isFinite(react?.z) ? react.z : fallbackPos.z;
-    const coins = 4;
+    const coins = 2;
     this.coins += coins;
 
     const meta = {
@@ -15700,19 +16136,19 @@ export class WorldSim {
         soundKind: 'birdChirp',
         icon: '🐦',
         reason: 'Dach-Vogel gegrüßt',
-        message: '🐦 „Tschilp! Tschilp! Der Dach-Vogel zwitschert dir ein fröhliches Lied!“ (+4 🪙)'
+        message: '🐦 „Tschilp! Tschilp! Der Dach-Vogel zwitschert dir ein fröhliches Lied!“ (+2 🪙)'
       },
       strayCat: {
         soundKind: 'catMeow',
         icon: '🐈',
         reason: 'Nachbars-Katze Minka gegrüßt',
-        message: '🐈 „Miau! Nachbars-Katze Minka schnurrt vergnügt am Vorgarten!“ (+4 🪙)'
+        message: '🐈 „Miau! Nachbars-Katze Minka schnurrt vergnügt am Vorgarten!“ (+2 🪙)'
       },
       walkerDog: {
         soundKind: 'dogBark',
         icon: '🐕',
         reason: 'Nachbarshund Bello gegrüßt',
-        message: '🐕 „Wuff! Wuff! Nachbarshund Bello wedelt fröhlich mit der Rute!“ (+4 🪙)'
+        message: '🐕 „Wuff! Wuff! Nachbarshund Bello wedelt fröhlich mit der Rute!“ (+2 🪙)'
       }
     }[canonical];
 
@@ -15812,7 +16248,7 @@ export class WorldSim {
         icon: '🥐',
         title: 'Ofenfrischer Keks-Korb!',
         subtitle: 'Bäcker Bruno hat knusprige Tier-Kekse vorbeigebracht!',
-        rewardCoins: 16,
+        rewardCoins: 8,
         rewardBells: 0,
         treatsToSpawn: 3,
         accent: '#f4a84a',
@@ -15823,7 +16259,7 @@ export class WorldSim {
         icon: '🍨',
         title: 'Sommer-Tier-Eisbecher!',
         subtitle: 'Eis-Bella bringt eine kühle Schleck-Überraschung für alle!',
-        rewardCoins: 14,
+        rewardCoins: 6,
         rewardBells: 0,
         treatsToSpawn: 0,
         accent: '#7cc8f8',
@@ -15834,8 +16270,8 @@ export class WorldSim {
         icon: '🌷',
         title: 'Bunter Blüten-Gruß!',
         subtitle: 'Blumen-Liesl hat duftende Wiesenblumen ans Tor gebracht!',
-        rewardCoins: 15,
-        rewardBells: Math.random() < 0.35 ? 1 : 0,
+        rewardCoins: 7,
+        rewardBells: Math.random() < 0.25 ? 1 : 0,
         treatsToSpawn: 0,
         accent: '#ef86b6',
         petThought: '🌷 Wie herrlich diese Wiesenblumen duften!'
@@ -19199,6 +19635,7 @@ export class WorldSim {
     if (this._isOnboardingProtected()) return false;
     if (!pet || !pet.mind) return false;
     if (this._isMinorAilment(pet.mind.condition)) return false;
+    if (this.time < (this._globalAilmentCooldownUntil || 0)) return false;
     if (this.time < (pet._vetImmunityUntil || 0)) return false;
     if (this._hasAnyMinorAilment()) return false;
     return true;
@@ -19210,6 +19647,7 @@ export class WorldSim {
 
     pet.mind.condition = conditionId;
     if (this._isMinorAilment(conditionId)) {
+      this._globalAilmentCooldownUntil = this.time + 420;
       pet.mind.health = clamp(
         Math.min(pet.mind.health, conditionId === 'tummyAche' ? 0.84 : 0.82),
         0.58,
@@ -19240,7 +19678,7 @@ export class WorldSim {
     return true;
   }
 
-  _tryTriggerPawSplinter(pet, chance = 0.07) {
+  _tryTriggerPawSplinter(pet, chance = 0.018) {
     if (!this._canGetMinorAilment(pet)) return false;
     if (Math.random() < chance) {
       return this._assignVetCondition(pet, 'pawSplinter');
@@ -19302,26 +19740,26 @@ export class WorldSim {
   _stepVetHealthRoutine(dt) {
     if (this._isOnboardingProtected()) return;
     this._vetCheckAcc = (this._vetCheckAcc || 0) + dt;
-    if (this._vetCheckAcc < 3.0) return;
+    if (this._vetCheckAcc < 30.0) return;
     this._vetCheckAcc = 0;
 
     if (!Array.isArray(this.pets) || this.pets.length === 0) return;
 
-    // Anhaltende Vernachlässigung oder stark geschwächte Immunität kann tatsächlich zu kleinem Unwohlsein führen!
+    // Nur bei echter, anhaltender Vernachlässigung oder starker Schwächung tritt selten Unwohlsein auf!
     const wellnessRiskMult = this.getMachineLevel('wellnessStation') >= 2 ? 0.5 : 1.0;
     for (const pet of this.pets) {
       if (!this._canGetMinorAilment(pet)) continue;
       const m = pet.mind;
-      if ((m.neglectLevel || 0) >= 0.68) {
-        if ((m.hunger > 0.78 || this.litterDirt >= 0.65) && Math.random() < 0.24 * wellnessRiskMult) {
+      if ((m.neglectLevel || 0) >= 0.78) {
+        if ((m.hunger > 0.78 || this.litterDirt >= 0.65) && Math.random() < 0.06 * wellnessRiskMult) {
           this._assignVetCondition(pet, 'tummyAche');
           return;
         }
-        if ((m.immunity < 0.45 || m.isLethargic) && Math.random() < 0.22 * wellnessRiskMult) {
+        if ((m.immunity < 0.45 || m.isLethargic) && Math.random() < 0.06 * wellnessRiskMult) {
           this._assignVetCondition(pet, 'sniffles');
           return;
         }
-      } else if (m.isLethargic && !m.vaccinated && Math.random() < 0.14 * wellnessRiskMult) {
+      } else if (m.isLethargic && !m.vaccinated && Math.random() < 0.03 * wellnessRiskMult) {
         this._assignVetCondition(pet, 'sniffles');
         return;
       }
@@ -19330,8 +19768,8 @@ export class WorldSim {
     const hasCheckupDue = this.pets.some((p) => p.mind?.condition === 'checkupDue');
     if (hasCheckupDue) return;
 
-    // Beim allerersten Spielstart darf 1 Starter-Tier nach ~45s sanft `checkupDue` melden
-    if (!this._starterCheckupTriggered && this.time >= 45) {
+    // Erster sanfter Starter-Checkup frühestens nach 5 Minuten (300 s) Spielzeit
+    if (!this._starterCheckupTriggered && this.time >= 300) {
       this._starterCheckupTriggered = true;
       const starter = this.pets.find(
         (p) => p.mind && !p.mind.condition && (p.mind.vetCheckups || 0) === 0 && (p.mind.lastVetAt || 0) <= 0
@@ -19342,9 +19780,9 @@ export class WorldSim {
       }
     }
 
-    // Regelmäßige Routine-Kontrolle nach ~240s Spielzeit seit `lastVetAt` (max. 1 Tier gleichzeitig)
+    // Regelmäßige Routine-Kontrolle erst nach 15 Minuten (900 s) seit `lastVetAt` (max. 1 Tier gleichzeitig)
     const overdue = this.pets
-      .filter((p) => p.mind && !p.mind.condition && this.time - (p.mind.lastVetAt || 0) >= 240)
+      .filter((p) => p.mind && !p.mind.condition && this.time - (p.mind.lastVetAt || 0) >= 900)
       .sort((a, b) => (a.mind.lastVetAt || 0) - (b.mind.lastVetAt || 0));
 
     if (overdue.length > 0) {
@@ -19388,7 +19826,8 @@ export class WorldSim {
       mind.happiness = clamp(mind.happiness + 0.28, 0.16, 1.0);
       mind.recordPlayerCare(0.85);
       bondRes = mind.addBond(4.0);
-      pet._vetImmunityUntil = this.time + 180;
+      pet._vetImmunityUntil = this.time + 600;
+      this._globalAilmentCooldownUntil = Math.max(this._globalAilmentCooldownUntil || 0, this.time + 420);
       pet._treatStreakCount = 0;
       pet._fullTreatNagCount = 0;
       pet._coldExposureAcc = 0;
@@ -19423,6 +19862,7 @@ export class WorldSim {
       mind.neglectLevel = clamp((mind.neglectLevel || 0) - 0.60, 0, 1);
       mind.lastVetAt = this.time;
       pet._lastVetVisitAt = this.time;
+      pet._vetImmunityUntil = Math.max(pet._vetImmunityUntil || 0, this.time + 600);
       if (mind.condition === 'checkupDue') {
         mind.condition = null;
       }
@@ -19457,6 +19897,7 @@ export class WorldSim {
       mind.vetCheckups = (mind.vetCheckups || 0) + 1;
       mind.lastVetAt = this.time;
       pet._lastVetVisitAt = this.time;
+      pet._vetImmunityUntil = Math.max(pet._vetImmunityUntil || 0, this.time + 600);
       if (mind.condition === 'checkupDue') {
         mind.condition = null;
       }

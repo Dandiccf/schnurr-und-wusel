@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.min.js';
-import { ROOMS, SHOP_ITEMS, SMART_MACHINES } from '../data/catalog.js';
+import { ROOMS, SHOP_ITEMS, SMART_MACHINES } from '../data/catalog.js?v=27';
 import {
   createFeltTexture,
   createWoodFloorTexture,
@@ -1876,60 +1876,8 @@ export class HouseBuilder {
     group.add(floor);
     this._registerRoomStyleTarget('living', 'floors', livingFloorMat);
 
-    // Dicker gewebter cremefarbener Bouclé-Teppich (x: -5.5, z: 0.4)
-    const rugGroup = new THREE.Group();
-    const rugShape = new THREE.Shape();
-    const rw = 4.4;
-    const rd = 2.9;
-    const rr = 0.42;
-    rugShape.moveTo(-rw / 2 + rr, -rd / 2);
-    rugShape.lineTo(rw / 2 - rr, -rd / 2);
-    rugShape.quadraticCurveTo(rw / 2, -rd / 2, rw / 2, -rd / 2 + rr);
-    rugShape.lineTo(rw / 2, rd / 2 - rr);
-    rugShape.quadraticCurveTo(rw / 2, rd / 2, rw / 2 - rr, rd / 2);
-    rugShape.lineTo(-rw / 2 + rr, rd / 2);
-    rugShape.quadraticCurveTo(-rw / 2, rd / 2, -rw / 2, rd / 2 - rr);
-    rugShape.lineTo(-rw / 2, -rd / 2 + rr);
-    rugShape.quadraticCurveTo(-rw / 2, -rd / 2, -rw / 2 + rr, -rd / 2);
-
-    const rugGeo = new THREE.ExtrudeGeometry(rugShape, {
-      depth: 0.04,
-      bevelEnabled: true,
-      bevelThickness: 0.018,
-      bevelSize: 0.025,
-      bevelSegments: 3
-    });
-    rugGeo.rotateX(Math.PI / 2);
-    const rugMesh = new THREE.Mesh(rugGeo, this.sharedMaterials.rugCream);
-    rugMesh.position.set(-5.5, 0.045, 0.4);
-    rugMesh.receiveShadow = true;
-    rugGroup.add(rugMesh);
-
-    // Feine handgeknüpfte Teppichfransen an beiden Schmalseiten des Bouclé-Teppichs (Mockup-Detail!)
-    const fringeMat = new THREE.MeshStandardMaterial({
-      color: '#efe1c9',
-      bumpMap: this.feltBump,
-      bumpScale: 0.02,
-      roughness: 0.95
-    });
-    const fringeGeo = new THREE.CapsuleGeometry(0.014, 0.14, 4, 6);
-    fringeGeo.rotateZ(Math.PI / 2);
-    const fringeCount = 19;
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < fringeCount; i++) {
-        const frac = i / (fringeCount - 1);
-        const fz = 0.4 - 1.08 + frac * 2.16;
-        const jitterX = ((i * 37) % 5 - 2) * 0.008;
-        const jitterRot = ((i * 53) % 7 - 3) * 0.032;
-        const strand = new THREE.Mesh(fringeGeo, fringeMat);
-        strand.position.set(-5.5 + side * (rw * 0.5 + 0.075) + jitterX, 0.017, fz);
-        strand.rotation.y = jitterRot;
-        strand.scale.x = 0.92 + ((i * 19) % 4) * 0.06;
-        strand.receiveShadow = true;
-        rugGroup.add(strand);
-      }
-    }
-    group.add(rugGroup);
+    // Hinweis: Bouclé-Teppich (`livingRug`), Plüsch-Couch (`plushCouch`), Bücherregal (`bookshelf`)
+    // und Stehlampe (`floorLamp`) sind dynamische Start-Möbel und werden über `syncFurniture()` platziert.
 
     // Rückwand Wohnzimmer (x: -10..-1, y: 0..4.2, z: -3.6) – eigene Material-Instanz für Zimmer-Stile
     const livingWallMat = this.sharedMaterials.wallLiving.clone();
@@ -1991,15 +1939,6 @@ export class HouseBuilder {
     frameGroup.add(frameOuter, artPlane);
     setShadows(frameGroup, true, true);
     group.add(frameGroup);
-
-    // Große kuschelige blaue Plüsch-Couch (x: -6.7, z: -2.42)
-    group.add(this._buildPlushCouch(-6.7, 0, -2.42));
-
-    // Bücherregal mit bunten Büchern, Hängepflanze & freier Katzen-Aussichtsfläche auf y ≈ 2.12 (x: -8.95, z: -1.15)
-    group.add(this._buildBookshelf(-9.42, 0, -1.15));
-
-    // Stehlampe gemütlich neben Bücherregal & Teppich (hält die Katzen-Kletterwand frei!)
-    group.add(this._buildFloorLamp(-9.35, 0, 0.55));
 
     // Vertikale Katzen-Kletterwand: 2 Holz-Wandregale mit cremefarbener Filz-Auflage & Holz-Konsolen
     group.add(this._buildCatWallShelf(-4.85, 1.05, -3.12, 1.15, 0.55, 'shelf_low', '🪵 Unteres Wandregal'));
@@ -2270,9 +2209,74 @@ export class HouseBuilder {
     return perch;
   }
 
-  _buildPlushCouch(x, y, z) {
+  _buildLivingRug(x = 0, y = 0, z = 0) {
+    // Dicker gewebter cremefarbener Bouclé-Teppich mit handgeknüpften Fransen, zentriert um (0, 0, 0)
+    const rugGroup = new THREE.Group();
+    rugGroup.name = 'LivingBoucleRug';
+    rugGroup.position.set(x, y, z);
+
+    const rugShape = new THREE.Shape();
+    const rw = 4.4;
+    const rd = 2.9;
+    const rr = 0.42;
+    rugShape.moveTo(-rw / 2 + rr, -rd / 2);
+    rugShape.lineTo(rw / 2 - rr, -rd / 2);
+    rugShape.quadraticCurveTo(rw / 2, -rd / 2, rw / 2, -rd / 2 + rr);
+    rugShape.lineTo(rw / 2, rd / 2 - rr);
+    rugShape.quadraticCurveTo(rw / 2, rd / 2, rw / 2 - rr, rd / 2);
+    rugShape.lineTo(-rw / 2 + rr, rd / 2);
+    rugShape.quadraticCurveTo(-rw / 2, rd / 2, -rw / 2, rd / 2 - rr);
+    rugShape.lineTo(-rw / 2, -rd / 2 + rr);
+    rugShape.quadraticCurveTo(-rw / 2, -rd / 2, -rw / 2 + rr, -rd / 2);
+
+    const rugGeo = new THREE.ExtrudeGeometry(rugShape, {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelThickness: 0.018,
+      bevelSize: 0.025,
+      bevelSegments: 3
+    });
+    rugGeo.rotateX(Math.PI / 2);
+    const rugMesh = new THREE.Mesh(rugGeo, this.sharedMaterials.rugCream);
+    rugMesh.position.set(0, 0.045, 0);
+    rugMesh.castShadow = false;
+    rugMesh.receiveShadow = true;
+    rugGroup.add(rugMesh);
+
+    // Feine handgeknüpfte Teppichfransen an beiden Schmalseiten des Bouclé-Teppichs (Mockup-Detail!)
+    const fringeMat = new THREE.MeshStandardMaterial({
+      color: '#efe1c9',
+      bumpMap: this.feltBump,
+      bumpScale: 0.02,
+      roughness: 0.95
+    });
+    const fringeGeo = new THREE.CapsuleGeometry(0.014, 0.14, 4, 6);
+    fringeGeo.rotateZ(Math.PI / 2);
+    const fringeCount = 19;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < fringeCount; i++) {
+        const frac = i / (fringeCount - 1);
+        const fz = -1.08 + frac * 2.16;
+        const jitterX = ((i * 37) % 5 - 2) * 0.008;
+        const jitterRot = ((i * 53) % 7 - 3) * 0.032;
+        const strand = new THREE.Mesh(fringeGeo, fringeMat);
+        strand.position.set(side * (rw * 0.5 + 0.075) + jitterX, 0.017, fz);
+        strand.rotation.y = jitterRot;
+        strand.scale.x = 0.92 + ((i * 19) % 4) * 0.06;
+        strand.castShadow = false;
+        strand.receiveShadow = true;
+        rugGroup.add(strand);
+      }
+    }
+
+    return rugGroup;
+  }
+
+  _buildPlushCouch(x = 0, y = 0, z = 0) {
     const couch = new THREE.Group();
+    couch.name = 'PlushCouch';
     couch.position.set(x, y, z);
+    const climbSurfaces = [];
 
     // Gedrechselte Holzfüßchen
     const legGeo = new THREE.CylinderGeometry(0.06, 0.045, 0.22, 10);
@@ -2292,7 +2296,7 @@ export class HouseBuilder {
     for (const cx of [-0.6, 0.6]) {
       const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.24, 0.96), this.sharedMaterials.couchBlue);
       cushion.position.set(cx, 0.64, 0.08);
-      this._registerClimbableSurface(cushion, 'living', { surfaceKind: 'couch' });
+      climbSurfaces.push(cushion);
       couch.add(cushion);
     }
 
@@ -2302,8 +2306,7 @@ export class HouseBuilder {
     const backTop = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 2.58, 14), this.sharedMaterials.couchBlue);
     backTop.rotation.z = Math.PI / 2;
     backTop.position.set(0, 1.44, -0.42);
-    this._registerClimbableSurface(back, 'living', { surfaceKind: 'couch' });
-    this._registerClimbableSurface(backTop, 'living', { surfaceKind: 'couch' });
+    climbSurfaces.push(back, backTop);
     couch.add(back, backTop);
 
     // Flauschige runde Armlehnen
@@ -2313,8 +2316,7 @@ export class HouseBuilder {
       const armRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.08, 14), this.sharedMaterials.couchBlue);
       armRoll.rotation.x = Math.PI / 2;
       armRoll.position.set(side * 1.24, 0.96, 0.02);
-      this._registerClimbableSurface(armBase, 'living', { surfaceKind: 'couch' });
-      this._registerClimbableSurface(armRoll, 'living', { surfaceKind: 'couch' });
+      climbSurfaces.push(armBase, armRoll);
       couch.add(armBase, armRoll);
     }
 
@@ -2334,7 +2336,7 @@ export class HouseBuilder {
     const blanketSeat = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.046, 0.72), this.sharedMaterials.blanketBlue);
     blanketSeat.position.set(0.62, 0.782, 0.2);
     blanketSeat.rotation.y = -0.08;
-    this._registerClimbableSurface(blanketSeat, 'living', { surfaceKind: 'couch' });
+    climbSurfaces.push(blanketSeat);
     const blanketDrape = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.52, 0.1), this.sharedMaterials.blanketBlue);
     blanketDrape.position.set(0.64, 0.52, 0.56);
     blanketDrape.rotation.set(0.14, -0.08, 0);
@@ -2348,21 +2350,8 @@ export class HouseBuilder {
       couch.add(f);
     }
 
+    couch.userData._climbSurfaces = climbSurfaces;
     setShadows(couch, true, true);
-    this._registerPetDropTarget(couch, {
-      room: 'living',
-      label: '🛋️ Blaue Plüsch-Couch',
-      kind: 'couch',
-      spotId: 'couch_mid',
-      surfaceY: 0.79
-    });
-    this._registerHoverTarget(couch, {
-      id: 'plushCouch',
-      icon: '🛋️',
-      title: 'Blaue Plüsch-Couch',
-      category: 'Wohnzimmer',
-      desc: 'Bequeme Sitzpolster & Strickdecke für alle Tiere'
-    });
     return couch;
   }
 
@@ -2501,7 +2490,6 @@ export class HouseBuilder {
     topGeo.rotateX(Math.PI / 2);
     const topBoard = new THREE.Mesh(topGeo, this.sharedMaterials.woodWarm);
     topBoard.position.set(0, 2.085, 0.14);
-    this._registerClimbableSurface(topBoard, 'living', { surfaceKind: 'bookshelf' });
     shelf.add(topBoard);
 
     // Weiches cremefarbenes Filz-Deckchen oben auf der freien Aussichtsfläche (Oberkante exakt y ≈ 2.12!)
@@ -2524,8 +2512,8 @@ export class HouseBuilder {
       })
     );
     lookoutBlanket.position.set(0.14, 2.11, 0.19);
-    this._registerClimbableSurface(lookoutBlanket, 'living', { surfaceKind: 'bookshelf' });
     shelf.add(lookoutBlanket);
+    shelf.userData._climbSurfaces = [topBoard, lookoutBlanket];
 
     // Bunte Bücher in den 3 Fächern
     const bookColors = ['#5b7ea1', '#c76d53', '#e0a94c', '#749e74', '#9e6b83', '#d8b48c', '#67899c'];
@@ -2586,25 +2574,12 @@ export class HouseBuilder {
     }
 
     setShadows(shelf, true, true);
-    this._registerPetDropTarget(shelf, {
-      room: 'living',
-      label: '📚 Bücherregal-Aussicht',
-      kind: 'bookshelf',
-      spotId: 'bookshelf',
-      surfaceY: 2.12
-    });
-    this._registerHoverTarget(shelf, {
-      id: 'bookshelf',
-      icon: '📚',
-      title: 'Bücherregal',
-      category: 'Wohnzimmer',
-      desc: 'Hoher Katzen-Aussichtsplatz unter der Zimmerdecke'
-    });
     return shelf;
   }
 
-  _buildFloorLamp(x, y, z) {
+  _buildFloorLamp(x = 0, y = 0, z = 0) {
     const lamp = new THREE.Group();
+    lamp.name = 'FloorLamp';
     lamp.position.set(x, y, z);
 
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 16), this.sharedMaterials.woodDark);
@@ -2612,7 +2587,8 @@ export class HouseBuilder {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 2.08, 10), this.sharedMaterials.woodWarm);
     pole.position.y = 1.08;
 
-    this.floorLampShadeMat = new THREE.MeshStandardMaterial({
+    // Rein emissives warmes Lampenschirm-Material (keine dynamischen PointLights!)
+    const shadeMat = new THREE.MeshStandardMaterial({
       color: '#fff0d2',
       emissive: '#ffbe66',
       emissiveIntensity: 0.28,
@@ -2621,7 +2597,7 @@ export class HouseBuilder {
     });
     const shade = new THREE.Mesh(
       new THREE.CylinderGeometry(0.2, 0.34, 0.44, 18, 1, true),
-      this.floorLampShadeMat
+      shadeMat
     );
     shade.position.y = 2.18;
 
@@ -2632,6 +2608,7 @@ export class HouseBuilder {
     bulb.position.y = 2.12;
 
     lamp.add(base, pole, shade, bulb);
+    lamp.userData._shadeMat = shadeMat;
     setShadows(lamp, true, true);
     return lamp;
   }
@@ -3208,8 +3185,7 @@ export class HouseBuilder {
     this.bowlsGroup = this._buildPetBowls();
     group.add(this.bowlsGroup);
 
-    // Gemütlicher runder Landhaus-Beistelltisch mit Basilikum- & Schnittlauch-Kräutertöpfen hinten links (x: 0.2, z: -2.1)
-    group.add(this._buildKitchenHerbTable(0.2, 0, -2.1));
+    // Hinweis: Das Kräutertischchen (`herbTable`) ist ein dynamisches Start-Möbel (via `syncFurniture()`).
 
     // Süßes interaktives 3D-Katzenklo in der rechten hinteren Küchen-Ecke (x = 5.1, y = 0, z = -2.05)
     this.litterGroup = this._buildLitterBox(5.1, 0, -2.05);
@@ -4527,9 +4503,8 @@ export class HouseBuilder {
     pastelRug.receiveShadow = true;
     this.loftUnlockedGroup.add(pastelRug);
 
-    // 1. Kuschel-Kissenburg links hinten (-7.0, 4.55, -1.35)
-    const cushionFortGroup = this._buildLoftCushionFort(-7.0, 4.35, -1.35);
-    this.loftUnlockedGroup.add(cushionFortGroup);
+    // Hinweis: Kuschel-Kissenburg (`loftCushions`), Kuschel-Tipi (`loftTent`) und Feder-Spielbogen (`loftMobile`)
+    // sind dynamische Start-Möbel und werden über `syncFurniture()` platziert.
 
     // 2. Beide Giebelfenster-Aussichtskissen auf flachen Holz-Podestchen (links & rechts)
     const westLookoutMat = new THREE.MeshStandardMaterial({
@@ -4561,14 +4536,6 @@ export class HouseBuilder {
       platformD: 1.44
     });
     this.loftUnlockedGroup.add(eastLookout);
-
-    // 3. Kuschel-Tipi / Versteck-Zelt (x: 3.15, y: 4.35, z: -0.95, Öffnung nach vorne +Z)
-    this.loftTentGroup = this._buildLoftTent(3.15, 4.35, -0.95);
-    this.loftUnlockedGroup.add(this.loftTentGroup);
-
-    // 4. Feder-Spielbogen / Wollknäuel-Mobile (x: -5.25, y: 4.35, z: 0.55)
-    this.loftMobileGroup = this._buildLoftMobile(-5.25, 4.35, 0.55);
-    this.loftUnlockedGroup.add(this.loftMobileGroup);
 
     // 5. Dachboden-Spieluhr / Holz-Mini-Grammophon (x: 0.75, y: 4.35, z: -1.75)
     this.loftMusicBoxGroup = this._buildLoftMusicBox(0.75, 4.35, -1.75);
@@ -4709,20 +4676,6 @@ export class HouseBuilder {
     fort.add(bolster);
 
     setShadows(fort, true, true);
-    this._registerPetDropTarget(fort, {
-      room: 'loft',
-      label: '🛋️ Kuschel-Kissenburg',
-      kind: 'loft_cushion_fort',
-      spotId: 'loft_cushion_fort',
-      surfaceY: 4.62
-    });
-    this._registerHoverTarget(fort, {
-      id: 'loftCushionFort',
-      icon: '🛋️',
-      title: 'Kuschel-Kissenburg',
-      category: 'Rückzug',
-      desc: 'Weiche Kissen-Ecke unter der bunten Lichterkette'
-    });
     return fort;
   }
 
@@ -5045,20 +4998,6 @@ export class HouseBuilder {
     }
 
     setShadows(tent, true, true);
-    this._registerPetDropTarget(tent, {
-      room: 'loft',
-      label: '🎪 Kuschel-Tipi',
-      kind: 'loft_tent',
-      spotId: 'loft_tent',
-      surfaceY: 4.46
-    });
-    this._registerHoverTarget(tent, {
-      id: 'loftTent',
-      icon: '🎪',
-      title: 'Kuschel-Tipi',
-      category: 'Rückzug',
-      desc: 'Ruhiges Versteck-Zelt für Katzen & müde Entdecker'
-    });
     return tent;
   }
 
@@ -5348,21 +5287,9 @@ export class HouseBuilder {
     }
 
     mobile.add(pendulum);
-
-    this.loftMobilePendulum = pendulum;
-    this._loftMobileSwingVel = 0;
-    this._loftMobileSwingAngle = 0;
+    mobile.userData._pendulum = pendulum;
 
     setShadows(mobile, true, true);
-    tagTree(mobile, { interact: 'loftMobile' });
-    this._registerHoverTarget(mobile, {
-      id: 'loftMobile',
-      icon: '🧶',
-      title: 'Feder-Spielbogen',
-      category: 'Interaktiv',
-      desc: 'Klicken zum Anstupsen – Katzen & Hunde jagen das schwingende Wollknäuel!',
-      interact: 'loftMobile'
-    });
     return mobile;
   }
 
@@ -9317,6 +9244,66 @@ export class HouseBuilder {
         break;
       }
 
+      case 'plushCouch': {
+        const couch = this._buildPlushCouch(0, 0, 0);
+        if (Array.isArray(couch.userData?._climbSurfaces)) {
+          animData.climbSurfaces = couch.userData._climbSurfaces;
+        }
+        group.add(couch);
+        break;
+      }
+
+      case 'bookshelf': {
+        const shelf = this._buildBookshelf(0, 0, 0);
+        if (Array.isArray(shelf.userData?._climbSurfaces)) {
+          animData.climbSurfaces = shelf.userData._climbSurfaces;
+        }
+        group.add(shelf);
+        break;
+      }
+
+      case 'floorLamp': {
+        const lamp = this._buildFloorLamp(0, 0, 0);
+        if (lamp.userData?._shadeMat) {
+          animData.floorLampShadeMat = lamp.userData._shadeMat;
+        }
+        group.add(lamp);
+        break;
+      }
+
+      case 'livingRug': {
+        const rug = this._buildLivingRug(0, 0, 0);
+        group.add(rug);
+        break;
+      }
+
+      case 'herbTable': {
+        const herbTable = this._buildKitchenHerbTable(0, 0, 0);
+        group.add(herbTable);
+        break;
+      }
+
+      case 'loftCushions': {
+        const cushionFort = this._buildLoftCushionFort(0, 0, 0);
+        group.add(cushionFort);
+        break;
+      }
+
+      case 'loftTent': {
+        const tent = this._buildLoftTent(0, 0, 0);
+        group.add(tent);
+        break;
+      }
+
+      case 'loftMobile': {
+        const mobile = this._buildLoftMobile(0, 0, 0);
+        if (mobile.userData?._pendulum) {
+          animData.loftMobilePendulum = mobile.userData._pendulum;
+        }
+        group.add(mobile);
+        break;
+      }
+
       default: {
         // Fallback für unbekannte Item-IDs
         const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), m.pillowCream);
@@ -9326,7 +9313,7 @@ export class HouseBuilder {
       }
     }
 
-    setShadows(group, true, true);
+    setShadows(group, itemId !== 'livingRug', true);
     return { group, animData };
   }
 
@@ -9563,6 +9550,23 @@ export class HouseBuilder {
     }
   }
 
+  _isRoomUnlocked(room) {
+    if (room === 'kitchen') return !!this.kitchenUnlocked;
+    if (room === 'garden') return !!this.gardenUnlocked;
+    if (room === 'loft') return !!this.loftUnlocked;
+    if (room === 'bedroom') return !!this.bedroomUnlocked;
+    if (room === 'atelier') return !!this.atelierUnlocked;
+    return true;
+  }
+
+  _syncFurnitureRoomVisibility() {
+    for (const entry of this.furnitureMap.values()) {
+      if (entry && entry.group) {
+        entry.group.visible = this._isRoomUnlocked(entry.room);
+      }
+    }
+  }
+
   _syncKitchenInteractors() {
     const unlocked = !!this.kitchenUnlocked;
     if (this.kitchenLockedGroup) this.kitchenLockedGroup.visible = !unlocked;
@@ -9610,6 +9614,7 @@ export class HouseBuilder {
 
     this.setLoftUnlocked(loft);
     this.setUpperRoomsUnlocked(bedroom, atelier);
+    this._syncFurnitureRoomVisibility();
   }
 
   setLoftUnlocked(unlocked) {
@@ -9619,6 +9624,7 @@ export class HouseBuilder {
     if (this.loftUpperHintSign) {
       this.loftUpperHintSign.visible = this.loftUnlocked && !(this.bedroomUnlocked || this.atelierUnlocked);
     }
+    this._syncFurnitureRoomVisibility();
   }
 
   /**
@@ -9648,6 +9654,7 @@ export class HouseBuilder {
     if (this.atelierFloorRaycaster) this.atelierFloorRaycaster.visible = this.atelierUnlocked;
     if (this.bedroomWallRaycaster) this.bedroomWallRaycaster.visible = this.bedroomUnlocked;
     if (this.atelierWallRaycaster) this.atelierWallRaycaster.visible = this.atelierUnlocked;
+    this._syncFurnitureRoomVisibility();
   }
 
   /**
@@ -9915,12 +9922,23 @@ export class HouseBuilder {
     const list = Array.isArray(furnitureList) ? furnitureList : [];
     const seenUids = new Set();
     const sharedSet = new Set(Object.values(this.sharedMaterials));
+    const starterFallbacks = {
+      plushCouch: { icon: '🛋️', name: 'Blaue Plüsch-Couch', desc: 'Bequeme Sitzpolster & Strickdecke für alle Tiere' },
+      bookshelf: { icon: '📚', name: 'Bücherregal', desc: 'Hoher Katzen-Aussichtsplatz unter der Zimmerdecke' },
+      floorLamp: { icon: '💡', name: 'Gemütliche Stehlampe', desc: 'Warmes Licht für gemütliche Abende im Puppenhaus' },
+      livingRug: { icon: '🧶', name: 'Bouclé-Teppich', desc: 'Handgewebter cremefarbener Teppich mit feinen Fransen' },
+      herbTable: { icon: '🌿', name: 'Kräutertischchen', desc: 'Runder Landhaus-Beistelltisch mit Basilikum & Schnittlauch' },
+      loftCushions: { icon: '🛋️', name: 'Kuschel-Kissenburg', desc: 'Weiche Pastell-Kissenburg zum Entspannen' },
+      loftTent: { icon: '🎪', name: 'Kuschel-Tipi', desc: 'Ruhiges Versteck-Zelt für Katzen & müde Entdecker' },
+      loftMobile: { icon: '🧶', name: 'Feder-Spielbogen', desc: 'Schwingendes Wollknäuel-Mobile mit Glöckchen & Filz-Federn' }
+    };
 
     for (const item of list) {
       if (!item || !item.uid) continue;
       seenUids.add(item.uid);
 
-      const floorY = ROOMS[item.room]?.floorY ?? 0;
+      const nextRoom = item.room || 'living';
+      const floorY = ROOMS[nextRoom]?.floorY ?? 0;
       let entry = this.furnitureMap.get(item.uid);
 
       // Wenn itemId gewechselt hat, neu bauen
@@ -9931,13 +9949,23 @@ export class HouseBuilder {
         entry = null;
       }
 
+      const needsTagRefresh = !entry || entry.room !== nextRoom;
       if (!entry) {
         const { group, animData } = this._createFurnitureModel(item.itemId);
-        const meta = ITEM_MAP.get(item.itemId);
-        const roomName = ROOMS[item.room]?.name || 'Haus';
-        tagTree(group, {
+        this.furnitureGroup.add(group);
+        entry = { group, itemId: item.itemId, room: nextRoom, animData, occupied: false };
+        this.furnitureMap.set(item.uid, entry);
+      }
+
+      entry.room = nextRoom;
+      if (needsTagRefresh) {
+        const meta = ITEM_MAP.get(item.itemId) || starterFallbacks[item.itemId];
+        const roomName = ROOMS[nextRoom]?.name || 'Haus';
+        // Überschreibt auch etwaige ältere feste interact-Tags sauber mit interact: 'furniture'
+        tagTree(entry.group, {
           interact: 'furniture',
           uid: item.uid,
+          furnitureUid: item.uid,
           itemId: item.itemId,
           hoverInfo: {
             id: item.uid,
@@ -9948,12 +9976,8 @@ export class HouseBuilder {
             desc: meta?.desc || 'Gemütlicher Lieblingsplatz für deine Tiere'
           }
         });
-        this.furnitureGroup.add(group);
-        entry = { group, itemId: item.itemId, room: item.room || 'living', animData, occupied: false };
-        this.furnitureMap.set(item.uid, entry);
       }
 
-      entry.room = item.room || 'living';
       if (Array.isArray(entry.animData?.climbSurfaces)) {
         for (const surf of entry.animData.climbSurfaces) {
           if (!surf) continue;
@@ -9981,6 +10005,32 @@ export class HouseBuilder {
         this.furnitureMap.delete(uid);
       }
     }
+
+    // Dynamische Spezial-Referenzen (Pendel-Mobile, Kuschel-Tipi, Stehlampe) aktuell halten
+    let activeLoftMobileGroup = null;
+    let activeLoftMobilePendulum = null;
+    let activeLoftTentGroup = null;
+    let activeFloorLampShadeMat = null;
+    for (const entry of this.furnitureMap.values()) {
+      if (entry.itemId === 'loftMobile' && !activeLoftMobileGroup) {
+        activeLoftMobileGroup = entry.group;
+        activeLoftMobilePendulum = entry.animData?.loftMobilePendulum || null;
+      } else if (entry.itemId === 'loftTent' && !activeLoftTentGroup) {
+        activeLoftTentGroup = entry.group;
+      } else if (entry.itemId === 'floorLamp' && !activeFloorLampShadeMat) {
+        activeFloorLampShadeMat = entry.animData?.floorLampShadeMat || null;
+      }
+    }
+    this.loftMobileGroup = activeLoftMobileGroup;
+    this.loftMobilePendulum = activeLoftMobilePendulum;
+    if (!activeLoftMobilePendulum) {
+      this._loftMobileSwingVel = 0;
+      this._loftMobileSwingAngle = 0;
+    }
+    this.loftTentGroup = activeLoftTentGroup;
+    this.floorLampShadeMat = activeFloorLampShadeMat;
+
+    this._syncFurnitureRoomVisibility();
   }
 
   _tagFurnitureDropMeta(entry, uid, floorY) {
@@ -10037,7 +10087,15 @@ export class HouseBuilder {
       tunnel: 0.08,
       hamsterWheel: 0.14,
       birdPerch: 1.14,
-      pottedPlant: 0.04
+      pottedPlant: 0.04,
+      plushCouch: 0.54,
+      bookshelf: 2.08,
+      floorLamp: 0.08,
+      livingRug: 0.05,
+      herbTable: 0.66,
+      loftCushions: 0.34,
+      loftTent: 0.11,
+      loftMobile: 0.04
     };
     const labelMap = {
       cardboardBox: '📦 Lieblings-Pappkarton',
@@ -10047,7 +10105,15 @@ export class HouseBuilder {
       tunnel: '🌀 Raschel-Spielröhre',
       hamsterWheel: '🎡 Holz-Laufrad',
       birdPerch: '🌿 Schaukel-Ast',
-      pottedPlant: '🪴 Katzenminze-Topf'
+      pottedPlant: '🪴 Katzenminze-Topf',
+      plushCouch: '🛋️ Blaue Plüsch-Couch',
+      bookshelf: '📚 Bücherregal',
+      floorLamp: '💡 Gemütliche Stehlampe',
+      livingRug: '🧶 Bouclé-Teppich',
+      herbTable: '🌿 Kräutertischchen',
+      loftCushions: '🛋️ Kuschel-Kissenburg',
+      loftTent: '🎪 Kuschel-Tipi',
+      loftMobile: '🧶 Feder-Spielbogen'
     };
     const dropData = {
       room,
@@ -12541,7 +12607,7 @@ export class HouseBuilder {
       }
     }
     for (const entry of this.furnitureMap.values()) {
-      if (entry.itemId === 'scratchTower' && Array.isArray(entry.animData?.climbSurfaces)) {
+      if (Array.isArray(entry.animData?.climbSurfaces)) {
         for (const surf of entry.animData.climbSurfaces) {
           if (surf && this._isHierarchyVisible(surf)) list.push(surf);
         }
@@ -12603,7 +12669,9 @@ export class HouseBuilder {
   getInteractables() {
     const list = [];
     for (const entry of this.furnitureMap.values()) {
-      list.push(entry.group);
+      if (entry && entry.group && this._isHierarchyVisible(entry.group)) {
+        list.push(entry.group);
+      }
     }
     if (this.tvGroup) list.push(this.tvGroup);
     if (!this.kitchenUnlocked && this.kitchenLockedGroup) {
@@ -12628,7 +12696,7 @@ export class HouseBuilder {
       list.push(this.loftUnlockSign);
     }
     if (this.loftUnlocked) {
-      if (this.loftMobileGroup) list.push(this.loftMobileGroup);
+      if (this.loftMobileGroup && !list.includes(this.loftMobileGroup)) list.push(this.loftMobileGroup);
       if (this.loftMusicBoxGroup) list.push(this.loftMusicBoxGroup);
       if (this.loftLightSwitchGroup) list.push(this.loftLightSwitchGroup);
     }
@@ -13065,8 +13133,16 @@ export class HouseBuilder {
 
     this.gardenLampLight.intensity = this.gardenUpgraded ? 1.45 * Math.max(0.25, lampFactor) : 0;
 
-    if (this.floorLampShadeMat) {
-      this.floorLampShadeMat.emissiveIntensity = 0.22 + lampFactor * 0.55;
+    const floorLampEmissive = 0.22 + lampFactor * 0.55;
+    let updatedFloorLamp = false;
+    for (const entry of this.furnitureMap.values()) {
+      if (entry.animData?.floorLampShadeMat) {
+        entry.animData.floorLampShadeMat.emissiveIntensity = floorLampEmissive;
+        updatedFloorLamp = true;
+      }
+    }
+    if (!updatedFloorLamp && this.floorLampShadeMat) {
+      this.floorLampShadeMat.emissiveIntensity = floorLampEmissive;
     }
     if (this.kitchenShadeMat) {
       const shadeRevealBoost = this._kitchenUnlockFlash > 0
@@ -13275,8 +13351,21 @@ export class HouseBuilder {
       const swingCoupledX =
         Math.sin(this._loftMobileSwingAngle * 1.4) * 0.16 +
         Math.sin(time * 3.1) * Math.min(0.14, Math.abs(this._loftMobileSwingVel) * 0.025);
-      this.loftMobilePendulum.rotation.z = this._loftMobileSwingAngle + breezeZ;
-      this.loftMobilePendulum.rotation.x = breezeX + swingCoupledX;
+      const rotZ = this._loftMobileSwingAngle + breezeZ;
+      const rotX = breezeX + swingCoupledX;
+      let animatedAnyMobile = false;
+      for (const entry of this.furnitureMap.values()) {
+        const pend = entry.animData?.loftMobilePendulum;
+        if (pend) {
+          pend.rotation.z = rotZ;
+          pend.rotation.x = rotX;
+          animatedAnyMobile = true;
+        }
+      }
+      if (!animatedAnyMobile) {
+        this.loftMobilePendulum.rotation.z = rotZ;
+        this.loftMobilePendulum.rotation.x = rotX;
+      }
     }
 
     // 2c. Dachboden-Spieluhr: Scheibe, Kurbel & warmer Leuchtring

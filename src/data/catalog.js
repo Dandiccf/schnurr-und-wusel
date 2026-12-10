@@ -606,6 +606,112 @@ export const SHOP_ITEMS = [
     allowedRooms: ['living', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Begehbare, sonnige Kuschelmatte für Wohnzimmer, Dachboden und Sonnengarten.'
   },
+  // 8 dynamische Start-Möbel (beweg-, dreh-, raumwechsel- & kostenlos einlagerbar!)
+  {
+    id: 'plushCouch',
+    name: 'Blaue Plüsch-Couch',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'couch',
+    icon: '🛋️',
+    price: 160,
+    currency: 'coins',
+    radius: 1.05,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Gemütliche blaue Plüsch-Couch mit weichen Sitzpolstern, Strickdecke und erhöhter Lehne für Katzen & Hunde.'
+  },
+  {
+    id: 'bookshelf',
+    name: 'Bücherregal',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'explore',
+    icon: '📚',
+    price: 140,
+    currency: 'coins',
+    radius: 0.58,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Hohes Holz-Bücherregal mit weicher Filz-Aussichtsfläche ganz oben für Katzen und Vögel.'
+  },
+  {
+    id: 'floorLamp',
+    name: 'Gemütliche Stehlampe',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'sun',
+    icon: '💡',
+    price: 90,
+    currency: 'coins',
+    radius: 0.30,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
+    desc: 'Warme Holz-Stehlampe mit cremefarbenem Lampenschirm – taucht abends jedes Zimmer in goldenes Licht.'
+  },
+  {
+    id: 'livingRug',
+    name: 'Wohnzimmer-Webteppich',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'cushion',
+    icon: '🧶',
+    price: 95,
+    currency: 'coins',
+    radius: 1.15,
+    walkable: true,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Großer, flauschiger Webteppich mit Fransen – begehbar über Laufwegen und beliebt fürs Milchtritt-Treteln.'
+  },
+  {
+    id: 'herbTable',
+    name: 'Kräutertischchen',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'kitchen',
+    icon: '🌿',
+    price: 85,
+    currency: 'coins',
+    radius: 0.42,
+    allowedRooms: ['kitchen', 'living', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Duftendes Holztischchen mit frischen Küchenkräutern – ideal als Sprungbrett für neugierige Katzen.'
+  },
+  {
+    id: 'loftCushions',
+    name: 'Kuschel-Kissenburg',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'cushion',
+    icon: '🛋️',
+    price: 130,
+    currency: 'coins',
+    radius: 0.68,
+    allowedRooms: ['loft', 'living', 'bedroom', 'atelier'],
+    desc: 'Fluffiger Kissenstapel auf gesteppter Filz-Unterlage – ein traumhafter Rückzugs- und Schlummerplatz.'
+  },
+  {
+    id: 'loftTent',
+    name: 'Kuschel-Tipi',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'loft',
+    icon: '⛺',
+    price: 150,
+    currency: 'coins',
+    radius: 0.75,
+    allowedRooms: ['loft', 'living', 'bedroom', 'atelier', 'garden'],
+    desc: 'Geborgenes Stoff-Tipi mit Lichterkette – beliebtes Geheimversteck bei Ruhebedürfnis und Gewitter.'
+  },
+  {
+    id: 'loftMobile',
+    name: 'Feder-Spielbogen',
+    category: 'furniture',
+    starterItem: true,
+    topic: 'toy',
+    icon: '🧶',
+    price: 110,
+    currency: 'coins',
+    radius: 0.48,
+    allowedRooms: ['loft', 'living', 'bedroom', 'atelier'],
+    desc: 'Schwingender Spielbogen mit Federn und Wollknäuel – animiert Katzen, Hunde und Vögel zum Spielen.'
+  },
   // Tier-Accessoires (direkt in 3D tragbar!)
   {
     id: 'bandanaRed',
@@ -656,7 +762,16 @@ export const INITIAL_FURNITURE = [
   { uid: 'init-scratch', itemId: 'scratchTower', room: 'loft', x: -6.85, z: -1.45, rot: 0.1 },
   { uid: 'init-plant', itemId: 'pottedPlant', room: 'living', x: -8.6, z: -2.0, rot: 0 },
   { uid: 'init-bed-dog', itemId: 'plushBed', room: 'kitchen', x: 4.5, z: 1.7, rot: -0.4 },
-  { uid: 'init-garden-liege', itemId: 'gardenSwing', room: 'garden', x: 9.4, z: -1.95, rot: 0.25 }
+  { uid: 'init-garden-liege', itemId: 'gardenSwing', room: 'garden', x: 9.4, z: -1.95, rot: 0.25 },
+  // 8 dynamische Start-Möbel (beweg-, dreh-, raumwechsel- & einlagerbar)
+  { uid: 'init-couch', itemId: 'plushCouch', room: 'living', x: -6.7, z: -2.42, rot: 0 },
+  { uid: 'init-bookshelf', itemId: 'bookshelf', room: 'living', x: -9.42, z: -1.15, rot: 0 },
+  { uid: 'init-floor-lamp', itemId: 'floorLamp', room: 'living', x: -9.35, z: 0.55, rot: 0 },
+  { uid: 'init-living-rug', itemId: 'livingRug', room: 'living', x: -5.5, z: 0.4, rot: 0 },
+  { uid: 'init-herb-table', itemId: 'herbTable', room: 'kitchen', x: 0.2, z: -2.1, rot: 0 },
+  { uid: 'init-loft-cushions', itemId: 'loftCushions', room: 'loft', x: -7.0, z: -1.35, rot: 0 },
+  { uid: 'init-loft-tent', itemId: 'loftTent', room: 'loft', x: 3.15, z: -0.95, rot: 0 },
+  { uid: 'init-loft-mobile', itemId: 'loftMobile', room: 'loft', x: -5.25, z: 0.55, rot: 0 }
 ];
 
 // Charmante laufende Wünsche / Aufgaben (Quests) für ständige Belohnungen

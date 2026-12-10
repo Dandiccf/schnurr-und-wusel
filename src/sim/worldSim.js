@@ -29,9 +29,9 @@ import {
   ROOM_STYLES,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../data/catalog.js?v=26';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=26';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=26';
+} from '../data/catalog.js?v=27';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=27';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=27';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -49,26 +49,84 @@ import {
   computeStaticDetour,
   buildDynamicSurfaceNodes,
   isCouchNode,
+  isCouchSurfaceNode,
   isCouchSeatNode,
+  isCouchBackNode,
+  isCouchArmNode,
+  isBookshelfTopNode,
   isKitchenCounterNode,
   isKitchenHerbTableNode,
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=26';
+} from './navGraph.js?v=27';
 
-export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
+export {
+  LOFT_ATTRACTIONS,
+  SECOND_FLOOR_ATTRACTIONS,
+  FURNITURE_SURFACE_HEIGHTS,
+  getFloorHeightAt,
+  isCouchNode,
+  isCouchSurfaceNode,
+  isCouchSeatNode,
+  VET_CONDITIONS
+};
 
 export const ROOM_FURNITURE_CAP = {
-  living: 6,
-  kitchen: 4,
-  loft: 6,
-  bedroom: 6,
-  atelier: 6,
-  garden: 8
+  living: 9,
+  kitchen: 5,
+  loft: 9,
+  bedroom: 7,
+  atelier: 7,
+  garden: 9
 };
-export const ROOM_WALKABLE_CAP = 2;
+export const ROOM_WALKABLE_CAP = 3;
 const SOLID_FURNITURE_PASSAGE_GAP = 0.72;
+
+const LEGACY_STARTER_FURNITURE_UIDS = [
+  'init-box',
+  'init-bed-1',
+  'init-scratch',
+  'init-plant',
+  'init-bed-dog',
+  'init-garden-liege'
+];
+const NEW_STARTER_FURNITURE_UIDS_V27 = [
+  'init-couch',
+  'init-bookshelf',
+  'init-floor-lamp',
+  'init-living-rug',
+  'init-herb-table',
+  'init-loft-cushions',
+  'init-loft-tent',
+  'init-loft-mobile'
+];
+const FURNITURE_COLLISION_RADII = {
+  plushCouch: 1.05,
+  bookshelf: 0.58,
+  loftTent: 0.75,
+  loftCushions: 0.68,
+  herbTable: 0.42,
+  floorLamp: 0.30,
+  loftMobile: 0.48
+};
+const WALL_FLUSH_FURNITURE_IDS = new Set([
+  'plushCouch',
+  'bookshelf',
+  'floorLamp',
+  'pottedPlant',
+  'herbTable'
+]);
+const LOFT_ATTRACTION_ITEM_MAP = {
+  loft_tent: 'loftTent',
+  loft_cushion_fort: 'loftCushions',
+  loft_mobile: 'loftMobile'
+};
+const ITEM_TO_LOFT_ATTRACTION_ID = {
+  loftTent: 'loft_tent',
+  loftCushions: 'loft_cushion_fort',
+  loftMobile: 'loft_mobile'
+};
 
 const HOUSE_LEVEL_GIFTS = {
   2: { coins: 40, bells: 1, bonusAccessory: 'bow' },
@@ -80,11 +138,70 @@ const HOUSE_LEVEL_GIFTS = {
 };
 
 const SPECIES_FAVORITE_FURNITURE = {
-  cat: new Set(['cardboardBox', 'scratchTower', 'plushBed', 'royalPillow', 'yarnBasket', 'catPlant', 'pottedPlant', 'cozyRug', 'tunnel']),
-  dog: new Set(['plushBed', 'royalPillow', 'dogHouse', 'gardenBench', 'gardenSwing', 'sunRug', 'cozyRug']),
-  rabbit: new Set(['catPlant', 'pottedPlant', 'cozyRug', 'plushBed', 'tunnel', 'sunRug']),
-  hamster: new Set(['hamsterWheel', 'cardboardBox', 'tunnel', 'cozyRug']),
-  bird: new Set(['birdPerch', 'scratchTower', 'pottedPlant', 'sunRug'])
+  cat: new Set([
+    'cardboardBox',
+    'scratchTower',
+    'plushBed',
+    'royalPillow',
+    'yarnBasket',
+    'catPlant',
+    'pottedPlant',
+    'cozyRug',
+    'tunnel',
+    'plushCouch',
+    'bookshelf',
+    'livingRug',
+    'loftTent',
+    'loftCushions',
+    'loftMobile',
+    'herbTable'
+  ]),
+  dog: new Set([
+    'plushBed',
+    'royalPillow',
+    'dogHouse',
+    'gardenBench',
+    'gardenSwing',
+    'sunRug',
+    'cozyRug',
+    'plushCouch',
+    'livingRug',
+    'loftTent',
+    'loftCushions',
+    'loftMobile'
+  ]),
+  rabbit: new Set([
+    'catPlant',
+    'pottedPlant',
+    'cozyRug',
+    'plushBed',
+    'tunnel',
+    'sunRug',
+    'plushCouch',
+    'livingRug',
+    'loftTent',
+    'loftCushions',
+    'herbTable'
+  ]),
+  hamster: new Set([
+    'hamsterWheel',
+    'cardboardBox',
+    'tunnel',
+    'cozyRug',
+    'livingRug',
+    'loftTent',
+    'loftCushions',
+    'herbTable'
+  ]),
+  bird: new Set([
+    'birdPerch',
+    'scratchTower',
+    'pottedPlant',
+    'sunRug',
+    'bookshelf',
+    'loftMobile',
+    'herbTable'
+  ])
 };
 
 export const SAVE_KEY = 'schnurr-wusel.v2.save';
@@ -438,6 +555,8 @@ export class WorldSim {
         rot: f.rot || 0,
         occupant: null
       }));
+    this.spawnedStarterUids = new Set(this.furniture.map((f) => f.uid));
+    this._starterFurnitureMigratedV27 = true;
     this.furnitureStorage = {};
 
     const previewDef = STARTER_CHOICES[0] || STARTER_PETS[0];
@@ -565,21 +684,35 @@ export class WorldSim {
 
   _ensureInitialFurniture(furnUid, override = null) {
     if (!furnUid) return null;
+    if (!this.spawnedStarterUids) {
+      this.spawnedStarterUids = new Set();
+    }
     const existing = this.furniture.find((f) => f.uid === furnUid);
-    if (existing) return existing;
+    if (existing) {
+      this.spawnedStarterUids.add(furnUid);
+      return existing;
+    }
+    // Einmal gespawnte Start-Möbel (z. B. vom Spieler eingelagert oder verkauft) NIE erneut spawnen!
+    if (this.spawnedStarterUids.has(furnUid)) return null;
     const def = INITIAL_FURNITURE_MAP.get(furnUid);
     if (!def) return null;
     const room = override?.room || def.room;
     if (!this.unlockedRooms.has(room)) return null;
+    const rawX = Number.isFinite(override?.x) ? override.x : def.x;
+    const rawZ = Number.isFinite(override?.z) ? override.z : def.z;
+    const pos = this.isFurnitureSpotClear(room, rawX, rawZ, def.itemId, def.uid).ok
+      ? { x: rawX, z: rawZ }
+      : this._nudgeFurnitureOutOfKeepClear(room, rawX, rawZ, def.itemId, def.uid);
     const furn = {
       uid: def.uid,
       itemId: def.itemId,
       room,
-      x: Number.isFinite(override?.x) ? override.x : def.x,
-      z: Number.isFinite(override?.z) ? override.z : def.z,
+      x: pos.x,
+      z: pos.z,
       rot: Number.isFinite(override?.rot) ? override.rot : (def.rot || 0),
       occupant: null
     };
+    this.spawnedStarterUids.add(furnUid);
     this.furniture.push(furn);
     this.emit('furnitureChanged', { action: 'add', furniture: furn });
     return furn;
@@ -622,6 +755,8 @@ export class WorldSim {
         rot: f.rot || 0,
         occupant: null
       }));
+    this.spawnedStarterUids = new Set(this.furniture.map((f) => f.uid));
+    this._starterFurnitureMigratedV27 = true;
     this.furnitureStorage = {};
     this.activeHideAndSeek = null;
     this._nextHideAndSeekAt = 210;
@@ -688,28 +823,32 @@ export class WorldSim {
     this.onboardingStepIndex = ONBOARDING_STEPS.length;
     this.completedChapters = new Set();
 
-    this.furniture = INITIAL_FURNITURE.map((f) => {
-      if (f.uid === 'init-scratch' && f.room === 'loft' && !this.unlockedRooms.has('loft')) {
+    this.furniture = INITIAL_FURNITURE
+      .filter((f) => this.unlockedRooms.has(f.room) || f.uid === 'init-scratch')
+      .map((f) => {
+        if (f.uid === 'init-scratch' && f.room === 'loft' && !this.unlockedRooms.has('loft')) {
+          return {
+            uid: f.uid,
+            itemId: f.itemId,
+            room: 'living',
+            x: -3.85,
+            z: -1.65,
+            rot: f.rot || 0,
+            occupant: null
+          };
+        }
         return {
           uid: f.uid,
           itemId: f.itemId,
-          room: 'living',
-          x: -3.85,
-          z: -1.65,
+          room: f.room,
+          x: f.x,
+          z: f.z,
           rot: f.rot || 0,
           occupant: null
         };
-      }
-      return {
-        uid: f.uid,
-        itemId: f.itemId,
-        room: f.room,
-        x: f.x,
-        z: f.z,
-        rot: f.rot || 0,
-        occupant: null
-      };
-    });
+      });
+    this.spawnedStarterUids = new Set(this.furniture.map((f) => f.uid));
+    this._starterFurnitureMigratedV27 = true;
 
     this.carryItems = CARRY_ITEMS.map((item) => this._buildCarryItem(item));
     this.ownedAccessories = new Set(['bandanaRed']);
@@ -1245,14 +1384,14 @@ export class WorldSim {
     const allNodes = this.getAllSurfaceNodes();
     for (const s of allNodes) {
       if (Array.isArray(s.species) && !s.species.includes(pet.species)) continue;
-      // Hunde klettern NIEMALS auf Wandregale, Bücherregal, Fensterbank oder Kratzbaum (nur Couch & Treppe!)
+      // Hunde klettern NIEMALS auf Wandregale, Bücherregal, Fensterbank oder Kratzbaum (nur Couch, Kissenburg & Treppe!)
       if (pet.species === 'dog') {
         if (
           s.isWallShelf ||
-          s.id === 'bookshelf_top' ||
+          isBookshelfTopNode(s) ||
           s.id === 'window' ||
-          s.id === 'couch_back' ||
-          s.id === 'couch_arm_r' ||
+          isCouchBackNode(s) ||
+          isCouchArmNode(s) ||
           s.id === 'tree_branch' ||
           isKitchenCounterNode(s) ||
           isKitchenHerbTableNode(s) ||
@@ -1264,13 +1403,113 @@ export class WorldSim {
       }
       const occ = this._elevatedOccupants.get(s.id);
       if (occ && occ !== pet.id) continue;
-      if (s.furnUid && s.itemId !== 'scratchTower') {
+      if (s.furnUid && s.itemId !== 'scratchTower' && s.itemId !== 'plushCouch') {
         const furn = this.getFurnitureByUid(s.furnUid);
         if (furn && furn.occupant && furn.occupant !== pet.id) continue;
       }
       spots.push(s);
     }
     return spots;
+  }
+
+  _resolveLoftAttraction(attrOrId) {
+    const attrId = typeof attrOrId === 'string' ? attrOrId : attrOrId?.id;
+    const base = attrId ? LOFT_ATTRACTIONS[attrId] : null;
+    if (!base) return null;
+
+    const itemId = LOFT_ATTRACTION_ITEM_MAP[attrId];
+    if (!itemId) {
+      return this.unlockedRooms.has(base.room) ? base : null;
+    }
+
+    const furn = this.furniture.find((f) => f && f.itemId === itemId && this.unlockedRooms.has(f.room));
+    if (!furn) return null;
+
+    const floorY = ROOMS[furn.room]?.floorY ?? 0;
+    const rot = Number.isFinite(furn.rot) ? furn.rot : 0;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const toWorld = (lx, lz) => ({
+      x: furn.x + lx * cosR + lz * sinR,
+      z: furn.z - lx * sinR + lz * cosR
+    });
+
+    if (attrId === 'loft_tent') {
+      const inner = toWorld(0, 0.25);
+      const stand = this.clampToRoom(furn.room, ...Object.values(toWorld(0, 0.42)), 0.30);
+      return {
+        ...base,
+        room: furn.room,
+        furnUid: furn.uid,
+        itemId,
+        floorY,
+        x: inner.x,
+        y: floorY + 0.11,
+        z: inner.z,
+        standZ: stand.z,
+        approachX: stand.x,
+        approachZ: stand.z
+      };
+    }
+
+    if (attrId === 'loft_cushion_fort') {
+      const seat = toWorld(0.05, 0.15);
+      const rawAppr = toWorld(0.68, 0.85);
+      const appr = this.clampToRoom(furn.room, rawAppr.x, rawAppr.z, 0.30);
+      return {
+        ...base,
+        room: furn.room,
+        furnUid: furn.uid,
+        itemId,
+        floorY,
+        x: seat.x,
+        y: floorY + 0.34,
+        z: seat.z,
+        approachX: appr.x,
+        approachZ: appr.z
+      };
+    }
+
+    // loft_mobile
+    const rawPlay = toWorld(0, 0.42);
+    const playSpot = this.clampToRoom(furn.room, rawPlay.x, rawPlay.z, 0.30);
+    return {
+      ...base,
+      room: furn.room,
+      furnUid: furn.uid,
+      itemId,
+      floorY,
+      x: playSpot.x,
+      y: floorY,
+      z: playSpot.z,
+      targetX: furn.x,
+      targetZ: furn.z
+    };
+  }
+
+  _releasePetsFromFurniture(furn) {
+    if (!furn) return;
+    const mappedLoftAttrId = ITEM_TO_LOFT_ATTRACTION_ID[furn.itemId] || null;
+    if (mappedLoftAttrId) {
+      this._loftAttractionOccupants.delete(mappedLoftAttrId);
+    }
+    for (const pet of this.pets) {
+      const onThisFurn =
+        pet.id === furn.occupant ||
+        pet.onFurnitureUid === furn.uid ||
+        pet.elevatedSpot?.furnUid === furn.uid ||
+        (mappedLoftAttrId && pet._loftAttractionId === mappedLoftAttrId);
+      if (!onThisFurn) continue;
+      this._clearElevationRef(pet);
+      pet.onFurnitureUid = null;
+      if (mappedLoftAttrId && pet._loftAttractionId === mappedLoftAttrId) {
+        pet._loftAttractionId = null;
+      }
+      pet.y = getFloorHeightAt(pet.room, pet.x, pet.z, null);
+      pet.state = 'idle';
+      pet.stateTimer = 1.0;
+    }
+    furn.occupant = null;
   }
 
   _getGroundYForPet(pet) {
@@ -2749,6 +2988,10 @@ export class WorldSim {
       const onCanopyBed = spot.id === 'bedroom_bed';
       const onSkywalk = spot.id === 'atelier_skywalk';
       const onScratchTower = spot.itemId === 'scratchTower';
+      const onLoftCushions = spot.itemId === 'loftCushions';
+      const onBookshelf = isBookshelfTopNode(spot);
+      const onCouchBack = isCouchBackNode(spot);
+      const onCouchArm = isCouchArmNode(spot);
       if (onCanopyBed) {
         this.unlockSticker('canopy_napper');
       }
@@ -2757,8 +3000,8 @@ export class WorldSim {
         !onSkywalk &&
         (action.forceSleep ||
           isDeepSleep ||
-          pet.mind.energy < (onCanopyBed ? 0.72 : onScratchTower ? 0.66 : onKitchenCounter || onKitchenHerbTable ? 0.30 : 0.48) ||
-          (onCanopyBed && Math.random() < 0.68) ||
+          pet.mind.energy < (onCanopyBed || onLoftCushions ? 0.72 : onScratchTower ? 0.66 : onKitchenCounter || onKitchenHerbTable ? 0.30 : 0.48) ||
+          ((onCanopyBed || onLoftCushions) && Math.random() < 0.68) ||
           (onScratchTower && Math.random() < 0.52) ||
           ((onCouch || spot.id === 'shelf_low' || spot.id === 'shelf_mid') && Math.random() < 0.38));
 
@@ -2844,25 +3087,27 @@ export class WorldSim {
                     ? 'Balanciert stolz auf dem unteren Wandregal'
                     : spot.id === 'shelf_mid'
                       ? 'Thront hoch oben auf dem Wandregal'
-                      : spot.id === 'bookshelf_top'
-                        ? 'Überblickt das Wohnzimmer vom Bücherregal'
+                      : onBookshelf
+                        ? 'Überblickt den Raum vom Bücherregal'
                         : spot.isStairPerch
                           ? 'Späht neugierig von der Holztreppe aus'
-                          : spot.id === 'couch_back'
+                          : onCouchBack
                             ? 'Balanciert gemütlich auf der Couch-Lehne'
-                            : spot.id === 'couch_arm_r'
+                            : onCouchArm
                               ? 'Sitzt stolz auf der Couch-Armlehne'
-                              : spot.id === 'tree_branch'
-                                ? 'Sitzt vergnügt im Apfelbaum'
-                                : spot.itemId === 'birdPerch'
-                                  ? 'Schaukelt gemütlich auf dem Naturast'
-                                  : onScratchTower
-                                    ? spot.tier === 'mid'
-                                      ? 'Schaut entspannt von der mittleren Kratzbaum-Liegefläche'
-                                      : 'Thront stolz auf der oberen Kratzbaum-Liegefläche'
-                                    : spot.itemId === 'cardboardBox'
-                                      ? 'Sitzt königlich im Pappkarton'
-                                      : 'Genießt den Platz auf der blauen Couch';
+                              : onLoftCushions
+                                ? 'Kuschelt vergnügt in der Kissenburg'
+                                : spot.id === 'tree_branch'
+                                  ? 'Sitzt vergnügt im Apfelbaum'
+                                  : spot.itemId === 'birdPerch'
+                                    ? 'Schaukelt gemütlich auf dem Naturast'
+                                    : onScratchTower
+                                      ? spot.tier === 'mid'
+                                        ? 'Schaut entspannt von der mittleren Kratzbaum-Liegefläche'
+                                        : 'Thront stolz auf der oberen Kratzbaum-Liegefläche'
+                                      : spot.itemId === 'cardboardBox'
+                                        ? 'Sitzt königlich im Pappkarton'
+                                        : 'Genießt den Platz auf der blauen Couch';
         pet.actionLabel = elevatedLabel;
         pet.reason = onKitchenHerbTable
           ? 'Erkundet die duftenden Kräutertöpfe auf dem Beistelltisch und späht zur Küchenzeile'
@@ -2904,15 +3149,17 @@ export class WorldSim {
                     ? 'Was draußen wohl los ist?'
                     : spot.isStairPerch
                       ? 'Was wohl oben auf dem Dachboden ist?'
-                      : spot.id === 'shelf_mid' || spot.id === 'bookshelf_top'
+                      : spot.id === 'shelf_mid' || onBookshelf
                         ? 'Ganz oben ist die beste Aussicht!'
                         : spot.id === 'tree_branch'
                           ? 'Frische Luft im Apfelbaum!'
                           : spot.itemId === 'cardboardBox'
                             ? 'Wenn ich passe, sitze ich!'
-                            : onCouch
-                              ? 'So schön weich hier auf der Couch!'
-                              : 'Beste Aussicht im Haus!',
+                            : onLoftCushions
+                              ? 'Flausch-Paradies in der Kissenburg!'
+                              : onCouch
+                                ? 'So schön weich hier auf der Couch!'
+                                : 'Beste Aussicht im Haus!',
           5.0
         );
         if (onSkywalk || onCanopyBed || onScratchTower) {
@@ -2923,15 +3170,17 @@ export class WorldSim {
       pet.yaw =
         spot.id === 'window'
           ? Math.PI
-          : spot.id === 'bookshelf_top'
-            ? Math.PI * 0.5
+          : onBookshelf
+            ? Math.PI * 0.5 + (spot.rot || 0)
             : spot.isStairPerch
               ? Math.PI
               : onKitchenHerbTable
                 ? 0.45
                 : spot.id === 'kitchen_counter_glass' && !this._hasKnockedGlassAt('kitchen')
                   ? Math.atan2(kitchenGlassSpot.x - spot.x, kitchenGlassSpot.z - spot.z)
-                  : 0;
+                  : onCouch
+                    ? (spot.rot || 0)
+                    : 0;
       pet._activeAction = {
         type: 'finishElevated',
         spotId: spot.id,
@@ -3017,8 +3266,19 @@ export class WorldSim {
   // ---------------------------------------------------------------------------
   _getFurnitureAvoidRadius(furn, petRadius) {
     const item = SHOP_ITEM_MAP.get(furn.itemId);
-    const furnRadius = item?.radius ?? 0.68;
-    const flapBonus = furn.itemId === 'cardboardBox' ? 0.22 : 0.12;
+    const furnRadius = FURNITURE_COLLISION_RADII[furn.itemId] ?? item?.radius ?? 0.68;
+    const flapBonus =
+      furn.itemId === 'cardboardBox'
+        ? 0.22
+        : furn.itemId === 'plushCouch' ||
+            furn.itemId === 'loftTent' ||
+            furn.itemId === 'loftCushions' ||
+            furn.itemId === 'floorLamp' ||
+            furn.itemId === 'herbTable' ||
+            furn.itemId === 'bookshelf' ||
+            furn.itemId === 'loftMobile'
+          ? 0.06
+          : 0.12;
     return {
       furnRadius,
       flapBonus,
@@ -3207,6 +3467,12 @@ export class WorldSim {
     const ignoredFurnUids = new Set();
     if (pet?.onFurnitureUid) ignoredFurnUids.add(pet.onFurnitureUid);
     if (pet?.elevatedSpot?.furnUid) ignoredFurnUids.add(pet.elevatedSpot.furnUid);
+    if (pet?._activeAction?.furnUid) ignoredFurnUids.add(pet._activeAction.furnUid);
+    if (pet?._activeAction?.spot?.furnUid) ignoredFurnUids.add(pet._activeAction.spot.furnUid);
+    if (pet?._activeAction?.attraction?.furnUid) ignoredFurnUids.add(pet._activeAction.attraction.furnUid);
+    if (options?.ignoreFurnUids) {
+      for (const id of options.ignoreFurnUids) ignoredFurnUids.add(id);
+    }
     const destPos = allowInsideStatic
       ? this.clampToRoom(destRoom, tx, tz)
       : options?.avoidFurnitureDest
@@ -5483,14 +5749,21 @@ export class WorldSim {
     // 7a4. Treteln / Milchtritt (`knead`) – Katze auf Teppich, Kissen oder blauer Couch!
     if (pet.species === 'cat') {
       const softSpots = [];
-      softSpots.push({
-        kind: 'rug',
-        room: 'living',
-        x: LIVING_RUG_POS.x + randRange(-0.65, 0.65),
-        z: LIVING_RUG_POS.z + randRange(-0.45, 0.45),
-        label: 'dem Wohnzimmer-Teppich'
-      });
-      const freeCouchSeats = NAV_SURFACE_NODES.filter((s) => {
+      for (const furn of this.furniture) {
+        if (
+          (furn.itemId === 'livingRug' || furn.itemId === 'cozyRug' || furn.itemId === 'sunRug') &&
+          this.unlockedRooms.has(furn.room)
+        ) {
+          softSpots.push({
+            kind: 'rug',
+            room: furn.room,
+            x: furn.x + randRange(-0.55, 0.55),
+            z: furn.z + randRange(-0.40, 0.40),
+            label: furn.itemId === 'livingRug' ? 'dem Wohnzimmer-Teppich' : 'dem Kuschelteppich'
+          });
+        }
+      }
+      const freeCouchSeats = this.getAllSurfaceNodes().filter((s) => {
         if (!isCouchSeatNode(s)) return false;
         const occ = this._elevatedOccupants.get(s.id);
         return !occ || occ === pet.id;
@@ -5639,7 +5912,7 @@ export class WorldSim {
         if (pet.elevatedSpot && isCouchSeatNode(pet.elevatedSpot)) {
           score += 0.34;
         }
-      } else if (spot.id === 'couch_back' || spot.id === 'couch_arm_r') {
+      } else if (isCouchBackNode(spot) || isCouchArmNode(spot)) {
         score += (pet.species === 'cat' ? 0.28 : 0.22) + Math.max(0, mind.traits.curiosity) * 0.08;
       }
       if (spot.id === 'window') {
@@ -5650,8 +5923,11 @@ export class WorldSim {
       if (spot.id === 'shelf_low' || spot.id === 'shelf_mid') {
         score += (pet.species === 'cat' ? 0.36 : 0.28) + (isCatEveningPeak ? 0.18 : 0);
       }
-      if (spot.id === 'bookshelf_top') {
+      if (isBookshelfTopNode(spot)) {
         score += (pet.species === 'cat' ? 0.34 : 0.32) + Math.max(0, mind.traits.curiosity) * 0.12;
+      }
+      if (spot.itemId === 'loftCushions') {
+        score += 0.34 + (1 - mind.energy) * 0.38 + mind.solitude * 0.24 + (isDeepNight ? 0.32 : 0);
       }
       if (isKitchenCounterNode(spot) && pet.species === 'cat') {
         const isAlertAndFed = mind.energy >= 0.38 && mind.hunger < 0.66;
@@ -5774,11 +6050,21 @@ export class WorldSim {
 
     // 7d. An Gegenständen reiben (`rub`) – Karton, Couch-Ecke oder Kratzbaum!
     if (pet.species === 'cat' || pet.mind.hasQuirk('cuddleBug')) {
-      const rubTargets = [
-        { label: 'der blauen Couch', room: 'living', x: COUCH_RUB_POS.x, z: COUCH_RUB_POS.z }
-      ];
+      const rubTargets = [];
       for (const f of this.furniture) {
-        if ((f.itemId === 'cardboardBox' || f.itemId === 'scratchTower') && this.unlockedRooms.has(f.room)) {
+        if (!this.unlockedRooms.has(f.room)) continue;
+        if (f.itemId === 'plushCouch') {
+          const r = Number.isFinite(f.rot) ? f.rot : 0;
+          const rx = f.x + 1.45 * Math.cos(r) + 0.72 * Math.sin(r);
+          const rz = f.z - 1.45 * Math.sin(r) + 0.72 * Math.cos(r);
+          const clampedRub = this.clampToRoom(f.room, rx, rz, 0.32);
+          rubTargets.push({
+            label: 'der blauen Couch',
+            room: f.room,
+            x: clampedRub.x,
+            z: clampedRub.z
+          });
+        } else if (f.itemId === 'cardboardBox' || f.itemId === 'scratchTower') {
           rubTargets.push({
             label: f.itemId === 'cardboardBox' ? 'dem Pappkarton' : 'dem Kratzbaum',
             room: f.room,
@@ -6147,8 +6433,14 @@ export class WorldSim {
       }
     }
 
-    // 7k-loft. Dachboden-Attraktionen als echte KI-Magnete (Tipi, Feder-Spielbogen, Spieluhr, Giebelfenster, Kissenburg!)
-    if (loftUnlocked) {
+    // 7k-loft. Dachboden- & dynamische Kuschel-Attraktionen als echte KI-Magnete (Tipi, Feder-Spielbogen, Spieluhr, Giebelfenster, Kissenburg!)
+    const hasDynamicLoftFurn = this.furniture.some(
+      (f) =>
+        f &&
+        this.unlockedRooms.has(f.room) &&
+        (f.itemId === 'loftTent' || f.itemId === 'loftCushions' || f.itemId === 'loftMobile')
+    );
+    if (loftUnlocked || hasDynamicLoftFurn) {
       const downstairsLong = pet.room !== 'loft' && pet.roomStayTimer > 16;
       const loftVarietyBase =
         pet.room === 'loft'
@@ -6158,7 +6450,9 @@ export class WorldSim {
               (downstairsLong ? 0.42 + (pet.roomStayTimer > 34 ? 0.18 : 0) : 0.24) + loftFreshnessPull * 0.56
             );
 
-      for (const attr of Object.values(LOFT_ATTRACTIONS)) {
+      for (const attrId of Object.keys(LOFT_ATTRACTIONS)) {
+        const attr = this._resolveLoftAttraction(attrId);
+        if (!attr) continue;
         if (Array.isArray(attr.species) && !attr.species.includes(pet.species)) continue;
         if (pet.elevatedSpot?.id === attr.id) continue;
         const occ = this._loftAttractionOccupants.get(attr.id);
@@ -6167,6 +6461,7 @@ export class WorldSim {
 
         const repeatPenalty = pet._lastLoftAttractionId === attr.id ? -0.58 : 0;
         const freeLoftBonus = !occ ? 0.18 : 0;
+        const localRoomPull = attr.room === 'loft' ? loftVarietyBase : roomShift(attr.room);
         let attrScore = 0;
 
         if (attr.id === 'loft_mobile') {
@@ -6176,7 +6471,7 @@ export class WorldSim {
             mind.play * 0.52 +
             Math.max(0, mind.traits.curiosity) * 0.24 +
             (pet.species === 'cat' ? 0.26 : pet.species === 'dog' ? 0.18 : 0.20) +
-            loftVarietyBase +
+            localRoomPull +
             freeLoftBonus +
             repeatPenalty +
             randRange(-0.08, 0.26);
@@ -6188,8 +6483,9 @@ export class WorldSim {
             (1 - mind.energy) * 0.58 +
             (pet.species === 'cat' ? 0.24 : 0.18) +
             (isWinterCat ? 0.46 : 0) +
+            (stormTimid ? 0.90 : 0) +
             (hasSniffles ? 1.25 : hasSplinter || hasTummyAche ? 0.62 : 0) +
-            loftVarietyBase +
+            localRoomPull +
             freeLoftBonus +
             repeatPenalty +
             randRange(-0.08, 0.24);
@@ -6201,9 +6497,8 @@ export class WorldSim {
             mind.solitude * 0.54 +
             (isDeepNight && pet.species !== 'hamster' ? 0.36 : 0) +
             (isWinterCat ? 0.46 : 0) +
-            (stormTimid && attr.id === 'loft_tent' ? 0.90 : 0) +
             (hasSniffles ? 1.20 : hasSplinter || hasTummyAche ? 0.60 : 0) +
-            loftVarietyBase +
+            localRoomPull +
             freeLoftBonus +
             repeatPenalty +
             randRange(-0.08, 0.24);
@@ -6214,7 +6509,7 @@ export class WorldSim {
             Math.max(0, mind.traits.curiosity) * 0.26 +
             (stormBold ? 0.96 : isWetWeather ? 0.38 : 0.22) +
             (pet.species === 'cat' || pet.species === 'bird' ? 0.24 : 0.14) +
-            loftVarietyBase +
+            localRoomPull +
             freeLoftBonus +
             repeatPenalty +
             randRange(-0.08, 0.24);
@@ -6224,7 +6519,7 @@ export class WorldSim {
             mind.interest('loft', this.time) * 0.54 +
             Math.max(0, mind.traits.curiosity) * 0.34 +
             (this.loftMusicBoxActive ? 1.15 : 0.28) +
-            loftVarietyBase +
+            localRoomPull +
             freeLoftBonus +
             repeatPenalty +
             randRange(-0.08, 0.26);
@@ -6997,14 +7292,14 @@ export class WorldSim {
       return true;
     }
 
-    // 2. Kuschel-Tipi im Dachboden (falls freigeschaltet & frei)
-    if (this.unlockedRooms.has('loft') && LOFT_ATTRACTIONS?.loft_tent) {
-      const tent = LOFT_ATTRACTIONS.loft_tent;
-      const tentOcc = this._loftAttractionOccupants.get(tent.id);
-      if ((!tentOcc || tentOcc === pet.id) && (!Array.isArray(tent.species) || tent.species.includes(pet.species))) {
+    // 2. Kuschel-Tipi (falls aufgestellt in einem Indoor-Raum & frei)
+    const stormTent = this._resolveLoftAttraction('loft_tent');
+    if (stormTent && stormTent.room !== 'garden') {
+      const tentOcc = this._loftAttractionOccupants.get(stormTent.id);
+      if ((!tentOcc || tentOcc === pet.id) && (!Array.isArray(stormTent.species) || stormTent.species.includes(pet.species))) {
         pet.actionLabel = 'Versteckt sich im Kuschel-Tipi vor dem Gewitter';
         pet.reason = 'Hat sich vor dem Blitz erschreckt und verkriecht sich ins sichere Tipi';
-        this._sendPetToLoftAttraction(pet, tent, {
+        this._sendPetToLoftAttraction(pet, stormTent, {
           isRetreat: true,
           reason: 'Sucht im gemütlichen Tipi Schutz vor dem Gewitter'
         });
@@ -7277,7 +7572,7 @@ export class WorldSim {
           s.itemId === 'scratchTower' ||
           s.id === 'shelf_mid' ||
           s.id === 'shelf_low' ||
-          s.id === 'bookshelf_top' ||
+          isBookshelfTopNode(s) ||
           s.id === 'tree_branch'
         );
       });
@@ -7335,7 +7630,7 @@ export class WorldSim {
         if (Array.isArray(s.species) && !s.species.includes(pet.species)) return false;
         const occ = this._elevatedOccupants.get(s.id);
         if (occ && occ !== pet.id) return false;
-        if (isCouchSeatNode(s) || s.id === 'bedroom_bed') return true;
+        if (isCouchSeatNode(s) || s.id === 'bedroom_bed' || s.itemId === 'loftCushions') return true;
         return pet.species === 'cat' && (s.itemId === 'scratchTower' || s.id === 'shelf_low' || s.id === 'shelf_mid');
       });
       // Bevorzuge Himmelbett oder Kratzbaum-Liegeflächen, wenn frei!
@@ -7549,15 +7844,15 @@ export class WorldSim {
     pet.yaw =
       spot?.id === 'window'
         ? Math.PI
-        : spot?.id === 'bookshelf_top'
-          ? Math.PI * 0.5
+        : isBookshelfTopNode(spot)
+          ? Math.PI * 0.5 + (spot?.rot || 0)
           : 0;
     pet.actionLabel = 'Genießt ungestört die Ruhe hoch oben';
     pet.reason = `Erholt sich ungestört ${spot?.label ? `(${spot.label})` : 'hoch oben'}`;
     this._setThought(
       pet,
-      spot?.isWallShelf || spot?.id === 'bookshelf_top' ? '🪵' : '🌿',
-      spot?.isWallShelf || spot?.id === 'bookshelf_top'
+      spot?.isWallShelf || isBookshelfTopNode(spot) ? '🪵' : '🌿',
+      spot?.isWallShelf || isBookshelfTopNode(spot)
         ? 'Auf dem Regal hab ich meine Ruhe!'
         : 'Endlich ganz in Ruhe durchatmen…',
       5.2
@@ -7572,47 +7867,50 @@ export class WorldSim {
   }
 
   _sendPetToLoftAttraction(pet, attr, opts = {}) {
-    if (!pet || !attr || !this.unlockedRooms.has('loft')) return false;
+    const resolved = this._resolveLoftAttraction(attr);
+    if (!pet || !resolved) return false;
+    const targetRoom = resolved.room || 'loft';
+    if (!this.unlockedRooms.has(targetRoom)) return false;
     const isRetreat = Boolean(opts.isRetreat);
     const offsetX = typeof opts.offsetX === 'number' ? opts.offsetX : 0;
 
     this._releaseFurniture(pet);
     pet.socialTarget = null;
     pet.isRetreating = isRetreat;
-    pet._loftAttractionId = attr.id;
-    pet._lastLoftAttractionId = attr.id;
-    if (!this._loftAttractionOccupants.has(attr.id)) {
-      this._loftAttractionOccupants.set(attr.id, pet.id);
+    pet._loftAttractionId = resolved.id;
+    pet._lastLoftAttractionId = resolved.id;
+    if (!this._loftAttractionOccupants.has(resolved.id)) {
+      this._loftAttractionOccupants.set(resolved.id, pet.id);
     }
 
     const destX =
-      typeof attr.approachX === 'number'
-        ? attr.approachX
-        : attr.x + offsetX;
+      typeof resolved.approachX === 'number'
+        ? resolved.approachX
+        : resolved.x + offsetX;
     const destZ =
-      typeof attr.approachZ === 'number'
-        ? attr.approachZ
-        : typeof attr.standZ === 'number'
-          ? attr.standZ
-          : attr.z;
+      typeof resolved.approachZ === 'number'
+        ? resolved.approachZ
+        : typeof resolved.standZ === 'number'
+          ? resolved.standZ
+          : resolved.z;
 
     if (isRetreat) {
       pet.actionLabel = 'Zieht sich in Ruhe zurück';
-      pet.reason = opts.reason || `Sucht ungestörte Ruhe (${attr.label})`;
-      if (attr.id === 'loft_tent') {
+      pet.reason = opts.reason || `Sucht ungestörte Ruhe (${resolved.label})`;
+      if (resolved.id === 'loft_tent') {
         this._setThought(pet, '🎪', 'Im Tipi ist es schön still…', 4.6);
-      } else if (attr.id === 'loft_cushion_fort') {
+      } else if (resolved.id === 'loft_cushion_fort') {
         this._setThought(pet, '🛋️', 'In der Kissenburg hab ich meine Ruhe…', 4.6);
-      } else if (attr.kind === 'lookout') {
+      } else if (resolved.kind === 'lookout') {
         this._setThought(pet, '🪟', 'Hoch oben am Fenster durchatmen…', 4.6);
       } else {
         this._setThought(pet, '🌿', 'Brauche kurz meine Ruhe – ab nach oben!', 4.6);
       }
-    } else if (attr.id === 'loft_mobile') {
+    } else if (resolved.id === 'loft_mobile') {
       pet.actionLabel = 'Spielt begeistert am Feder-Spielbogen';
-      pet.reason = 'Möchte im Dachboden mit dem schwingenden Feder-Spielbogen spielen';
+      pet.reason = 'Möchte mit dem schwingenden Feder-Spielbogen spielen';
       this._setThought(pet, '🧶', 'Das schwingende Wollknäuel!', 4.2);
-    } else if (attr.id === 'loft_musicbox') {
+    } else if (resolved.id === 'loft_musicbox') {
       pet.actionLabel = 'Lauscht fasziniert der Spieluhr';
       pet.reason = this.loftMusicBoxActive
         ? 'Die verträumte Melodie der Dachboden-Spieluhr lockt neugierig an'
@@ -7623,56 +7921,68 @@ export class WorldSim {
         this.loftMusicBoxActive ? 'Was für eine schöne Melodie oben!' : 'Schau mal, die Spieluhr!',
         4.4
       );
-    } else if (attr.id === 'loft_tent') {
-      pet.actionLabel = 'Schlüpft ins Kuschel-Tipi im Dachboden';
-      pet.reason = 'Möchte es sich im gemütlichen Kuschel-Tipi im Dachboden bequem machen';
+    } else if (resolved.id === 'loft_tent') {
+      pet.actionLabel = 'Schlüpft ins Kuschel-Tipi';
+      pet.reason = 'Möchte es sich im gemütlichen Kuschel-Tipi bequem machen';
       this._setThought(pet, '🎪', 'Ab ins Kuschel-Tipi!', 4.2);
-    } else if (attr.id === 'loft_cushion_fort') {
+    } else if (resolved.id === 'loft_cushion_fort') {
       pet.actionLabel = 'Kuschelt sich in die Kissenburg';
-      pet.reason = 'Möchte in der weichen Dachboden-Kissenburg schlummern';
-      this._setThought(pet, '🛋️', 'So weiche Kissen oben!', 4.2);
+      pet.reason = 'Möchte in der weichen Kuschel-Kissenburg schlummern';
+      this._setThought(pet, '🛋️', 'So weiche Kissen!', 4.2);
     } else {
-      pet.actionLabel = `Späht neugierig (${attr.label})`;
+      pet.actionLabel = `Späht neugierig (${resolved.label})`;
       pet.reason = 'Möchte vom Giebelfenster aus hoch über die Wolken schauen';
       this._setThought(pet, '🪟', 'Beste Aussicht über den Wolken!', 4.2);
     }
 
     const moveState =
-      !isRetreat && attr.id === 'loft_mobile' && pet.mind.energy > 0.45 && pet.room === 'loft'
+      !isRetreat && resolved.id === 'loft_mobile' && pet.mind.energy > 0.45 && pet.room === targetRoom
         ? 'gallop'
         : 'walk';
 
-    this._sendPetTo(pet, 'loft', destX, destZ, moveState, {
+    this._sendPetTo(pet, targetRoom, destX, destZ, moveState, {
       type: 'loftAttractionArrive',
-      attraction: attr,
+      attraction: resolved,
+      furnUid: resolved.furnUid || null,
       isRetreat
     });
     return true;
   }
 
   _enterLoftAttractionPose(pet, attr, isRetreat = false) {
-    if (!pet || !attr) return;
-    pet.room = 'loft';
-    pet._loftAttractionId = attr.id;
-    pet._lastLoftAttractionId = attr.id;
-    this._loftAttractionOccupants.set(attr.id, pet.id);
+    const resolved = this._resolveLoftAttraction(attr);
+    if (!pet || !resolved) {
+      if (pet) {
+        pet.isRetreating = false;
+        pet._loftAttractionId = null;
+        pet.state = 'idle';
+        pet.stateTimer = 1.0;
+      }
+      return;
+    }
+    const targetRoom = resolved.room || 'loft';
+    const floorY = resolved.floorY ?? (ROOMS[targetRoom]?.floorY ?? 0);
+    pet.room = targetRoom;
+    pet._loftAttractionId = resolved.id;
+    pet._lastLoftAttractionId = resolved.id;
+    this._loftAttractionOccupants.set(resolved.id, pet.id);
     pet.isRetreating = Boolean(isRetreat);
 
     const dur = isRetreat ? randRange(22.0, 34.0) : randRange(14.0, 24.0);
     const sleepDur = isRetreat ? randRange(40.0, 62.0) : randRange(35.0, 55.0);
 
-    if (attr.id === 'loft_window_left' || attr.id === 'loft_window_right') {
-      pet.elevatedSpot = attr;
-      this._elevatedOccupants.set(attr.id, pet.id);
-      pet.x = attr.x;
-      pet.y = attr.y;
-      pet.z = attr.z;
-      pet.yaw = attr.id === 'loft_window_left' ? -Math.PI * 0.5 : Math.PI * 0.5;
+    if (resolved.id === 'loft_window_left' || resolved.id === 'loft_window_right') {
+      pet.elevatedSpot = resolved;
+      this._elevatedOccupants.set(resolved.id, pet.id);
+      pet.x = resolved.x;
+      pet.y = resolved.y;
+      pet.z = resolved.z;
+      pet.yaw = resolved.id === 'loft_window_left' ? -Math.PI * 0.5 : Math.PI * 0.5;
       pet.state = isRetreat && pet.mind.energy < 0.45 ? 'sleep' : 'playObject';
       pet.stateTimer = pet.state === 'sleep' ? sleepDur : dur;
       pet.actionLabel = isRetreat
-        ? `Genießt ungestört die Ruhe (${attr.label})`
-        : `Beobachtet hoch oben die Wolken (${attr.label})`;
+        ? `Genießt ungestört die Ruhe (${resolved.label})`
+        : `Beobachtet hoch oben die Wolken (${resolved.label})`;
       pet.reason = isRetreat
         ? 'Atmet in aller Stille am hohen Giebelfenster durch'
         : 'Genießst den traumhaften Ausblick aus dem Giebelfenster';
@@ -7684,28 +7994,33 @@ export class WorldSim {
       );
       pet._activeAction = {
         type: isRetreat ? 'finishRetreat' : 'finishLoftAttraction',
-        attractionId: attr.id,
+        attractionId: resolved.id,
         topic: 'window',
         elevated: true
       };
-      this._addPetLog(pet, '🪟', `Genoss den hohen Ausblick: ${attr.label}.`);
+      this._addPetLog(pet, '🪟', `Genoss den hohen Ausblick: ${resolved.label}.`);
       return;
     }
 
-    if (attr.id === 'loft_cushion_fort') {
-      pet.elevatedSpot = attr;
-      this._elevatedOccupants.set(attr.id, pet.id);
-      pet.x = attr.x;
-      pet.y = attr.y;
-      pet.z = attr.z;
+    if (resolved.id === 'loft_cushion_fort') {
+      pet.elevatedSpot = resolved;
+      this._elevatedOccupants.set(resolved.id, pet.id);
+      if (resolved.furnUid) {
+        const furn = this.getFurnitureByUid(resolved.furnUid);
+        if (furn) furn.occupant = pet.id;
+        pet.onFurnitureUid = resolved.furnUid;
+      }
+      pet.x = resolved.x;
+      pet.y = resolved.y;
+      pet.z = resolved.z;
       pet.yaw = 0.35;
       pet.state = isRetreat || pet.mind.energy < 0.62 ? 'sleep' : 'playObject';
       pet.stateTimer = pet.state === 'sleep' ? sleepDur : dur;
       pet._sleepZzzAcc = 1.4;
       pet.actionLabel = isRetreat
         ? 'Erholt sich ungestört in der Kissenburg'
-        : 'Kuschelt selig in der Dachboden-Kissenburg';
-      pet.reason = 'Liegt weich gebettet zwischen den flauschigen Kissen im Dachboden';
+        : 'Kuschelt selig in der Kissenburg';
+      pet.reason = 'Liegt weich gebettet zwischen den flauschigen Kissen';
       this._setThought(
         pet,
         '🛋️',
@@ -7714,23 +8029,29 @@ export class WorldSim {
       );
       pet._activeAction = {
         type: isRetreat ? 'finishRetreat' : 'finishLoftAttraction',
-        attractionId: attr.id,
+        attractionId: resolved.id,
+        furnUid: resolved.furnUid || null,
         topic: 'cushion',
         elevated: true
       };
-      this._addPetLog(pet, '🛋️', 'Kuschelte sich selig in die Kissenburg im Dachboden.');
+      this._addPetLog(pet, '🛋️', 'Kuschelte sich selig in die Kuschel-Kissenburg.');
       return;
     }
 
-    if (attr.id === 'loft_tent') {
-      pet.x = attr.x;
-      pet.y = getFloorHeightAt('loft', attr.x, attr.z, null);
-      pet.z = attr.z;
-      pet.yaw = 0;
+    if (resolved.id === 'loft_tent') {
+      const tentFurn = resolved.furnUid ? this.getFurnitureByUid(resolved.furnUid) : null;
+      if (tentFurn) {
+        tentFurn.occupant = pet.id;
+        pet.onFurnitureUid = tentFurn.uid;
+      }
+      pet.x = resolved.x;
+      pet.y = getFloorHeightAt(targetRoom, resolved.x, resolved.z, tentFurn);
+      pet.z = resolved.z;
+      pet.yaw = tentFurn?.rot || 0;
       pet.state = isRetreat || pet.mind.energy < 0.65 ? 'sleep' : 'idle';
       pet.stateTimer = pet.state === 'sleep' ? sleepDur : dur;
       pet._sleepZzzAcc = 1.4;
-      pet.actionLabel = isRetreat ? 'Genießt die Stille im Kuschel-Tipi' : 'Kuschelt im Dachboden-Tipi';
+      pet.actionLabel = isRetreat ? 'Genießt die Stille im Kuschel-Tipi' : 'Kuschelt im Kuschel-Tipi';
       pet.reason = 'Fühlt sich im geschützten Kuschel-Tipi rundum geborgen';
       this._setThought(
         pet,
@@ -7740,47 +8061,56 @@ export class WorldSim {
       );
       pet._activeAction = {
         type: isRetreat ? 'finishRetreat' : 'finishLoftAttraction',
-        attractionId: attr.id,
+        attractionId: resolved.id,
+        furnUid: resolved.furnUid || null,
         topic: 'loft',
         elevated: false
       };
-      this._addPetLog(pet, '🎪', 'Schlüpfte ins Kuschel-Tipi im Dachboden und genoss die Ruhe.');
+      this._addPetLog(pet, '🎪', 'Schlüpfte ins Kuschel-Tipi und genoss die Ruhe.');
       return;
     }
 
-    if (attr.id === 'loft_mobile') {
-      pet.yaw = Math.atan2((attr.targetX ?? attr.x) - pet.x, (attr.targetZ ?? attr.z) - pet.z);
+    if (resolved.id === 'loft_mobile') {
+      const mobileFurn = resolved.furnUid ? this.getFurnitureByUid(resolved.furnUid) : null;
+      if (mobileFurn) {
+        mobileFurn.occupant = pet.id;
+        pet.onFurnitureUid = mobileFurn.uid;
+      }
+      pet.yaw = Math.atan2((resolved.targetX ?? resolved.x) - pet.x, (resolved.targetZ ?? resolved.z) - pet.z);
       pet.state = 'playObject';
       pet.stateTimer = randRange(12.0, 20.0);
       pet.jumpY = 0.28;
       pet.squash = 1.18;
       pet.actionLabel = 'Spielt begeistert am Feder-Spielbogen';
-      pet.reason = 'Tippt voller Begeisterung die schwingenden Federn am Dachboden-Spielbogen an';
+      pet.reason = 'Tippt voller Begeisterung die schwingenden Federn am Spielbogen an';
       this._setThought(pet, '🧶', 'Hopp! Das schwingt so toll!', 4.4);
       this.emit('loftMobileSwung', {
         petId: pet.id,
         petName: pet.name,
-        x: attr.targetX ?? attr.x,
-        y: 5.15,
-        z: attr.targetZ ?? attr.z,
+        furnUid: resolved.furnUid || null,
+        room: targetRoom,
+        x: resolved.targetX ?? resolved.x,
+        y: floorY + 0.80,
+        z: resolved.targetZ ?? resolved.z,
         byPlayer: false
       });
-      this.emit('particles', { kind: 'sparkles', x: attr.targetX ?? attr.x, y: 5.05, z: attr.targetZ ?? attr.z, count: 8 });
+      this.emit('particles', { kind: 'sparkles', x: resolved.targetX ?? resolved.x, y: floorY + 0.70, z: resolved.targetZ ?? resolved.z, count: 8 });
       this.emit('petSound', { petId: pet.id, species: pet.species, kind: 'play', mood: 'excited', x: pet.x, y: pet.y, z: pet.z });
       this.recordQuestEvent('play', 1);
       pet.mind.happiness = clamp(pet.mind.happiness + 0.09, 0.34, 1.0);
       pet._activeAction = {
         type: 'finishLoftAttraction',
-        attractionId: attr.id,
+        attractionId: resolved.id,
+        furnUid: resolved.furnUid || null,
         topic: 'toy',
         elevated: false
       };
-      this._addPetLog(pet, '🧶', 'Spielte begeistert am Feder-Spielbogen im Dachboden!');
+      this._addPetLog(pet, '🧶', 'Spielte begeistert am Feder-Spielbogen!');
       return;
     }
 
-    if (attr.id === 'loft_musicbox') {
-      pet.yaw = Math.atan2((attr.targetX ?? attr.x) - pet.x, (attr.targetZ ?? attr.z) - pet.z);
+    if (resolved.id === 'loft_musicbox') {
+      pet.yaw = Math.atan2((resolved.targetX ?? resolved.x) - pet.x, (resolved.targetZ ?? resolved.z) - pet.z);
       pet.state = pet.species === 'dog' ? 'sitWait' : 'playObject';
       pet.stateTimer = randRange(13.0, 21.0);
       const tappedMusicBox = !this.loftMusicBoxActive && Math.random() < 0.58;
@@ -7986,26 +8316,25 @@ export class WorldSim {
     const isCat = pet.species === 'cat';
     const options = [];
 
-    // 1. Dachboden-Rückzugsorte (Tipi, Kissenburg, Giebelfenster) wenn Dachboden freigeschaltet!
-    if (this.unlockedRooms.has('loft')) {
-      const loftCrowd = this._countPetsInRoom('loft', pet.id);
-      const loftAttrIds = ['loft_tent', 'loft_cushion_fort', 'loft_window_left', 'loft_window_right'];
-      for (const id of loftAttrIds) {
-        const attr = LOFT_ATTRACTIONS[id];
-        if (!attr) continue;
-        if (Array.isArray(attr.species) && !attr.species.includes(pet.species)) continue;
-        const occ = this._loftAttractionOccupants.get(attr.id);
-        if (occ && occ !== pet.id) continue;
-        let score = 0.65 - loftCrowd * 0.60 + (retreatEval?.preferLoft ? 0.55 : 0.15);
-        if (id === 'loft_tent') score += isCat ? 1.15 : 1.05;
-        else if (id === 'loft_cushion_fort') score += isCat ? 1.05 : 1.00;
-        else score += isCat ? 0.92 : pet.species === 'bird' ? 0.95 : 0.72;
-        score += randRange(-0.08, 0.08);
-        options.push({ kind: 'loftAttraction', attraction: attr, room: 'loft', score });
-      }
+    // 1. Kuschel-Rückzugsorte (Tipi, Kissenburg, Dachboden-Giebelfenster) – dynamisch nach aktuellem Raum!
+    const loftAttrIds = ['loft_tent', 'loft_cushion_fort', 'loft_window_left', 'loft_window_right'];
+    for (const id of loftAttrIds) {
+      const attr = this._resolveLoftAttraction(id);
+      if (!attr) continue;
+      if ((this.weather === 'rain' || this.weather === 'storm') && attr.room === 'garden') continue;
+      if (Array.isArray(attr.species) && !attr.species.includes(pet.species)) continue;
+      const occ = this._loftAttractionOccupants.get(attr.id);
+      if (occ && occ !== pet.id) continue;
+      const attrRoomCrowd = this._countPetsInRoom(attr.room, pet.id);
+      let score = 0.65 - attrRoomCrowd * 0.60 + (retreatEval?.preferLoft && attr.room === 'loft' ? 0.55 : 0.15);
+      if (id === 'loft_tent') score += isCat ? 1.15 : 1.05;
+      else if (id === 'loft_cushion_fort') score += isCat ? 1.05 : 1.00;
+      else score += isCat ? 0.92 : pet.species === 'bird' ? 0.95 : 0.72;
+      score += randRange(-0.08, 0.08);
+      options.push({ kind: 'loftAttraction', attraction: attr, room: attr.room, score });
     }
 
-    // 2. Hohe Wohnzimmer-Rückzugsplätze (Wandregale, Bücherregal, Couch-Lehne, Fensterbank, Kratzbaum-Spitze)
+    // 2. Hohe Rückzugsplätze (Wandregale, Bücherregal, Couch-Lehne, Fensterbank, Kratzbaum-Spitze)
     const elevatedSpots = this.getElevatedSpotsForPet(pet);
     const livingCrowd = this._countPetsInRoom('living', pet.id);
     for (const spot of elevatedSpots) {
@@ -8014,24 +8343,24 @@ export class WorldSim {
       const isCatRetreatSpot =
         spot.id === 'shelf_mid' ||
         spot.id === 'shelf_low' ||
-        spot.id === 'bookshelf_top' ||
-        spot.id === 'couch_back' ||
+        isBookshelfTopNode(spot) ||
+        isCouchBackNode(spot) ||
         spot.id === 'window' ||
         spot.itemId === 'scratchTower';
       const isBirdRetreatSpot =
         pet.species === 'bird' &&
-        (spot.id === 'bookshelf_top' || spot.id === 'shelf_mid' || spot.itemId === 'birdPerch' || spot.itemId === 'scratchTower' || spot.id === 'tree_branch');
+        (isBookshelfTopNode(spot) || spot.id === 'shelf_mid' || spot.itemId === 'birdPerch' || spot.itemId === 'scratchTower' || spot.id === 'tree_branch');
       if (!isCatRetreatSpot && !isBirdRetreatSpot) continue;
 
       const crowdInSpotRoom = spot.room === 'living' ? livingCrowd : this._countPetsInRoom(spot.room, pet.id);
       // Erhöhte Plätze liegen ÜBER dem Boden-Trubel -> Boden-Gedränge schmälert ihre Ruhe nur minimal!
       let score = 0.78 - crowdInSpotRoom * 0.14;
       if (spot.id === 'shelf_mid') score += 1.04;
-      else if (spot.id === 'bookshelf_top') score += 1.00;
+      else if (isBookshelfTopNode(spot)) score += 1.00;
       else if (spot.itemId === 'scratchTower' && spot.tier === 'top') score += 1.06;
       else if (spot.itemId === 'scratchTower' && spot.tier === 'mid') score += 0.96;
       else if (spot.id === 'shelf_low') score += 0.90;
-      else if (spot.id === 'couch_back') score += 0.84;
+      else if (isCouchBackNode(spot)) score += 0.84;
       else if (spot.id === 'window') score += 0.82;
       else score += 0.90;
       score += randRange(-0.08, 0.08);
@@ -8098,8 +8427,8 @@ export class WorldSim {
       pet.reason = retreatEval?.reason || `Sucht Ruhe hoch oben (${spot.label})`;
       this._setThought(
         pet,
-        spot.isWallShelf || spot.id === 'bookshelf_top' ? '🪵' : '🌿',
-        spot.isWallShelf || spot.id === 'bookshelf_top'
+        spot.isWallShelf || isBookshelfTopNode(spot) ? '🪵' : '🌿',
+        spot.isWallShelf || isBookshelfTopNode(spot)
           ? 'Auf dem Regal hab ich meine Ruhe!'
           : 'Brauche kurz meine Ruhe – ab nach oben!',
         4.6
@@ -9780,7 +10109,11 @@ export class WorldSim {
 
       const petRadius = SPECIES[pet.species]?.size ?? 0.45;
       const roomBounds = ROOMS[pet.room]?.bounds || null;
-      const activeFurnUid = pet._activeAction?.furnUid || pet._activeAction?.spot?.furnUid || null;
+      const activeFurnUid =
+        pet._activeAction?.furnUid ||
+        pet._activeAction?.spot?.furnUid ||
+        pet._activeAction?.attraction?.furnUid ||
+        null;
       const isActivelyMoving =
         pet.waypoints.length > 0 &&
         pet.speed > 0.05 &&
@@ -11605,7 +11938,11 @@ export class WorldSim {
       if (isGroundSlideAllowed && intendedMove > 0.002) {
         const petRadius = SPECIES[pet.species]?.size ?? 0.45;
         const roomBounds = ROOMS[pet.room]?.bounds || null;
-        const activeFurnUid = pet._activeAction?.furnUid || pet._activeAction?.spot?.furnUid || null;
+        const activeFurnUid =
+        pet._activeAction?.furnUid ||
+        pet._activeAction?.spot?.furnUid ||
+        pet._activeAction?.attraction?.furnUid ||
+        null;
         const openCenter = pet.room === 'living' ? LIVING_RUG_POS : (ROOMS[pet.room]?.center || { x: 0, z: 0 });
 
         const resolveGroundPoint = (qx, qz) => {
@@ -12759,10 +13096,11 @@ export class WorldSim {
       }
 
       case 'loftAttractionArrive': {
-        const attr = action.attraction;
+        const attr = this._resolveLoftAttraction(action.attraction);
         const isRetreat = Boolean(action.isRetreat);
         if (!attr) {
           pet.isRetreating = false;
+          pet._loftAttractionId = null;
           pet.state = 'idle';
           pet.stateTimer = 1.0;
           break;
@@ -16535,29 +16873,34 @@ export class WorldSim {
   }
 
   triggerLoftMobile() {
-    if (!this.unlockedRooms.has('loft')) {
-      return { ok: false, reason: 'loft_locked', attracted: [] };
+    const attr = this._resolveLoftAttraction('loft_mobile');
+    if (!attr) {
+      return { ok: false, reason: 'not_placed', attracted: [] };
     }
-    const attr = LOFT_ATTRACTIONS.loft_mobile;
+    const targetRoom = attr.room || 'loft';
+    const floorY = attr.floorY ?? (ROOMS[targetRoom]?.floorY ?? 0);
     this.emit('loftMobileSwung', {
+      furnUid: attr.furnUid || null,
+      room: targetRoom,
       x: attr.targetX ?? attr.x,
-      y: 5.15,
+      y: floorY + 0.80,
       z: attr.targetZ ?? attr.z,
       byPlayer: true
     });
     this.emit('particles', {
       kind: 'sparkles',
       x: attr.targetX ?? attr.x,
-      y: 5.1,
+      y: floorY + 0.75,
       z: attr.targetZ ?? attr.z,
       count: 8
     });
 
+    const adjacentRooms = new Set([targetRoom, ...(ROOM_GRAPH[targetRoom] || [])]);
     const players = this.pets
       .filter(
         (p) =>
           (p.species === 'cat' || p.species === 'dog' || p.species === 'bird') &&
-          (p.room === 'loft' || p.room === 'living') &&
+          adjacentRooms.has(p.room) &&
           p.state !== 'sleep' &&
           p.state !== 'petted' &&
           p.state !== 'belly' &&
@@ -16574,12 +16917,12 @@ export class WorldSim {
       )
       .sort((a, b) => {
         const sa =
-          (a.room === 'loft' ? 2.0 : 0.8) +
+          (a.room === targetRoom ? 2.0 : 0.8) +
           (a.species === 'cat' ? 0.5 : 0.2) +
           a.mind.play * 0.6 +
           a.mind.traits.playfulness * 0.2;
         const sb =
-          (b.room === 'loft' ? 2.0 : 0.8) +
+          (b.room === targetRoom ? 2.0 : 0.8) +
           (b.species === 'cat' ? 0.5 : 0.2) +
           b.mind.play * 0.6 +
           b.mind.traits.playfulness * 0.2;
@@ -16703,21 +17046,12 @@ export class WorldSim {
     if (idx === -1) return { ok: false, reason: 'not_found' };
 
     const furn = this.furniture.splice(idx, 1)[0];
-    // Belegte Tiere sauber freigeben (auch falls auf elevatedSpot des Möbels!)
-    for (const pet of this.pets) {
-      if (
-        pet.id === furn.occupant ||
-        pet.onFurnitureUid === furn.uid ||
-        pet.elevatedSpot?.furnUid === furn.uid
-      ) {
-        this._clearElevationRef(pet);
-        pet.onFurnitureUid = null;
-        pet.y = getFloorHeightAt(pet.room, pet.x, pet.z, null);
-        pet.state = 'idle';
-        pet.stateTimer = 1.0;
-      }
+    if (INITIAL_FURNITURE_MAP.has(furn.uid)) {
+      if (!this.spawnedStarterUids) this.spawnedStarterUids = new Set();
+      this.spawnedStarterUids.add(furn.uid);
     }
-    furn.occupant = null;
+    // Belegte Tiere sauber freigeben (auch falls auf elevatedSpot oder Loft-Attraktion des Möbels!)
+    this._releasePetsFromFurniture(furn);
 
     if (!this.furnitureStorage || typeof this.furnitureStorage !== 'object') {
       this.furnitureStorage = {};
@@ -16734,24 +17068,79 @@ export class WorldSim {
     return { ok: true, itemId: furn.itemId, name, count: nextCount };
   }
 
+  _getFurnitureBoundsForRoom(roomId, itemId = null) {
+    const roomDef = ROOMS[roomId] || ROOMS.living;
+    const b = roomDef.bounds;
+    const item = itemId ? SHOP_ITEM_MAP.get(itemId) : null;
+    if (item?.walkable) {
+      return {
+        minX: b.minX + 0.35,
+        maxX: b.maxX - 0.35,
+        minZ: b.minZ + 0.35,
+        maxZ: b.maxZ - 0.35
+      };
+    }
+    if (itemId === 'bookshelf' || itemId === 'floorLamp') {
+      return {
+        minX: b.minX - 0.20,
+        maxX: b.maxX - 0.30,
+        minZ: b.minZ + 0.18,
+        maxZ: b.maxZ - 0.30
+      };
+    }
+    if (itemId === 'plushCouch') {
+      return {
+        minX: b.minX + 0.32,
+        maxX: b.maxX - 0.32,
+        minZ: b.minZ + 0.18,
+        maxZ: b.maxZ - 0.35
+      };
+    }
+    const pad = WALL_FLUSH_FURNITURE_IDS.has(itemId) ? 0.30 : 0.40;
+    return {
+      minX: b.minX + pad,
+      maxX: b.maxX - pad,
+      minZ: b.minZ + pad,
+      maxZ: b.maxZ - pad
+    };
+  }
+
+  _clampFurniturePos(roomId, x, z, itemId = null) {
+    const roomDef = ROOMS[roomId] || ROOMS.living;
+    const fb = this._getFurnitureBoundsForRoom(roomId, itemId);
+    let cx = clamp(Number.isFinite(x) ? x : roomDef.center.x, fb.minX, fb.maxX);
+    let cz = clamp(Number.isFinite(z) ? z : roomDef.center.z, fb.minZ, fb.maxZ);
+    if (roomId === 'garden') {
+      const safe = this._avoidPondPoint(cx, cz);
+      cx = clamp(safe.x, fb.minX, fb.maxX);
+      cz = clamp(safe.z, fb.minZ, fb.maxZ);
+    }
+    return { x: cx, z: cz };
+  }
+
+  _isFurnitureNearWall(roomId, x, z, threshold = 0.85) {
+    const b = ROOMS[roomId]?.bounds;
+    if (!b) return false;
+    return (
+      x <= b.minX + threshold ||
+      x >= b.maxX - threshold ||
+      z <= b.minZ + threshold ||
+      z >= b.maxZ - threshold
+    );
+  }
+
   isFurnitureSpotClear(room, x, z, itemId = null, ignoreUid = null) {
     if (!room || !ROOMS[room] || !Number.isFinite(x) || !Number.isFinite(z)) {
       return { ok: false, reason: 'invalid_pos' };
     }
     const roomDef = ROOMS[room];
-    const bounds = roomDef.bounds;
     const item = itemId ? SHOP_ITEM_MAP.get(itemId) : null;
     const isWalkable = Boolean(item?.walkable);
-    const itemRadius = item?.radius ?? 0.68;
+    const itemRadius = FURNITURE_COLLISION_RADII[itemId] ?? item?.radius ?? 0.68;
 
-    // 1. Raumgrenzen einhalten
-    const pad = isWalkable ? 0.35 : 0.45;
-    if (
-      x < bounds.minX + pad ||
-      x > bounds.maxX - pad ||
-      z < bounds.minZ + pad ||
-      z > bounds.maxZ - pad
-    ) {
+    // 1. Raumgrenzen einhalten (wandnahe Möbel wie Couch, Bücherregal & Stehlampe dürfen bündig an der Wand stehen!)
+    const fb = this._getFurnitureBoundsForRoom(room, itemId);
+    if (x < fb.minX - 1e-4 || x > fb.maxX + 1e-4 || z < fb.minZ - 1e-4 || z > fb.maxZ + 1e-4) {
       return { ok: false, reason: 'out_of_bounds' };
     }
 
@@ -16838,18 +17227,32 @@ export class WorldSim {
       }
     }
 
-    // 6. Statische Haus-Hindernisse (Couch, Regale, Küchenzeile, Kräutertisch, Himmelbett, etc.) freihalten
+    // 6. Statische Haus-Hindernisse (Treppe, Küchenzeile, Himmelbett, Teich, etc.) freihalten
     if (getPointStaticClearance(room, x, z, itemRadius * 0.82, { ignoreStairs: false }) < 0.04) {
       return { ok: false, reason: 'obstacle_blocked' };
     }
 
-    // 7. Mindest-Durchgangslücke (>= 0.72 m) zu allen anderen soliden Möbeln im Raum!
+    // 7. Mindest-Durchgangslücke zu allen anderen soliden Möbeln im Raum!
+    // Wandbündige Eck-/Randmöbel (Couch, Regal, Stehlampe, Pflanze) blockieren keinen Durchgang hinter sich und brauchen dort nur Überlappungsschutz!
+    const thisNearWall = this._isFurnitureNearWall(room, x, z, 0.85);
+    const thisWallFlush = WALL_FLUSH_FURNITURE_IDS.has(itemId);
     for (const other of this.furniture) {
       if (!other || other.room !== room || other.uid === ignoreUid) continue;
       const otherItem = SHOP_ITEM_MAP.get(other.itemId);
       if (otherItem?.walkable) continue;
-      const otherRadius = otherItem?.radius ?? 0.68;
-      const minCenterDist = itemRadius + otherRadius + SOLID_FURNITURE_PASSAGE_GAP;
+      const otherRadius = FURNITURE_COLLISION_RADII[other.itemId] ?? otherItem?.radius ?? 0.68;
+      const otherNearWall = this._isFurnitureNearWall(room, other.x, other.z, 0.85);
+      const otherWallFlush = WALL_FLUSH_FURNITURE_IDS.has(other.itemId);
+      let gap = SOLID_FURNITURE_PASSAGE_GAP;
+      if (thisNearWall && otherNearWall && (thisWallFlush || otherWallFlush)) {
+        gap = (thisWallFlush && otherWallFlush) ? 0.02 : 0.24;
+      } else if (
+        (itemId === 'floorLamp' && thisNearWall) ||
+        (other.itemId === 'floorLamp' && otherNearWall)
+      ) {
+        gap = 0.35;
+      }
+      const minCenterDist = itemRadius + otherRadius + gap;
       if (distXZ(x, z, other.x, other.z) < minCenterDist) {
         return {
           ok: false,
@@ -16863,15 +17266,15 @@ export class WorldSim {
   }
 
   _nudgeFurnitureOutOfKeepClear(room, x, z, itemId = null, ignoreUid = null) {
-    const base = this.clampToRoom(room, x, z, 0.55);
+    const base = this._clampFurniturePos(room, x, z, itemId);
     if (this.isFurnitureSpotClear(room, base.x, base.z, itemId, ignoreUid).ok) {
       return base;
     }
     // Suche spiralförmig nach dem nächstgelegenen freien Platz im selben Raum
-    for (let r = 0.8; r <= 4.2; r += 0.65) {
+    for (let r = 0.65; r <= 4.6; r += 0.55) {
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
-        const cand = this.clampToRoom(room, base.x + Math.cos(a) * r, base.z + Math.sin(a) * r, 0.55);
+        const cand = this._clampFurniturePos(room, base.x + Math.cos(a) * r, base.z + Math.sin(a) * r, itemId);
         if (this.isFurnitureSpotClear(room, cand.x, cand.z, itemId, ignoreUid).ok) {
           return cand;
         }
@@ -16879,7 +17282,7 @@ export class WorldSim {
     }
     const center = ROOMS[room]?.center;
     if (center) {
-      const cPos = this.clampToRoom(room, center.x, center.z + 0.8, 0.55);
+      const cPos = this._clampFurniturePos(room, center.x, center.z + 0.8, itemId);
       if (this.isFurnitureSpotClear(room, cPos.x, cPos.z, itemId, ignoreUid).ok) return cPos;
     }
     return base;
@@ -16924,7 +17327,7 @@ export class WorldSim {
       };
     }
 
-    const pos = this.clampToRoom(room, x, z, item.walkable ? 0.4 : 0.55);
+    const pos = this._clampFurniturePos(room, x, z, itemId);
     const spotCheck = this.isFurnitureSpotClear(room, pos.x, pos.z, itemId);
     if (!spotCheck.ok) {
       return { ok: false, reason: spotCheck.reason, message: spotCheck.message || null };
@@ -17262,23 +17665,13 @@ export class WorldSim {
       }
     }
 
-    const pos = this.clampToRoom(targetRoom, x, z, item?.walkable ? 0.4 : 0.55);
+    const pos = this._clampFurniturePos(targetRoom, x, z, furn.itemId);
     const spotCheck = this.isFurnitureSpotClear(targetRoom, pos.x, pos.z, furn.itemId, furn.uid);
     if (!spotCheck.ok) {
       return { ok: false, reason: spotCheck.reason, message: spotCheck.message || null };
     }
 
-    if (furn.occupant) {
-      const occ = this.getPetById(furn.occupant);
-      if (occ) {
-        this._clearElevationRef(occ);
-        this._releaseFurniture(occ);
-        occ.y = ROOMS[occ.room]?.floorY ?? 0;
-        occ.state = 'idle';
-        occ.stateTimer = 1.2;
-      }
-      furn.occupant = null;
-    }
+    this._releasePetsFromFurniture(furn);
 
     furn.room = targetRoom;
     furn.x = pos.x;
@@ -17298,16 +17691,11 @@ export class WorldSim {
     if (idx === -1) return { ok: false, reason: 'not_found' };
 
     const furn = this.furniture.splice(idx, 1)[0];
-    if (furn.occupant) {
-      const occ = this.getPetById(furn.occupant);
-      if (occ) {
-        this._clearElevationRef(occ);
-        occ.onFurnitureUid = null;
-        occ.y = ROOMS[occ.room]?.floorY ?? 0;
-        occ.state = 'idle';
-        occ.stateTimer = 1.0;
-      }
+    if (INITIAL_FURNITURE_MAP.has(furn.uid)) {
+      if (!this.spawnedStarterUids) this.spawnedStarterUids = new Set();
+      this.spawnedStarterUids.add(furn.uid);
     }
+    this._releasePetsFromFurniture(furn);
 
     const item = SHOP_ITEM_MAP.get(furn.itemId);
     let refunded = 0;
@@ -17531,6 +17919,7 @@ export class WorldSim {
       this.bowls = { food: 0.9, water: 0.9, max: 1.0 };
       this.litterDirt = 0;
       this._ensureInitialFurniture('init-bed-dog');
+      this._ensureInitialFurniture('init-herb-table');
       this._ensureCarryItem('carry_sock');
     } else if (roomId === 'garden') {
       this._ensureInitialFurniture('init-garden-liege');
@@ -17539,32 +17928,29 @@ export class WorldSim {
         this._spawnTreasureAt('garden', 10.65, 2.55, 'clover', 8, true);
       }
     } else if (roomId === 'loft') {
+      this._ensureInitialFurniture('init-loft-cushions');
+      this._ensureInitialFurniture('init-loft-tent');
+      this._ensureInitialFurniture('init-loft-mobile');
       if (!this.furniture.some((f) => f.room === 'loft' && f.itemId === 'plushBed')) {
+        const loftBedPos = this._nudgeFurnitureOutOfKeepClear('loft', -3.6, 1.15, 'plushBed');
         this.furniture.push({
           uid: uid('loft-bed'),
           itemId: 'plushBed',
           room: 'loft',
-          x: -3.6,
-          z: 1.15,
+          x: loftBedPos.x,
+          z: loftBedPos.z,
           rot: 0.2,
           occupant: null
         });
       }
-      // Start-Kratzbaum zieht beim Freischalten des 1. OG automatisch ins Loft nach (-6.85, -1.45) um (oder erscheint dort neu)!
+      // Start-Kratzbaum zieht beim Freischalten des 1. OG automatisch ins Loft um (oder erscheint dort neu, falls noch nicht gespawnt)!
       const initScratch = this.furniture.find((f) => f.uid === 'init-scratch');
       if (initScratch && initScratch.room === 'living') {
-        for (const p of this.pets) {
-          if (p.onFurnitureUid === initScratch.uid || p.elevatedSpot?.furnUid === initScratch.uid) {
-            this._clearElevationRef(p);
-            this._releaseFurniture(p);
-            p.y = getFloorHeightAt(p.room, p.x, p.z, null);
-            p.state = 'idle';
-            p.stateTimer = 0.6;
-          }
-        }
+        this._releasePetsFromFurniture(initScratch);
+        const scratchPos = this._nudgeFurnitureOutOfKeepClear('loft', -6.85, -1.45, 'scratchTower', initScratch.uid);
         initScratch.room = 'loft';
-        initScratch.x = -6.85;
-        initScratch.z = -1.45;
+        initScratch.x = scratchPos.x;
+        initScratch.z = scratchPos.z;
         initScratch.occupant = null;
         this.emit('furnitureChanged', { action: 'move', furniture: initScratch });
       } else if (!initScratch) {
@@ -17882,13 +18268,14 @@ export class WorldSim {
     const roomFloorY = ROOMS[validRoom]?.floorY ?? 0;
 
     // 2. Absetzen direkt auf EIN MÖBELSTÜCK ODER EINE ERHÖHTE OBERFLÄCHE (Kratzbaum, Sofa, Regal, Bett, Karton, Fensterbank, Küchenzeile, Kräutertisch...)
+    const placedHerbTable = this.furniture.find((f) => f && f.itemId === 'herbTable' && f.room === validRoom) || null;
     const isKitchenHerbDrop =
-      validRoom === 'kitchen' &&
       (pet.species === 'cat' || pet.species === 'bird') &&
+      Boolean(placedHerbTable) &&
       (meta?.spotId === 'kitchen_herb_table' ||
         meta?.kind === 'herbTable' ||
         meta?.kind === 'kitchen_herb_table' ||
-        (Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - 0.20, z - -2.10) <= 0.58));
+        (Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - placedHerbTable.x, z - placedHerbTable.z) <= 0.58));
     const isKitchenCounterDrop =
       !isKitchenHerbDrop &&
       validRoom === 'kitchen' &&
@@ -17913,7 +18300,13 @@ export class WorldSim {
       const allNodes = this.getAllSurfaceNodes();
       let matchedNode = safeMeta.spotId ? allNodes.find((n) => n.id === safeMeta.spotId) || null : null;
       if (!matchedNode && isKitchenHerbDrop) {
-        matchedNode = allNodes.find((n) => n.id === 'kitchen_herb_table') || null;
+        matchedNode = allNodes.find((n) => isKitchenHerbTableNode(n) && n.room === validRoom) || null;
+      }
+      if (!matchedNode && (safeMeta.spotId === 'couch_mid' || safeMeta.kind === 'couch')) {
+        matchedNode = allNodes.find((n) => isCouchSeatNode(n) && n.room === validRoom) || null;
+      }
+      if (!matchedNode && (safeMeta.spotId === 'bookshelf' || safeMeta.spotId === 'bookshelf_top' || safeMeta.kind === 'bookshelf')) {
+        matchedNode = allNodes.find((n) => isBookshelfTopNode(n) && n.room === validRoom) || null;
       }
       if (!matchedNode && isKitchenCounterDrop) {
         const counterNodes = allNodes.filter((n) => isKitchenCounterNode(n));
@@ -20592,15 +20985,15 @@ export class WorldSim {
       });
     }
 
-    // 2. Falls Dachboden frei: warmes Dachboden-Tipi
-    if (this.unlockedRooms.has('loft')) {
-      const tent = LOFT_ATTRACTIONS.loft_tent;
+    // 2. Warmes Kuschel-Tipi (falls drinnen aufgestellt & frei)
+    const warmTent = this._resolveLoftAttraction('loft_tent');
+    if (warmTent && warmTent.room !== 'garden') {
       const occ = this._loftAttractionOccupants.get('loft_tent');
-      if (tent && (!occ || occ === pet.id)) {
-        pet.actionLabel = 'Schlüpft verschnupft ins warme Dachboden-Tipi';
+      if (!occ || occ === pet.id) {
+        pet.actionLabel = 'Schlüpft verschnupft ins warme Kuschel-Tipi';
         pet.reason = 'Hat einen kleinen Schnupfen und kuschelt sich im warmen Tipi ein';
         this._setThought(pet, '🤧', 'Hatschi! Ab ins warme Tipi…', 4.6);
-        return this._sendPetToLoftAttraction(pet, tent, { isRetreat: false });
+        return this._sendPetToLoftAttraction(pet, warmTent, { isRetreat: false });
       }
     }
 
@@ -21878,6 +22271,8 @@ export class WorldSim {
           .filter(([k, v]) => SHOP_ITEM_MAP.has(k) && Number.isFinite(Number(v)) && Number(v) > 0)
           .map(([k, v]) => [k, Math.floor(Number(v))])
       ),
+      spawnedStarterUids: [...(this.spawnedStarterUids || [])],
+      starterFurnitureMigratedV27: true,
       hideAndSeekFoundCount: Math.max(0, Math.floor(this.hideAndSeekFoundCount || 0)),
       completedPhotoCommissions: Math.max(0, Math.floor(this.completedPhotoCommissions || 0)),
       activePhotoCommissionId: this.activePhotoCommission?.id || null,
@@ -22139,63 +22534,106 @@ export class WorldSim {
       this.roomStyles = {};
     }
 
-    if (Array.isArray(data.furniture) && data.furniture.length > 0) {
+    this.spawnedStarterUids = new Set(
+      Array.isArray(data.spawnedStarterUids)
+        ? data.spawnedStarterUids.filter((id) => typeof id === 'string' && id)
+        : []
+    );
+    const hasMigratedV27 = Boolean(data.starterFurnitureMigratedV27);
+
+    if (Array.isArray(data.furniture) && (hasMigratedV27 || data.furniture.length > 0)) {
       const loftUnlocked = this.unlockedRooms.has('loft');
-      this.furniture = data.furniture
-        .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId))
-        .map((f) => {
-          let fRoom = f.room;
-          let fx = f.x;
-          let fz = f.z;
-          // Migration bestehender Savegames: `init-scratch` zieht automatisch ins 1. OG (`loft`, -6.85, -1.45),
-          // sobald `loft` freigeschaltet ist — und wartet ansonsten sicher in `living` (-3.85, -1.65)!
-          if (f.uid === 'init-scratch') {
-            if (loftUnlocked && fRoom === 'living') {
-              fRoom = 'loft';
-              fx = -6.85;
-              fz = -1.45;
-            } else if (!loftUnlocked && fRoom === 'loft') {
-              fRoom = 'living';
-              fx = -3.85;
-              fz = -1.65;
-            } else if (
-              fRoom === 'living' &&
-              Number.isFinite(fx) &&
-              Number.isFinite(fz) &&
-              fx > -3.5 &&
-              fz < -1.1
-            ) {
-              fx = -3.85;
-              fz = -1.65;
-            }
-          }
-          // Migration alter Savegames: Garten-Sonnenliege aus der Teich-Engstelle (11.4, -1.7) frei auf (9.4, -1.95) rücken
-          if (
-            f.uid === 'init-garden-liege' &&
-            fRoom === 'garden' &&
+      this.furniture = [];
+      for (const f of data.furniture) {
+        if (!f || !SHOP_ITEM_MAP.has(f.itemId)) continue;
+        let fRoom = f.room;
+        let fx = f.x;
+        let fz = f.z;
+        // Migration bestehender Savegames: `init-scratch` zieht automatisch ins 1. OG (`loft`, -6.85, -1.45),
+        // sobald `loft` freigeschaltet ist — und wartet ansonsten sicher in `living` (-3.85, -1.65)!
+        if (f.uid === 'init-scratch') {
+          if (loftUnlocked && fRoom === 'living') {
+            fRoom = 'loft';
+            fx = -6.85;
+            fz = -1.45;
+          } else if (!loftUnlocked && fRoom === 'loft') {
+            fRoom = 'living';
+            fx = -3.85;
+            fz = -1.65;
+          } else if (
+            fRoom === 'living' &&
             Number.isFinite(fx) &&
             Number.isFinite(fz) &&
-            fx > 10.4 &&
-            fz < -0.6
+            fx > -3.5 &&
+            fz < -1.1
           ) {
-            fx = 9.4;
-            fz = -1.95;
+            fx = -3.85;
+            fz = -1.65;
           }
-          if (!this.unlockedRooms.has(fRoom)) return null;
-          // Auto-Rettung: Möbel, die versehentlich eine Treppe oder Tür blockieren, sanft 1 Schritt beiseite rücken!
-          const pos = this._nudgeFurnitureOutOfKeepClear(fRoom, fx, fz, f.itemId, f.uid);
-          return {
-            uid: f.uid || uid('furn'),
-            itemId: f.itemId,
-            room: fRoom,
-            x: pos.x,
-            z: pos.z,
-            rot: Number.isFinite(f.rot) ? f.rot : 0,
-            occupant: null
-          };
-        })
-        .filter(Boolean);
+        }
+        // Migration alter Savegames: Garten-Sonnenliege aus der Teich-Engstelle (11.4, -1.7) frei auf (9.4, -1.95) rücken
+        if (
+          f.uid === 'init-garden-liege' &&
+          fRoom === 'garden' &&
+          Number.isFinite(fx) &&
+          Number.isFinite(fz) &&
+          fx > 10.4 &&
+          fz < -0.6
+        ) {
+          fx = 9.4;
+          fz = -1.95;
+        }
+        if (!this.unlockedRooms.has(fRoom)) continue;
+        // Auto-Rettung: Möbel, die versehentlich eine Treppe oder Tür blockieren, sanft 1 Schritt beiseite rücken!
+        const pos = this._nudgeFurnitureOutOfKeepClear(fRoom, fx, fz, f.itemId, f.uid);
+        const restoredFurn = {
+          uid: f.uid || uid('furn'),
+          itemId: f.itemId,
+          room: fRoom,
+          x: pos.x,
+          z: pos.z,
+          rot: Number.isFinite(f.rot) ? f.rot : 0,
+          occupant: null
+        };
+        this.furniture.push(restoredFurn);
+        if (INITIAL_FURNITURE_MAP.has(restoredFurn.uid)) {
+          this.spawnedStarterUids.add(restoredFurn.uid);
+        }
+      }
     }
+
+    // Verlustfreie Save-Migration V27: einmalig die 8 neuen dynamischen Start-Möbel für bereits freigeschaltete Räume ergänzen
+    // und die 6 bestehenden Start-UIDs markieren, damit bereits eingelagerte/verkaufte alte Start-Möbel dauerhaft wegbleiben!
+    if (!hasMigratedV27) {
+      for (const legacyUid of LEGACY_STARTER_FURNITURE_UIDS) {
+        const legacyDef = INITIAL_FURNITURE_MAP.get(legacyUid);
+        if (!legacyDef || this.unlockedRooms.has(legacyDef.room)) {
+          this.spawnedStarterUids.add(legacyUid);
+        }
+      }
+      for (const newUid of NEW_STARTER_FURNITURE_UIDS_V27) {
+        const def = INITIAL_FURNITURE_MAP.get(newUid);
+        if (!def || !this.unlockedRooms.has(def.room)) continue;
+        if (this.furniture.some((f) => f.uid === newUid)) {
+          this.spawnedStarterUids.add(newUid);
+          continue;
+        }
+        const pos = this.isFurnitureSpotClear(def.room, def.x, def.z, def.itemId, def.uid).ok
+          ? { x: def.x, z: def.z }
+          : this._nudgeFurnitureOutOfKeepClear(def.room, def.x, def.z, def.itemId, def.uid);
+        this.furniture.push({
+          uid: def.uid,
+          itemId: def.itemId,
+          room: def.room,
+          x: pos.x,
+          z: pos.z,
+          rot: def.rot || 0,
+          occupant: null
+        });
+        this.spawnedStarterUids.add(newUid);
+      }
+    }
+    this._starterFurnitureMigratedV27 = true;
 
     // Kostenloses Möbel-Lager sauber wiederherstellen
     this.furnitureStorage = {};

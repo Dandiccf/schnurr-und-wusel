@@ -10,7 +10,9 @@ export const FURNITURE_SURFACE_HEIGHTS = {
   gardenSwing: 0.40,
   cardboardBox: 0.04,
   hamsterWheel: 0.09,
-  tunnel: 0.04
+  tunnel: 0.04,
+  loftCushions: 0.34,
+  loftTent: 0.11
 };
 
 // Exakte Buddel-Beet-Geometrie im Garten (Single Source of Truth mit houseBuilder.js!)
@@ -23,20 +25,11 @@ const DIG_RIM_ANGLES = [-2.8, -2.15, -1.5, -0.85, -0.25, 1.95, 2.65];
 // A) Exakte 2D/3D-Kollisions-Footprints fest verbauter Haus- & Garten-Objekte (AABB / Circle / Ellipse)
 // -----------------------------------------------------------------------------
 export const STATIC_OBSTACLES = [
-  { id: 'blue_couch', room: 'living', type: 'aabb', minX: -8.08, maxX: -5.32, minZ: -3.08, maxZ: -1.80 },
-  { id: 'bookshelf', room: 'living', type: 'aabb', minX: -9.80, maxX: -8.92, minZ: -2.05, maxZ: -0.25 },
-  { id: 'floor_lamp', room: 'living', type: 'aabb', minX: -9.68, maxX: -9.02, minZ: 0.22, maxZ: 0.88 },
   { id: 'staircase_body', room: 'living', type: 'aabb', minX: -2.78, maxX: -1.62, minZ: -3.35, maxZ: -1.12, ignoreWhenStairs: true },
   { id: 'kitchen_counter', room: 'kitchen', type: 'aabb', minX: -0.85, maxX: 6.10, minZ: -3.60, maxZ: -2.52 },
-  { id: 'herb_table', room: 'kitchen', type: 'aabb', minX: -0.22, maxX: 0.62, minZ: -2.52, maxZ: -1.68 },
   { id: 'loft_stairwell', room: 'loft', type: 'aabb', minX: -2.82, maxX: -1.58, minZ: -2.92, maxZ: -1.38, ignoreWhenStairs: true },
   { id: 'loft_upper_staircase', room: 'loft', type: 'aabb', minX: -1.10, maxX: 0.0, minZ: -3.05, maxZ: -1.10, ignoreWhenStairs: true },
-  { id: 'loft_tent_back', room: 'loft', type: 'aabb', minX: 2.35, maxX: 3.95, minZ: -1.60, maxZ: -1.10 },
   { id: 'loft_musicbox_table', room: 'loft', type: 'aabb', minX: 0.45, maxX: 1.05, minZ: -2.05, maxZ: -1.45 },
-  { id: 'loft_mobile_leg_l', room: 'loft', type: 'circle', x: -5.82, z: 0.55, r: 0.16 },
-  { id: 'loft_mobile_leg_r', room: 'loft', type: 'circle', x: -4.68, z: 0.55, r: 0.16 },
-  { id: 'loft_tent_side_l', room: 'loft', type: 'circle', x: 2.38, z: -0.95, r: 0.26 },
-  { id: 'loft_tent_side_r', room: 'loft', type: 'circle', x: 3.92, z: -0.95, r: 0.26 },
   // 2. Stock links: Traum-Schlafzimmer (Himmelbett-Pfosten & Geheimer Socken-Schrank)
   { id: 'bedroom_bed_post_fl', room: 'bedroom', type: 'circle', x: -7.45, z: 0.48, r: 0.16 },
   { id: 'bedroom_bed_post_fr', room: 'bedroom', type: 'circle', x: -5.35, z: 0.48, r: 0.16 },
@@ -85,10 +78,6 @@ export function getFloorHeightAt(room, x, z, activeFurniture = null) {
       const t = clamp((u - 0.88) / (1.05 - 0.88), 0, 1);
       return baseY + 0.10 * (1 - t);
     }
-  }
-
-  if (room === 'loft' && Math.hypot(x - 3.15, z - (-0.95)) < 0.72) {
-    return 4.46;
   }
 
   // 2. Stock links: Himmelbett-Matratze im Traum-Schlafzimmer (y = 8.92)
@@ -270,76 +259,6 @@ export const SECOND_FLOOR_ATTRACTIONS = {
 // -----------------------------------------------------------------------------
 export const NAV_SURFACE_NODES = [
   {
-    id: 'couch_left',
-    room: 'living',
-    x: -7.28,
-    y: 0.77,
-    z: -2.20,
-    approachX: -7.28,
-    approachZ: -1.32,
-    species: ['cat', 'dog', 'rabbit', 'bird'],
-    label: 'Links auf der blauen Couch',
-    topic: 'couch',
-    icon: '🛋️',
-    surfaceGroup: 'couch'
-  },
-  {
-    id: 'couch_mid',
-    room: 'living',
-    x: -6.70,
-    y: 0.77,
-    z: -2.20,
-    approachX: -6.70,
-    approachZ: -1.32,
-    species: ['cat', 'dog', 'rabbit', 'bird'],
-    label: 'Auf der blauen Couch',
-    topic: 'couch',
-    icon: '🛋️',
-    surfaceGroup: 'couch'
-  },
-  {
-    id: 'couch_right',
-    room: 'living',
-    x: -6.08,
-    y: 0.81,
-    z: -2.20,
-    approachX: -6.08,
-    approachZ: -1.32,
-    species: ['cat', 'dog', 'rabbit', 'bird'],
-    label: 'Rechts auf der blauen Couch',
-    topic: 'couch',
-    icon: '🛋️',
-    surfaceGroup: 'couch'
-  },
-  {
-    id: 'couch_arm_r',
-    room: 'living',
-    x: -5.46,
-    y: 1.14,
-    z: -2.35,
-    approachX: -5.05,
-    approachZ: -1.55,
-    species: ['cat', 'bird'],
-    label: 'Auf der Couch-Armlehne',
-    topic: 'couch',
-    icon: '🛋️',
-    surfaceGroup: 'couch'
-  },
-  {
-    id: 'couch_back',
-    room: 'living',
-    x: -6.70,
-    y: 1.61,
-    z: -2.84,
-    approachX: -6.70,
-    approachZ: -1.32,
-    species: ['cat', 'bird'],
-    label: 'Auf der Couch-Lehne',
-    topic: 'couch',
-    icon: '🛋️',
-    surfaceGroup: 'couch'
-  },
-  {
     id: 'window',
     room: 'living',
     x: -8.20,
@@ -351,19 +270,6 @@ export const NAV_SURFACE_NODES = [
     label: 'Auf der Fensterbank',
     topic: 'window',
     icon: '🪟'
-  },
-  {
-    id: 'bookshelf_top',
-    room: 'living',
-    x: -8.95,
-    y: 2.12,
-    z: -1.15,
-    approachX: -8.05,
-    approachZ: -1.15,
-    species: ['cat', 'bird'],
-    label: 'Hoch oben auf dem Bücherregal',
-    topic: 'explore',
-    icon: '📚'
   },
   {
     id: 'shelf_low',
@@ -448,20 +354,6 @@ export const NAV_SURFACE_NODES = [
     isWallShelf: true
   },
   {
-    id: 'kitchen_herb_table',
-    room: 'kitchen',
-    x: 0.20,
-    y: 0.66,
-    z: -2.10,
-    approachX: 0.20,
-    approachZ: -1.32,
-    species: ['cat', 'bird'],
-    label: 'Auf dem Kräutertisch',
-    topic: 'kitchen',
-    icon: '🌿',
-    surfaceGroup: 'kitchen_herb_table'
-  },
-  {
     id: 'kitchen_counter_left',
     room: 'kitchen',
     x: 1.24,
@@ -527,12 +419,50 @@ function getObstaclePad(petRadius = 0.45) {
 
 export function isCouchNode(node) {
   if (!node) return false;
-  return node.surfaceGroup === 'couch' || node.id === 'couch' || String(node.id).startsWith('couch_');
+  const id = String(node.id || '');
+  return (
+    node.surfaceGroup === 'couch' ||
+    node.itemId === 'plushCouch' ||
+    id === 'couch' ||
+    id.startsWith('couch_') ||
+    id.includes('_couch_')
+  );
+}
+
+export function isCouchSurfaceNode(node) {
+  return isCouchNode(node);
 }
 
 export function isCouchSeatNode(node) {
   if (!node) return false;
-  return node.id === 'couch_left' || node.id === 'couch_mid' || node.id === 'couch_right';
+  const id = String(node.id || '');
+  return (
+    node.couchRole === 'seat' ||
+    id === 'couch_left' ||
+    id === 'couch_mid' ||
+    id === 'couch_right' ||
+    id.endsWith('_couch_left') ||
+    id.endsWith('_couch_mid') ||
+    id.endsWith('_couch_right')
+  );
+}
+
+export function isCouchBackNode(node) {
+  if (!node) return false;
+  const id = String(node.id || '');
+  return node.couchRole === 'back' || id === 'couch_back' || id.endsWith('_couch_back');
+}
+
+export function isCouchArmNode(node) {
+  if (!node) return false;
+  const id = String(node.id || '');
+  return node.couchRole === 'arm' || id === 'couch_arm_r' || id.endsWith('_couch_arm_r');
+}
+
+export function isBookshelfTopNode(node) {
+  if (!node) return false;
+  const id = String(node.id || '');
+  return node.itemId === 'bookshelf' || id === 'bookshelf_top' || id.endsWith('_bookshelf_top');
 }
 
 export function isKitchenCounterNode(node) {
@@ -542,7 +472,13 @@ export function isKitchenCounterNode(node) {
 
 export function isKitchenHerbTableNode(node) {
   if (!node) return false;
-  return node.id === 'kitchen_herb_table' || node.surfaceGroup === 'kitchen_herb_table';
+  const id = String(node.id || '');
+  return (
+    node.itemId === 'herbTable' ||
+    node.surfaceGroup === 'kitchen_herb_table' ||
+    id === 'kitchen_herb_table' ||
+    id.endsWith('_herb_table')
+  );
 }
 
 export function isKitchenSurfaceNode(node) {
@@ -1054,16 +990,175 @@ export function computeObstacleDetour(
 }
 
 // -----------------------------------------------------------------------------
-// Dynamische Möbel-Knoten (Kratzbaum mid + top, Schaukel-Ast, Pappkarton)
+// Dynamische Möbel-Knoten (Plüsch-Couch, Bücherregal, Kräutertisch, Kissenburg, Kratzbaum, Schaukel-Ast, Pappkarton)
 // -----------------------------------------------------------------------------
+function rotateLocalXZ(cx, cz, lx, lz, rot = 0) {
+  const r = Number.isFinite(rot) ? rot : 0;
+  const cosR = Math.cos(r);
+  const sinR = Math.sin(r);
+  return {
+    x: cx + lx * cosR + lz * sinR,
+    z: cz - lx * sinR + lz * cosR
+  };
+}
+
+function clampApproachToBounds(pt, bounds, margin = 0.28) {
+  if (!bounds) return pt;
+  return {
+    x: clamp(pt.x, bounds.minX + margin, bounds.maxX - margin),
+    z: clamp(pt.z, bounds.minZ + margin, bounds.maxZ - margin)
+  };
+}
+
 export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, roomsMap = {}) {
   const nodes = [];
   for (const furn of furniture) {
     if (!furn) continue;
     if (unlockedRooms && !unlockedRooms.has(furn.room)) continue;
-    const floorY = roomsMap[furn.room]?.floorY ?? 0;
+    const roomCfg = roomsMap[furn.room] || null;
+    const floorY = roomCfg?.floorY ?? 0;
+    const bounds = roomCfg?.bounds || null;
+    const rot = Number.isFinite(furn.rot) ? furn.rot : 0;
 
-    if (furn.itemId === 'scratchTower') {
+    if (furn.itemId === 'plushCouch') {
+      const couchSpecs = [
+        {
+          suffix: 'couch_left',
+          couchRole: 'seat',
+          lx: -0.58,
+          ly: 0.77,
+          lz: 0.22,
+          alx: -0.58,
+          alz: 1.10,
+          species: ['cat', 'dog', 'rabbit', 'bird'],
+          label: 'Links auf der blauen Couch'
+        },
+        {
+          suffix: 'couch_mid',
+          couchRole: 'seat',
+          lx: 0.0,
+          ly: 0.77,
+          lz: 0.22,
+          alx: 0.0,
+          alz: 1.10,
+          species: ['cat', 'dog', 'rabbit', 'bird'],
+          label: 'Auf der blauen Couch'
+        },
+        {
+          suffix: 'couch_right',
+          couchRole: 'seat',
+          lx: 0.62,
+          ly: 0.81,
+          lz: 0.22,
+          alx: 0.62,
+          alz: 1.10,
+          species: ['cat', 'dog', 'rabbit', 'bird'],
+          label: 'Rechts auf der blauen Couch'
+        },
+        {
+          suffix: 'couch_arm_r',
+          couchRole: 'arm',
+          lx: 1.24,
+          ly: 1.14,
+          lz: 0.07,
+          alx: 1.65,
+          alz: 0.87,
+          species: ['cat', 'bird'],
+          label: 'Auf der Couch-Armlehne'
+        },
+        {
+          suffix: 'couch_back',
+          couchRole: 'back',
+          lx: 0.0,
+          ly: 1.61,
+          lz: -0.42,
+          alx: 0.0,
+          alz: 1.10,
+          species: ['cat', 'bird'],
+          label: 'Auf der Couch-Lehne'
+        }
+      ];
+      for (const spec of couchSpecs) {
+        const pos = rotateLocalXZ(furn.x, furn.z, spec.lx, spec.lz, rot);
+        const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, spec.alx, spec.alz, rot), bounds, 0.28);
+        nodes.push({
+          id: `${furn.uid}_${spec.suffix}`,
+          furnUid: furn.uid,
+          itemId: 'plushCouch',
+          surfaceGroup: 'couch',
+          couchRole: spec.couchRole,
+          rot,
+          room: furn.room,
+          x: pos.x,
+          y: floorY + spec.ly,
+          z: pos.z,
+          approachX: appr.x,
+          approachZ: appr.z,
+          species: spec.species,
+          label: spec.label,
+          topic: 'couch',
+          icon: '🛋️'
+        });
+      }
+    } else if (furn.itemId === 'bookshelf') {
+      const topPos = rotateLocalXZ(furn.x, furn.z, 0.42, 0.0, rot);
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 1.15, 0.0, rot), bounds, 0.28);
+      nodes.push({
+        id: `${furn.uid}_bookshelf_top`,
+        furnUid: furn.uid,
+        itemId: 'bookshelf',
+        rot,
+        room: furn.room,
+        x: topPos.x,
+        y: floorY + 2.08,
+        z: topPos.z,
+        approachX: appr.x,
+        approachZ: appr.z,
+        species: ['cat', 'bird'],
+        label: 'Hoch oben auf dem Bücherregal',
+        topic: 'explore',
+        icon: '📚'
+      });
+    } else if (furn.itemId === 'herbTable') {
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 0.0, 0.84, rot), bounds, 0.28);
+      nodes.push({
+        id: `${furn.uid}_herb_table`,
+        furnUid: furn.uid,
+        itemId: 'herbTable',
+        surfaceGroup: 'kitchen_herb_table',
+        rot,
+        room: furn.room,
+        x: furn.x,
+        y: floorY + 0.66,
+        z: furn.z,
+        approachX: appr.x,
+        approachZ: appr.z,
+        species: ['cat', 'bird'],
+        label: 'Auf dem Kräutertisch',
+        topic: 'kitchen',
+        icon: '🌿'
+      });
+    } else if (furn.itemId === 'loftCushions') {
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 0.62, 0.88, rot), bounds, 0.28);
+      nodes.push({
+        id: `${furn.uid}_cushions`,
+        furnUid: furn.uid,
+        itemId: 'loftCushions',
+        rot,
+        room: furn.room,
+        x: furn.x,
+        y: floorY + 0.34,
+        z: furn.z,
+        approachX: appr.x,
+        approachZ: appr.z,
+        species: ['cat', 'dog', 'rabbit', 'hamster', 'bird'],
+        label: 'In der Kuschel-Kissenburg',
+        topic: 'cushion',
+        icon: '🛋️'
+      });
+    } else if (furn.itemId === 'scratchTower') {
+      const midPos = rotateLocalXZ(furn.x, furn.z, 0.16, 0.08, rot);
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 0, 0.78, rot), bounds, 0.28);
       nodes.push({
         id: `scratch_mid_${furn.uid}`,
         furnUid: furn.uid,
@@ -1072,11 +1167,11 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
         comfort: 0.84,
         tier: 'mid',
         room: furn.room,
-        x: furn.x + 0.16,
+        x: midPos.x,
         y: floorY + 0.96,
-        z: furn.z + 0.08,
-        approachX: furn.x,
-        approachZ: furn.z + 0.78,
+        z: midPos.z,
+        approachX: appr.x,
+        approachZ: appr.z,
         species: ['cat', 'bird'],
         label: 'Auf der mittleren Kratzbaum-Liegefläche',
         topic: 'scratch',
@@ -1093,14 +1188,15 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
         x: furn.x,
         y: floorY + 1.72,
         z: furn.z,
-        approachX: furn.x,
-        approachZ: furn.z + 0.78,
+        approachX: appr.x,
+        approachZ: appr.z,
         species: ['cat', 'bird'],
         label: 'Auf der oberen Kratzbaum-Liegefläche',
         topic: 'scratch',
         icon: '🪵'
       });
     } else if (furn.itemId === 'birdPerch') {
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 0, 0.55, rot), bounds, 0.28);
       nodes.push({
         id: `furn:${furn.uid}`,
         furnUid: furn.uid,
@@ -1109,14 +1205,15 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
         x: furn.x,
         y: floorY + 1.15,
         z: furn.z,
-        approachX: furn.x,
-        approachZ: furn.z + 0.55,
+        approachX: appr.x,
+        approachZ: appr.z,
         species: ['bird'],
         label: 'Auf dem Schaukel-Ast',
         topic: 'perch',
         icon: '🌿'
       });
     } else if (furn.itemId === 'cardboardBox') {
+      const appr = clampApproachToBounds(rotateLocalXZ(furn.x, furn.z, 0, 0.68, rot), bounds, 0.28);
       nodes.push({
         id: `furn:${furn.uid}`,
         furnUid: furn.uid,
@@ -1125,8 +1222,8 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
         x: furn.x,
         y: floorY + 0.14,
         z: furn.z,
-        approachX: furn.x,
-        approachZ: furn.z + 0.68,
+        approachX: appr.x,
+        approachZ: appr.z,
         species: ['cat', 'hamster', 'rabbit'],
         label: 'Im Pappkarton',
         topic: 'box',
@@ -1141,42 +1238,24 @@ export function buildDynamicSurfaceNodes(furniture = [], unlockedRooms = null, r
 // C) Graph-Kanten & Shortest-Path-Suche (Dijkstra)
 // -----------------------------------------------------------------------------
 const WALK_SURFACE_PAIRS = [
-  ['couch_left', 'couch_mid'],
-  ['couch_mid', 'couch_right'],
   ['kitchen_counter_left', 'kitchen_counter_mid']
 ];
 
 const CAT_FLOOR_ENTRY_IDS = new Set([
-  'couch_left',
-  'couch_mid',
-  'couch_right',
-  'couch_arm_r',
   'shelf_low',
   'bedroom_bed',
   'atelier_skywalk',
-  'kitchen_herb_table',
   'kitchen_counter_left',
   'kitchen_counter_mid',
   'kitchen_counter_glass'
 ]);
 
 const CAT_STATIC_JUMP_PAIRS = [
-  ['couch_right', 'couch_arm_r'],
-  ['couch_arm_r', 'shelf_low'],
   ['shelf_low', 'shelf_mid'],
-  ['couch_right', 'shelf_low'],
-  ['couch_left', 'window'],
-  ['window', 'bookshelf_top'],
-  ['couch_mid', 'couch_back'],
-  ['couch_back', 'window'],
-  ['couch_back', 'couch_left'],
-  ['couch_back', 'couch_right'],
-  ['couch_back', 'shelf_low'],
-  ['kitchen_herb_table', 'kitchen_counter_left'],
   ['kitchen_counter_mid', 'kitchen_counter_glass']
 ];
 
-const DOG_RABBIT_FLOOR_ENTRY_IDS = new Set(['couch_left', 'couch_mid', 'couch_right', 'bedroom_bed']);
+const DOG_RABBIT_FLOOR_ENTRY_IDS = new Set(['bedroom_bed']);
 
 function isNodeAllowedForSpecies(node, species) {
   if (!node) return false;
@@ -1233,6 +1312,30 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
     return Math.max(0.25, baseJumpCost + walkPenalty + wallShelfAffinity);
   };
 
+  // Hilfsfunktion: dynamische horizontale Walk-Paare auf jeder aufgestellten Plüsch-Couch
+  const couchUids = new Set();
+  for (const node of nodeMap.values()) {
+    if (node.itemId === 'plushCouch' && node.furnUid) {
+      couchUids.add(node.furnUid);
+    }
+  }
+  const addCouchWalkEdges = (walkScale = 0.45) => {
+    for (const cUid of couchUids) {
+      const pairs = [
+        [`${cUid}_couch_left`, `${cUid}_couch_mid`],
+        [`${cUid}_couch_mid`, `${cUid}_couch_right`]
+      ];
+      for (const [a, b] of pairs) {
+        const na = nodeMap.get(a);
+        const nb = nodeMap.get(b);
+        if (na && nb) {
+          const d = dist3D(na.x, na.y, na.z, nb.x, nb.y, nb.z);
+          addBidirectional(a, b, 'walkSurface', 0.45 + d * walkScale);
+        }
+      }
+    }
+  };
+
   // 1. Vögel: direkter 3D-Flug von überall zu jedem Vogel-kompatiblen Knoten (+ horizontales Laufen auf der Couch)
   if (species === 'bird') {
     for (const [id, node] of nodeMap.entries()) {
@@ -1253,10 +1356,11 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
         addBidirectional(a, b, 'walkSurface', 0.45 + d * 0.4);
       }
     }
+    addCouchWalkEdges(0.4);
     return { adj, nodeMap };
   }
 
-  // 2. Horizontale Walk-Kanten auf der blauen Couch (couch_left <-> couch_mid <-> couch_right)
+  // 2. Horizontale Walk-Kanten auf dynamischen Couches & Küchenzeile
   for (const [a, b] of WALK_SURFACE_PAIRS) {
     const na = nodeMap.get(a);
     const nb = nodeMap.get(b);
@@ -1265,6 +1369,7 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
       addBidirectional(a, b, 'walkSurface', 0.45 + d * 0.45);
     }
   }
+  addCouchWalkEdges(0.45);
 
   // 3. Treppen-Kanten (floor <-> stair_mid für Katze & Hund)
   if ((species === 'cat' || species === 'dog') && nodeMap.has('stair_mid')) {
@@ -1273,11 +1378,15 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
     addEdge('stair_mid', FLOOR_NODE_ID, 'stairs', 1.15);
   }
 
-  // 4. Katzen-Klettergraph (mehrstufige Sprung-Kanten!)
+  // 4. Katzen-Klettergraph (mehrstufige Sprung-Kanten inkl. dynamischer Möbel!)
   if (species === 'cat') {
     for (const [id, node] of nodeMap.entries()) {
       const isFloorEntry =
         CAT_FLOOR_ENTRY_IDS.has(id) ||
+        isCouchSeatNode(node) ||
+        isCouchArmNode(node) ||
+        isKitchenHerbTableNode(node) ||
+        node.itemId === 'loftCushions' ||
         (node.itemId === 'scratchTower' && node.tier === 'mid') ||
         node.itemId === 'cardboardBox';
       if (isFloorEntry) {
@@ -1302,7 +1411,79 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
       addBidirectional(a, b, 'jump', cost);
     }
 
-    // Dynamische Kratzbaum-Verbindungen (mid <-> top, Fallback floor <-> top, sowie zu shelf_mid / shelf_low / couch_right in Reichweite <= 2.6m)
+    // Dynamische Plüsch-Couch-Kanten (intern + zu nahen Wandregalen / Fensterbank im selben Raum)
+    const winNode = nodeMap.get('window');
+    const shelfLow = nodeMap.get('shelf_low');
+    const shelfMid = nodeMap.get('shelf_mid');
+    for (const cUid of couchUids) {
+      const cLeft = nodeMap.get(`${cUid}_couch_left`);
+      const cMid = nodeMap.get(`${cUid}_couch_mid`);
+      const cRight = nodeMap.get(`${cUid}_couch_right`);
+      const cArm = nodeMap.get(`${cUid}_couch_arm_r`);
+      const cBack = nodeMap.get(`${cUid}_couch_back`);
+      const internalPairs = [
+        [cRight, cArm],
+        [cMid, cBack],
+        [cBack, cLeft],
+        [cBack, cRight]
+      ];
+      for (const [na, nb] of internalPairs) {
+        if (!na || !nb) continue;
+        const d3 = dist3D(na.x, na.y, na.z, nb.x, nb.y, nb.z);
+        addBidirectional(na.id, nb.id, 'jump', 0.95 + d3 * 0.45);
+      }
+      if (winNode) {
+        for (const cn of [cLeft, cBack]) {
+          if (cn && cn.room === winNode.room && distXZ(cn.x, cn.z, winNode.x, winNode.z) <= 2.35) {
+            const d3 = dist3D(cn.x, cn.y, cn.z, winNode.x, winNode.y, winNode.z);
+            addBidirectional(cn.id, winNode.id, 'jump', 0.95 + d3 * 0.45);
+          }
+        }
+      }
+      if (shelfLow) {
+        for (const cn of [cArm, cRight, cBack]) {
+          if (cn && cn.room === shelfLow.room && distXZ(cn.x, cn.z, shelfLow.x, shelfLow.z) <= 2.35) {
+            const d3 = dist3D(cn.x, cn.y, cn.z, shelfLow.x, shelfLow.y, shelfLow.z);
+            addBidirectional(cn.id, shelfLow.id, 'jump', 0.95 + d3 * 0.45);
+          }
+        }
+      }
+    }
+
+    // Dynamische Bücherregal-Kanten (zu Fensterbank / Regalen / Couch-Lehne / Kratzbaum in Reichweite + Boden-Fallback!)
+    const bookshelfNodes = [...nodeMap.values()].filter((n) => isBookshelfTopNode(n));
+    for (const bn of bookshelfNodes) {
+      addEdge(FLOOR_NODE_ID, bn.id, 'jump', floorApproachCost(bn, 2.35));
+      addEdge(bn.id, FLOOR_NODE_ID, 'jump', 1.55);
+      for (const other of nodeMap.values()) {
+        if (other.id === bn.id || other.room !== bn.room) continue;
+        const isClimbBridge =
+          other.id === 'window' ||
+          other.isWallShelf ||
+          isCouchBackNode(other) ||
+          other.itemId === 'scratchTower';
+        if (!isClimbBridge) continue;
+        if (distXZ(bn.x, bn.z, other.x, other.z) <= 2.65) {
+          const d3 = dist3D(bn.x, bn.y, bn.z, other.x, other.y, other.z);
+          addBidirectional(bn.id, other.id, 'jump', 0.95 + d3 * 0.45);
+        }
+      }
+    }
+
+    // Dynamische Kräutertisch-Kanten (z. B. Sprungbrett hoch zur Küchenzeile, wenn im selben Raum in Reichweite!)
+    const herbNodes = [...nodeMap.values()].filter((n) => isKitchenHerbTableNode(n));
+    for (const hn of herbNodes) {
+      for (const other of nodeMap.values()) {
+        if (other.id === hn.id || other.room !== hn.room) continue;
+        if (!isKitchenCounterNode(other)) continue;
+        if (distXZ(hn.x, hn.z, other.x, other.z) <= 2.45) {
+          const d3 = dist3D(hn.x, hn.y, hn.z, other.x, other.y, other.z);
+          addBidirectional(hn.id, other.id, 'jump', 0.52 + d3 * 0.28);
+        }
+      }
+    }
+
+    // Dynamische Kratzbaum-Verbindungen (mid <-> top, Fallback floor <-> top, sowie zu shelf_mid / shelf_low / Couch in Reichweite <= 2.6m)
     const scratchNodes = [...nodeMap.values()].filter((n) => n.itemId === 'scratchTower');
     for (const sn of scratchNodes) {
       if (sn.tier === 'mid') {
@@ -1317,39 +1498,43 @@ function buildAdjacency(species, allNodes, startNodeId, occupiedMap, petId, opti
         addEdge(sn.id, FLOOR_NODE_ID, 'jump', 1.45);
       }
 
-      const shelfMid = nodeMap.get('shelf_mid');
       if (shelfMid && shelfMid.room === sn.room && distXZ(sn.x, sn.z, shelfMid.x, shelfMid.z) <= 2.6) {
         const d3 = dist3D(sn.x, sn.y, sn.z, shelfMid.x, shelfMid.y, shelfMid.z);
         addBidirectional(sn.id, 'shelf_mid', 'jump', 1.25 + d3 * 0.5);
       }
 
-      const shelfLow = nodeMap.get('shelf_low');
       if (sn.tier === 'mid' && shelfLow && shelfLow.room === sn.room && distXZ(sn.x, sn.z, shelfLow.x, shelfLow.z) <= 2.6) {
         const d3 = dist3D(sn.x, sn.y, sn.z, shelfLow.x, shelfLow.y, shelfLow.z);
         addBidirectional(sn.id, 'shelf_low', 'jump', 1.25 + d3 * 0.5);
       }
 
       if (sn.tier === 'mid') {
-        for (const couchId of ['couch_right', 'couch_arm_r']) {
-          const cn = nodeMap.get(couchId);
-          if (cn && cn.room === sn.room && distXZ(sn.x, sn.z, cn.x, cn.z) <= 2.4) {
+        for (const cn of nodeMap.values()) {
+          if (cn.room !== sn.room) continue;
+          if (!(isCouchSeatNode(cn) || isCouchArmNode(cn))) continue;
+          if (distXZ(sn.x, sn.z, cn.x, cn.z) <= 2.4) {
             const d3 = dist3D(sn.x, sn.y, sn.z, cn.x, cn.y, cn.z);
-            addBidirectional(sn.id, couchId, 'jump', 1.2 + d3 * 0.48);
+            addBidirectional(sn.id, cn.id, 'jump', 1.2 + d3 * 0.48);
           }
         }
       }
     }
   } else if (species === 'dog' || species === 'rabbit') {
-    // Hunde & Kaninchen: Boden <-> blaue Couch (links/mitte/rechts) + Kaninchen in Pappkartons
+    // Hunde & Kaninchen: Boden <-> blaue Couch / Kissenburg / Himmelbett (+ Kaninchen in Pappkartons)
     for (const [id, node] of nodeMap.entries()) {
-      if (DOG_RABBIT_FLOOR_ENTRY_IDS.has(id) || (species === 'rabbit' && node.itemId === 'cardboardBox')) {
+      if (
+        DOG_RABBIT_FLOOR_ENTRY_IDS.has(id) ||
+        isCouchSeatNode(node) ||
+        node.itemId === 'loftCushions' ||
+        (species === 'rabbit' && node.itemId === 'cardboardBox')
+      ) {
         addEdge(FLOOR_NODE_ID, id, 'jump', floorApproachCost(node, 1.0));
         addEdge(id, FLOOR_NODE_ID, 'jump', 1.0);
       }
     }
   } else if (species === 'hamster') {
     for (const [id, node] of nodeMap.entries()) {
-      if (node.itemId === 'cardboardBox' || id === 'bedroom_bed') {
+      if (node.itemId === 'cardboardBox' || node.itemId === 'loftCushions' || id === 'bedroom_bed') {
         addEdge(FLOOR_NODE_ID, id, 'jump', floorApproachCost(node, 1.0));
         addEdge(id, FLOOR_NODE_ID, 'jump', 1.0);
       }

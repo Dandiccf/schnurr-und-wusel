@@ -27,9 +27,9 @@ import {
   STORY_CHAPTERS,
   PET_ACCESSORIES,
   ROOM_STYLES
-} from '../data/catalog.js?v=20';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=20';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=20';
+} from '../data/catalog.js?v=21';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=21';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=21';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,7 +53,7 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=20';
+} from './navGraph.js?v=21';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
 
@@ -469,6 +469,16 @@ export class WorldSim {
     this.awayReport = null;
     this.neighborhood = new NeighborhoodSim();
     this._neighborhoodCheckAcc = 0;
+    this._townAnimalClickCooldownUntil = {
+      roofBird: 0,
+      strayCat: 0,
+      walkerDog: 0
+    };
+    this._townAmbienceSoundCooldownUntil = {
+      birdChirp: 0,
+      catMeow: 0,
+      dogBark: 0
+    };
     this._vetCheckAcc = 0;
     this._starterCheckupTriggered = false;
     this._lastPlayerRoom = 'living';
@@ -837,6 +847,7 @@ export class WorldSim {
       _surpriseCooldown: 0,
       _boundaryCooldown: 0,
       _neighborhoodReactCooldown: 0,
+      _townEventReactCooldown: 0,
       _carLookCooldown: 0,
       _curiousVisitorId: null,
       _curiousVisitorUntil: 0,
@@ -9093,9 +9104,16 @@ export class WorldSim {
     // Schmetterlinge im Garten bewegen
     this._stepButterflies(safeDt);
 
-    // Nachbarschafts-Simulation („Die Schnurr-Allee“): Kinder, Opa Emil, Spaziergänger & Verkehr
+    // Nachbarschafts-Simulation („Die Schnurr-Allee“): Kinder, Opa Emil, Spaziergänger, Stadt-Tiere & Saison-Szenen
     if (this.neighborhood) {
-      const nbStep = this.neighborhood.step(safeDt, this.hour, this.weather, this.pets);
+      const hasUpperFloor = this.unlockedRooms.has('bedroom') || this.unlockedRooms.has('atelier');
+      const nbStep = this.neighborhood.step(safeDt, {
+        hour: this.hour,
+        weather: this.weather,
+        pets: this.pets,
+        season: this.season,
+        hasUpperFloor
+      });
       if (nbStep && Array.isArray(nbStep.events) && nbStep.events.length > 0) {
         this._handleNeighborhoodEvents(nbStep.events);
       }
@@ -9802,6 +9820,168 @@ export class WorldSim {
         this.emit('stateChanged', { reason: 'mailDelivered' });
       } else if (ev.type === 'shopDeliveryArrived') {
         this._completeShopDelivery(ev);
+      } else if (ev.type === 'roofBirdChirp') {
+        this._onRoofBirdChirp(ev);
+      } else if (ev.type === 'neighborCatMeow') {
+        this._onNeighborCatMeow(ev);
+      } else if (ev.type === 'neighborDogBark') {
+        this._onNeighborDogBark(ev);
+      }
+    }
+  }
+
+  _emitTownAmbienceSound(soundKind, x, y, z, cooldownSec = 14.0) {
+    if (!this._townAmbienceSoundCooldownUntil) {
+      this._townAmbienceSoundCooldownUntil = { birdChirp: 0, catMeow: 0, dogBark: 0 };
+    }
+    const cdUntil = this._townAmbienceSoundCooldownUntil[soundKind] || 0;
+    if (this.time < cdUntil) return false;
+    this._townAmbienceSoundCooldownUntil[soundKind] = this.time + cooldownSec;
+    this.emit('townAmbienceSound', { kind: soundKind, x, y, z });
+    return true;
+  }
+
+  _isPetAvailableForTownLook(pet) {
+    if (!pet || !pet.mind) return false;
+    return !(
+      pet.state === 'sleep' ||
+      pet.state === 'petted' ||
+      pet.state === 'belly' ||
+      pet.state === 'stairs' ||
+      pet.state === 'jump' ||
+      pet.state === 'toilet' ||
+      pet.state === 'eat' ||
+      pet.state === 'drink' ||
+      pet.state === 'groggy' ||
+      pet.state === 'carried' ||
+      pet.state === 'wallReach' ||
+      pet.state === 'requestPlayer' ||
+      pet.state === 'angryBark' ||
+      Boolean(pet._poseGlide)
+    );
+  }
+
+  _onRoofBirdChirp(ev, opts = null) {
+    const x = Number.isFinite(ev.x) ? ev.x : -1.5;
+    const y = Number.isFinite(ev.y) ? ev.y : 8.55;
+    const z = Number.isFinite(ev.z) ? ev.z : -0.6;
+    if (!opts?.skipSound) {
+      this._emitTownAmbienceSound('birdChirp', x, y, z, 14.0);
+    }
+    this.emit('roofBirdChirp', { x, y, z });
+
+    // Wache Katzen (besonders am Fenster, Dachboden, Obergeschoss oder Garten) schauen gebannt hoch zum Dach!
+    const candidates = this.pets
+      .filter((pet) => {
+        if (!this._isPetAvailableForTownLook(pet)) return false;
+        if ((pet._townEventReactCooldown || 0) > 0) return false;
+        if (pet.species === 'cat') return true;
+        if (pet.species === 'bird' && (pet.room === 'garden' || pet.room === 'loft' || pet.room === 'living')) return true;
+        return false;
+      })
+      .sort((a, b) => {
+        const prio = (p) =>
+          (p.species === 'cat' ? 4 : 1) +
+          (p.elevatedSpot?.id === 'window' ? 5 : 0) +
+          (p.room === 'loft' || p.room === 'bedroom' || p.room === 'atelier' ? 4 : 0) +
+          (p.room === 'garden' ? 3 : 0);
+        return prio(b) - prio(a);
+      });
+
+    for (const pet of candidates.slice(0, 2)) {
+      pet._townEventReactCooldown = 14.0;
+      pet.lookAtPoint = { x, y, z, kind: 'roofBird' };
+      pet._lookAtUntil = this.time + 3.8;
+      if (pet.waypoints.length === 0) {
+        pet.yaw = lerpAngle(pet.yaw, Math.atan2(x - pet.x, z - pet.z), 0.65);
+      }
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.02, 0.34, 1.0);
+      pet.mind.learn(pet.species === 'cat' ? 'window' : 'perch', 0.58, this.time);
+      pet.earMood = 'alert';
+      if (pet.species === 'bird') {
+        this._setThought(pet, '🎵', 'Tschilp! Hallo Dach-Vogel!', 3.8);
+      } else {
+        this._setThought(pet, '👀', 'Ein Vogel auf dem Dach!!', 4.0);
+        this._addPetLog(pet, '🐦', 'Richtete den Blick gebannt auf den kleinen Vogel auf dem Hausdach.');
+      }
+    }
+  }
+
+  _onNeighborCatMeow(ev, opts = null) {
+    const x = Number.isFinite(ev.x) ? ev.x : 3.0;
+    const z = Number.isFinite(ev.z) ? ev.z : 5.95;
+    if (!opts?.skipSound) {
+      this._emitTownAmbienceSound('catMeow', x, 0.45, z, 16.0);
+    }
+    this.emit('neighborCatMeow', { x, z });
+
+    // Wache Tiere im Erdgeschoss (Wohnzimmer/Küche) oder Garten schauen neugierig zum Zaun!
+    const candidates = this.pets
+      .filter((pet) => {
+        if (!this._isPetAvailableForTownLook(pet)) return false;
+        if ((pet._townEventReactCooldown || 0) > 0) return false;
+        return pet.room === 'garden' || pet.room === 'living' || pet.room === 'kitchen';
+      })
+      .sort((a, b) => {
+        const prio = (p) => (p.room === 'garden' ? 4 : 2) + (p.species === 'cat' ? 2 : 0) + (p.elevatedSpot?.id === 'window' ? 2 : 0);
+        return prio(b) - prio(a);
+      });
+
+    for (const pet of candidates.slice(0, 3)) {
+      pet._townEventReactCooldown = 14.0;
+      pet.lookAtPoint = { x, y: 0.45, z, kind: 'strayCat' };
+      pet._lookAtUntil = this.time + 4.2;
+      if (pet.waypoints.length === 0) {
+        pet.yaw = lerpAngle(pet.yaw, Math.atan2(x - pet.x, z - pet.z), 0.65);
+      }
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.02, 0.34, 1.0);
+      pet.mind.learn('company', 0.56, this.time);
+      pet.earMood = 'alert';
+      this._setThought(pet, '👀', 'Hallo Nachbars-Katze!', 4.2);
+      this._addPetLog(pet, '🐈', 'Entdeckte Nachbars-Katze Minka neugierig am Vorgartenzaun.');
+    }
+  }
+
+  _onNeighborDogBark(ev, opts = null) {
+    const x = Number.isFinite(ev.x) ? ev.x : 2.5;
+    const z = Number.isFinite(ev.z) ? ev.z : 6.15;
+    if (!opts?.skipSound) {
+      this._emitTownAmbienceSound('dogBark', x, 0.55, z, 12.0);
+    }
+    this.emit('neighborDogBark', { x, z });
+
+    // Wache Hunde antworten wedelnd & freundlich, wache Katzen spitzen neugierig die Ohren!
+    for (const pet of this.pets) {
+      if (!this._isPetAvailableForTownLook(pet)) continue;
+      if ((pet._townEventReactCooldown || 0) > 0) continue;
+
+      if (pet.species === 'dog') {
+        pet._townEventReactCooldown = 14.0;
+        pet.lookAtPoint = { x, y: 0.55, z, kind: 'walkerDog' };
+        pet._lookAtUntil = this.time + 4.2;
+        if (pet.waypoints.length === 0) {
+          pet.yaw = lerpAngle(pet.yaw, Math.atan2(x - pet.x, z - pet.z), 0.72);
+        }
+        pet.tailMood = 'wag_fast';
+        pet.earMood = 'alert';
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.03, 0.34, 1.0);
+        pet.mind.learn('company', 0.62, this.time);
+        this._setThought(pet, '🐾', 'Wuff! Hallo zurück!', 4.2);
+        this._addPetLog(pet, '🐕', 'Wedelte begeistert und bellte Nachbarshund Bello freundlich zurück!');
+        this.emit('particles', { kind: 'hearts', x: pet.x, y: pet.y + 0.85, z: pet.z, count: 4 });
+      } else if (
+        pet.species === 'cat' &&
+        (pet.room === 'garden' || pet.room === 'living' || pet.room === 'kitchen' || pet.elevatedSpot?.id === 'window')
+      ) {
+        pet._townEventReactCooldown = 15.0;
+        pet.lookAtPoint = { x, y: 0.55, z, kind: 'walkerDog' };
+        pet._lookAtUntil = this.time + 3.4;
+        if (pet.waypoints.length === 0) {
+          pet.yaw = lerpAngle(pet.yaw, Math.atan2(x - pet.x, z - pet.z), 0.55);
+        }
+        pet.earMood = 'alert';
+        pet.mind.learn('window', 0.54, this.time);
+        this._setThought(pet, '🐱', 'Oho, da bellt ein Hund draußen…', 3.6);
       }
     }
   }
@@ -10037,6 +10217,26 @@ export class WorldSim {
         if (pet.waypoints.length === 0 && !pet.elevatedSpot) {
           pet.yaw = lerpAngle(pet.yaw, Math.atan2(delivery.x - pet.x, delivery.z - pet.z), 0.35);
         }
+      }
+    }
+
+    // 5. Lebendige Stadt-Tiere (Dach-Vogel, Nachbars-Katze Minka, Nachbarshund Bello) -> Blickkontakt wacher Haustiere!
+    if (nb.roofBird?.active && nb.roofBird.phase === 'perched') {
+      for (const pet of this.pets) {
+        if (pet.species !== 'cat' || isBusyForNeighborhood(pet)) continue;
+        if (pet.elevatedSpot?.id !== 'window' && pet.room !== 'loft' && pet.room !== 'garden') continue;
+        if (pet.lookAtPoint && pet.lookAtPoint.kind !== 'roofBird') continue;
+        pet.lookAtPoint = { x: nb.roofBird.x, y: nb.roofBird.y, z: nb.roofBird.z, kind: 'roofBird' };
+        pet._lookAtUntil = Math.max(pet._lookAtUntil || 0, this.time + 2.2);
+      }
+    }
+    if (nb.strayCat?.active && nb.strayCat.peeking) {
+      for (const pet of this.pets) {
+        if (isBusyForNeighborhood(pet)) continue;
+        if (pet.room !== 'garden' && pet.elevatedSpot?.id !== 'window') continue;
+        if (pet.lookAtPoint && pet.lookAtPoint.kind !== 'strayCat') continue;
+        pet.lookAtPoint = { x: nb.strayCat.x, y: 0.45, z: nb.strayCat.z, kind: 'strayCat' };
+        pet._lookAtUntil = Math.max(pet._lookAtUntil || 0, this.time + 2.2);
       }
     }
   }
@@ -10333,6 +10533,9 @@ export class WorldSim {
     if (pet._boundaryCooldown > 0) pet._boundaryCooldown = Math.max(0, pet._boundaryCooldown - dt);
     if (pet._neighborhoodReactCooldown > 0) {
       pet._neighborhoodReactCooldown = Math.max(0, pet._neighborhoodReactCooldown - dt);
+    }
+    if (pet._townEventReactCooldown > 0) {
+      pet._townEventReactCooldown = Math.max(0, pet._townEventReactCooldown - dt);
     }
     if (pet._carLookCooldown > 0) pet._carLookCooldown = Math.max(0, pet._carLookCooldown - dt);
     if (pet._curiousVisitorId && this.time > (pet._curiousVisitorUntil || 0)) {
@@ -15404,6 +15607,146 @@ export class WorldSim {
     this.emit('visitorGreeted', { visitor: v });
     this.emit('stateChanged', { reason: 'visitorGreeted', visitorId });
     return { ok: true, visitor: v };
+  }
+
+  interactWithTownAnimal(kind) {
+    const canonical =
+      kind === 'dogWalker' || kind === 'walkerDog'
+        ? 'walkerDog'
+        : kind === 'roofBird'
+          ? 'roofBird'
+          : kind === 'strayCat'
+            ? 'strayCat'
+            : null;
+
+    if (!canonical || !this.neighborhood) {
+      return {
+        ok: false,
+        kind: String(kind || ''),
+        coins: 0,
+        message: 'Dieses Stadt-Tierchen ist gerade nicht da.',
+        x: 0,
+        y: 1,
+        z: 6
+      };
+    }
+
+    const nb = this.neighborhood.getState();
+    const stateObj =
+      canonical === 'roofBird'
+        ? nb.roofBird
+        : canonical === 'strayCat'
+          ? nb.strayCat
+          : nb.dogWalker;
+
+    if (!stateObj || !stateObj.active) {
+      return {
+        ok: false,
+        kind: canonical,
+        coins: 0,
+        message: 'Das Stadt-Tierchen ist gerade schon weitergezogen!',
+        x: 0,
+        y: 1,
+        z: 6
+      };
+    }
+
+    const fallbackPos =
+      canonical === 'roofBird'
+        ? { x: stateObj.x, y: stateObj.y, z: stateObj.z }
+        : canonical === 'strayCat'
+          ? { x: stateObj.x, y: 0.45, z: stateObj.z }
+          : { x: stateObj.dogX ?? stateObj.x, y: 0.55, z: stateObj.dogZ ?? stateObj.z };
+
+    if (!this._townAnimalClickCooldownUntil) {
+      this._townAnimalClickCooldownUntil = { roofBird: 0, strayCat: 0, walkerDog: 0 };
+    }
+
+    const cdUntil = this._townAnimalClickCooldownUntil[canonical] || 0;
+    if (this.time < cdUntil) {
+      const remainingSec = Math.max(1, Math.ceil(cdUntil - this.time));
+      const cooldownMsgs = {
+        roofBird: `🐦 „Tschilp! Der kleine Dach-Vogel putzt kurz sein Gefieder – in ${remainingSec} Sek. wieder bereit!“`,
+        strayCat: `🐈 „Schnurr… Nachbars-Katze Minka blinzelt entspannt – in ${remainingSec} Sek. wieder bereit!“`,
+        walkerDog: `🐕 „Wuff! Bello schnuppert kurz am Wegesrand – in ${remainingSec} Sek. wieder bereit!“`
+      };
+      return {
+        ok: false,
+        onCooldown: true,
+        remainingSec,
+        kind: canonical,
+        coins: 0,
+        message: cooldownMsgs[canonical],
+        x: fallbackPos.x,
+        y: fallbackPos.y,
+        z: fallbackPos.z
+      };
+    }
+
+    this._townAnimalClickCooldownUntil[canonical] = this.time + 25.0;
+    const react =
+      typeof this.neighborhood.reactToTownAnimalClick === 'function'
+        ? this.neighborhood.reactToTownAnimalClick(canonical)
+        : null;
+
+    const x = Number.isFinite(react?.x) ? react.x : fallbackPos.x;
+    const y = Number.isFinite(react?.y) ? react.y : fallbackPos.y;
+    const z = Number.isFinite(react?.z) ? react.z : fallbackPos.z;
+    const coins = 4;
+    this.coins += coins;
+
+    const meta = {
+      roofBird: {
+        soundKind: 'birdChirp',
+        icon: '🐦',
+        reason: 'Dach-Vogel gegrüßt',
+        message: '🐦 „Tschilp! Tschilp! Der Dach-Vogel zwitschert dir ein fröhliches Lied!“ (+4 🪙)'
+      },
+      strayCat: {
+        soundKind: 'catMeow',
+        icon: '🐈',
+        reason: 'Nachbars-Katze Minka gegrüßt',
+        message: '🐈 „Miau! Nachbars-Katze Minka schnurrt vergnügt am Vorgarten!“ (+4 🪙)'
+      },
+      walkerDog: {
+        soundKind: 'dogBark',
+        icon: '🐕',
+        reason: 'Nachbarshund Bello gegrüßt',
+        message: '🐕 „Wuff! Wuff! Nachbarshund Bello wedelt fröhlich mit der Rute!“ (+4 🪙)'
+      }
+    }[canonical];
+
+    this._addJournal(meta.icon, meta.message);
+    this.emit('townAnimalSound', { kind: canonical, soundKind: meta.soundKind, x, y, z });
+    this.emit('coinGain', {
+      amount: coins,
+      reason: meta.reason,
+      x,
+      y: y + 0.45,
+      z
+    });
+    this.emit('particles', { kind: 'hearts', x, y: y + 0.5, z, count: 6 });
+    this.emit('particles', { kind: 'coins', x, y: y + 0.4, z, count: 5 });
+    this.emit('stateChanged', { reason: 'townAnimalInteracted', kind: canonical, coins });
+
+    // Haustiere dürfen ebenfalls neugierig reagieren (über zentrale KI, falls frei!)
+    if (canonical === 'roofBird') {
+      this._onRoofBirdChirp({ x, y, z }, { skipSound: true });
+    } else if (canonical === 'strayCat') {
+      this._onNeighborCatMeow({ x, z }, { skipSound: true });
+    } else if (canonical === 'walkerDog') {
+      this._onNeighborDogBark({ x, z }, { skipSound: true });
+    }
+
+    return {
+      ok: true,
+      kind: canonical,
+      coins,
+      message: meta.message,
+      x,
+      y,
+      z
+    };
   }
 
   requestNeighborhoodShopGoodie(shopId) {

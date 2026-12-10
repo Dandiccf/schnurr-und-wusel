@@ -1,16 +1,16 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=20';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=20';
-import { WorldSim } from './sim/worldSim.js?v=20';
-import { HouseBuilder } from './render/houseBuilder.js?v=20';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=20';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=20';
-import * as PetMeshMod from './render/petMesh.js?v=20';
-import { PetMesh } from './render/petMesh.js?v=20';
-import { EffectsManager } from './render/effects.js?v=20';
-import { CameraRig } from './render/cameraRig.js?v=20';
-import { SoundEngine } from './audio/soundEngine.js?v=20';
-import { HudController } from './ui/hud.js?v=20';
+import * as Catalog from './data/catalog.js?v=21';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=21';
+import { WorldSim } from './sim/worldSim.js?v=21';
+import { HouseBuilder } from './render/houseBuilder.js?v=21';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=21';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=21';
+import * as PetMeshMod from './render/petMesh.js?v=21';
+import { PetMesh } from './render/petMesh.js?v=21';
+import { EffectsManager } from './render/effects.js?v=21';
+import { CameraRig } from './render/cameraRig.js?v=21';
+import { SoundEngine } from './audio/soundEngine.js?v=21';
+import { HudController } from './ui/hud.js?v=21';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2657,6 +2657,27 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
   hud.refreshAll();
 });
 
+function playTownSound(kind) {
+  if (kind === 'birdChirp' || kind === 'roofBird') {
+    if (typeof sound.playPetSound === 'function') sound.playPetSound('bird', 'happy', 'happy');
+    else sound.playBell?.();
+  } else if (kind === 'catMeow' || kind === 'strayCat') {
+    if (typeof sound.playPetSound === 'function') sound.playPetSound('cat', 'greet', 'curious');
+    else sound.playPop?.();
+  } else if (kind === 'dogBark' || kind === 'walkerDog') {
+    if (typeof sound.playPetSound === 'function') sound.playPetSound('dog', 'play', 'playful');
+    else sound.playPop?.();
+  }
+}
+
+sim.on('townAmbienceSound', ({ kind } = {}) => {
+  playTownSound(kind);
+});
+
+sim.on('townAnimalSound', ({ kind } = {}) => {
+  playTownSound(kind);
+});
+
 sim.on('treatEaten', ({ x, y, z } = {}) => {
   const activeToysNow = effects.getActiveToys?.();
   if (activeToysNow?.treats?.length) {
@@ -4209,6 +4230,24 @@ function executeSpecialInteractable(inter) {
     hud.refreshAll();
     return true;
   }
+  if (inter.interact === 'townAnimal') {
+    const res = sim.interactWithTownAnimal?.(inter.animalKind);
+    const pt = inter.point || (res ? { x: res.x ?? 0, y: res.y ?? 1.2, z: res.z ?? 5.5 } : null);
+    if (res?.ok) {
+      if (pt) {
+        effects.spawnSparkles([pt.x, (pt.y ?? 1.0) + 0.45, pt.z], 12, '#ffe07d');
+        const sc = projectToScreen(pt.x, (pt.y ?? 1.0) + 0.9, pt.z);
+        if (sc.visible && res.coins > 0) hud.spawnFloatingText(sc.x, sc.y, `+${res.coins} 🪙`, 'coin');
+      }
+      if (res.coins > 0) hud.bumpCurrency('coins');
+      if (res.message) hud.toast(res.message, 'reward');
+      hud.refreshAll();
+    } else {
+      playTownSound(inter.animalKind);
+      if (res?.message) hud.toast(res.message);
+    }
+    return true;
+  }
   if (inter.interact === 'neighborhoodShop') {
     const res = sim.requestNeighborhoodShopGoodie?.(inter.shopId);
     const pt = inter.point || { x: 0, y: 1.5, z: 4.5 };
@@ -5214,6 +5253,23 @@ function collectNeighborhoodBubbles(nbState, simTime) {
   if (nbState.mailman) pushEntity(nbState.mailman, 'mailman', 1.9);
   if (nbState.postman) pushEntity(nbState.postman, 'postman', 1.9);
   if (nbState.emil) pushEntity(nbState.emil, 'emil', 1.9);
+  if (nbState.roofBird) pushEntity(nbState.roofBird, 'roofBird', 0.65);
+  if (nbState.strayCat) pushEntity(nbState.strayCat, 'strayCat', 0.95);
+  if (nbState.dogWalker) {
+    const dw = nbState.dogWalker;
+    pushEntity(
+      { ...dw, x: dw.barking && typeof dw.dogX === 'number' ? dw.dogX : dw.x, z: dw.barking && typeof dw.dogZ === 'number' ? dw.dogZ : dw.z },
+      'dogWalker',
+      dw.barking ? 1.15 : 1.9
+    );
+  }
+  if (nbState.seasonScene?.active && nbState.seasonScene.speech) {
+    pushEntity(
+      { active: true, x: -0.8, y: 0, z: 12.2, speech: nbState.seasonScene.speech },
+      `season-${nbState.seasonScene.season}`,
+      1.65
+    );
+  }
 
   if (Array.isArray(nbState.speechBubbles)) {
     for (let i = 0; i < nbState.speechBubbles.length; i++) {

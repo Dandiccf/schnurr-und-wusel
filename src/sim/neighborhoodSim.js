@@ -41,9 +41,19 @@ export const NEIGHBORHOOD_OBSTACLES = [
 const SIDEWALK_CHILD_Z = 6.52;
 const SIDEWALK_MAILMAN_Z = 6.62;
 const SIDEWALK_WALKER_Z = 6.72;
+const SIDEWALK_DOGWALKER_Z = 6.65;
 const SIDEWALK_MIN_Z = 5.68;
 const SIDEWALK_MAX_Z = 7.12;
 const SCENIC_PATH_X = 19.6;
+
+const ROOF_BIRD_Y_SINGLE = 8.55;
+const ROOF_BIRD_Y_UPPER = 12.65;
+
+const WINTER_SNOW_KIDS = [
+  { id: 'snowKidA', x: -4.2, z: 12.0 },
+  { id: 'snowKidB', x: 3.4, z: 12.15 },
+  { id: 'snowKidC', x: -0.5, z: 12.55 }
+];
 
 const PERSON_RADIUS = 0.34;
 const MIN_PERSON_DIST = 0.78;
@@ -274,6 +284,11 @@ function lerpAngle(current, target, t) {
 export class NeighborhoodSim {
   constructor() {
     this.time = 0;
+    this._hour = 10.5;
+    this._weather = 'sunny';
+    this._season = 'spring';
+    this._hasUpperFloor = false;
+    this.umbrellaActive = false;
     this._postcardCursor = Math.floor(Math.random() * POSTCARD_POOL.length);
 
     // 3 Kinder (Mina, Leo, Tobi)
@@ -403,6 +418,94 @@ export class NeighborhoodSim {
       _waypoints: [],
       _holdTimer: 0
     }));
+
+    // 1. Dach-Vogel (fliegt an, landet auf dem Dachfirst, hüpft & zwitschert, fliegt weiter)
+    this.roofBird = {
+      active: false,
+      phase: 'away', // 'away' | 'approaching' | 'perched' | 'leaving'
+      x: -22.0,
+      y: ROOF_BIRD_Y_SINGLE + 6.0,
+      z: -1.2,
+      yaw: Math.PI / 2,
+      wingFlap: 0,
+      chirping: false,
+      hopPhase: 0,
+      speech: { icon: '', text: '', until: 0 },
+      _perchX: -1.5,
+      _perchY: ROOF_BIRD_Y_SINGLE,
+      _perchZ: -0.6,
+      _startX: -22.0,
+      _startY: ROOF_BIRD_Y_SINGLE + 6.0,
+      _startZ: -3.5,
+      _exitX: 24.0,
+      _exitY: ROOF_BIRD_Y_SINGLE + 7.0,
+      _exitZ: -4.0,
+      _flightT: 0,
+      _flightDur: 3.6,
+      _perchTimer: 0,
+      _chirpTimer: 0,
+      _chirpDuration: 0,
+      _nextVisitTimer: 10.0
+    };
+
+    // 2. Nachbars-Katze „Minka“ (wandert am Gehweg/Vorgarten entlang & schaut kurz rein)
+    this.strayCat = {
+      active: false,
+      phase: 'away', // 'away' | 'walking' | 'peeking'
+      x: -24.0,
+      z: 6.12,
+      yaw: Math.PI / 2,
+      speed: 1.25,
+      peeking: false,
+      speech: { icon: '', text: '', until: 0 },
+      _dir: 1,
+      _baseZ: 6.12,
+      _peekX: 2.4,
+      _peekZ: 5.92,
+      _peekDone: false,
+      _peekTimer: 0,
+      _nextVisitTimer: 16.0
+    };
+
+    // 3. Mann mit Hund „Bello“ an der Leine (läuft vorbei, hält vorm Haus, Bello bellt fröhlich!)
+    this.dogWalker = {
+      active: false,
+      phase: 'away', // 'away' | 'walking' | 'stopping'
+      x: -25.0,
+      z: SIDEWALK_DOGWALKER_Z,
+      yaw: Math.PI / 2,
+      speed: 1.32,
+      waving: false,
+      dogX: -24.28,
+      dogZ: 6.32,
+      dogYaw: Math.PI / 2,
+      barking: false,
+      wagging: true,
+      speech: { icon: '', text: '', until: 0 },
+      _dir: 1,
+      _stopX: 2.2,
+      _stopDone: false,
+      _stopTimer: 0,
+      _barksRemaining: 0,
+      _barkCooldown: 0,
+      _barkPulse: 0,
+      _nextVisitTimer: 22.0
+    };
+
+    // 4. Jahreszeiten-Szenen (Schneeballschlacht, Frühlingsblüten, Sommer-Brise, Herbstlaub & Laternen)
+    this._seasonScene = {
+      season: 'spring',
+      active: true,
+      isEvening: false,
+      kidsActive: true,
+      lanternWalk: false,
+      snowballs: [],
+      speech: { icon: '', text: '', until: 0 },
+      _snowballId: 1,
+      _nextSnowballTimer: 1.0,
+      _speechTimer: 0.4,
+      _lastModeKey: ''
+    };
   }
 
   _isDaytime(hour) {
@@ -516,6 +619,24 @@ export class NeighborhoodSim {
         dirX,
         prevX: d.x,
         prevZ: d.z
+      });
+    }
+
+    const dw = this.dogWalker;
+    if (dw && dw.active && dw.phase !== 'away') {
+      list.push({
+        id: 'dogWalker',
+        kind: 'dogWalker',
+        actor: dw,
+        walking: dw.phase === 'walking',
+        anchored: false,
+        softAnchored: dw.phase === 'stopping',
+        isSitting: false,
+        isAtMailbox: false,
+        baseLaneZ: SIDEWALK_DOGWALKER_Z,
+        dirX: dw.phase === 'walking' ? dw._dir : 0,
+        prevX: dw.x,
+        prevZ: dw.z
       });
     }
 
@@ -1703,9 +1824,581 @@ export class NeighborhoodSim {
     }
   }
 
-  step(dt, hour = 10.5, weather = 'sunny', pets = []) {
+  _stepRoofBird(dt, hour, weather, hasUpperFloor, events) {
+    const b = this.roofBird;
+    if (!b) return;
+    this._clearExpiredSpeech(b);
+
+    const roofY = hasUpperFloor ? ROOF_BIRD_Y_UPPER : ROOF_BIRD_Y_SINGLE;
+    const h = ((Number.isFinite(hour) ? hour : 12) % 24 + 24) % 24;
+    const birdAllowed = h >= 6.5 && h <= 20.5 && weather !== 'storm';
+
+    if (!b.active) {
+      if (birdAllowed) {
+        b._nextVisitTimer -= dt;
+        if (b._nextVisitTimer <= 0) {
+          const perchX = randRange(-7.5, 4.5);
+          const perchZ = Math.random() < 0.5 ? -0.6 : -1.2;
+          const fromLeft = Math.random() < 0.5;
+          b.active = true;
+          b.phase = 'approaching';
+          b._perchX = perchX;
+          b._perchY = roofY;
+          b._perchZ = perchZ;
+          b._startX = fromLeft ? -22.0 : 24.0;
+          b._startY = roofY + randRange(5.0, 7.2);
+          b._startZ = perchZ - randRange(2.0, 4.5);
+          b.x = b._startX;
+          b.y = b._startY;
+          b.z = b._startZ;
+          b.yaw = Math.atan2(perchX - b._startX, perchZ - b._startZ);
+          b._flightT = 0;
+          b._flightDur = randRange(3.2, 4.2);
+          b.wingFlap = 0;
+          b.chirping = false;
+          b.hopPhase = 0;
+        }
+      }
+      return;
+    }
+
+    if (b.phase === 'approaching') {
+      b._perchY = roofY;
+      b._flightT += dt / Math.max(0.5, b._flightDur);
+      const t = clamp(b._flightT, 0, 1);
+      const ease = 1 - Math.pow(1 - t, 2.2);
+      const arcY = Math.sin(t * Math.PI) * 1.35;
+      const nx = b._startX + (b._perchX - b._startX) * ease;
+      const ny = b._startY + (b._perchY - b._startY) * ease + arcY;
+      const nz = b._startZ + (b._perchZ - b._startZ) * ease;
+      const dx = nx - b.x;
+      const dz = nz - b.z;
+      if (Math.hypot(dx, dz) > 1e-4) {
+        b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), dt * 10);
+      }
+      b.x = nx;
+      b.y = ny;
+      b.z = nz;
+      b.wingFlap = Math.sin(this.time * 22.0);
+      b.chirping = false;
+
+      if (t >= 1) {
+        b.phase = 'perched';
+        b.x = b._perchX;
+        b.y = roofY;
+        b.z = b._perchZ;
+        b.yaw = randRange(-0.55, 0.55);
+        b.wingFlap = 0;
+        b.hopPhase = 0;
+        b._perchTimer = randRange(8.0, 14.0);
+        b.chirping = true;
+        b._chirpDuration = 2.2;
+        b._chirpTimer = randRange(3.4, 5.2);
+        this._setSpeech(b, '🐦', 'Tschilp! Tschilp!', 3.8);
+        events.push({ type: 'roofBirdChirp', x: b.x, y: b.y, z: b.z });
+      }
+    } else if (b.phase === 'perched') {
+      b._perchY = roofY;
+      b._perchTimer -= dt;
+      b.hopPhase += dt * 4.2;
+      const hopWave = Math.max(0, Math.sin(b.hopPhase));
+      const hopOffset = hopWave * hopWave * (b.chirping ? 0.14 : 0.08);
+      b.x = clamp(b._perchX + Math.sin(b.hopPhase * 0.35) * 0.22, -7.5, 4.5);
+      b.y = roofY + hopOffset;
+      b.z = b._perchZ;
+      b.yaw = lerpAngle(b.yaw, Math.sin(b.hopPhase * 0.5) * 0.72, dt * 4);
+      b.wingFlap = b.chirping ? Math.sin(this.time * 16.0) * 0.28 : 0;
+
+      if (b._chirpDuration > 0) {
+        b._chirpDuration -= dt;
+        b.chirping = b._chirpDuration > 0;
+      } else {
+        b._chirpTimer -= dt;
+        if (b._chirpTimer <= 0 && b._perchTimer > 1.5) {
+          b.chirping = true;
+          b._chirpDuration = 2.0;
+          b._chirpTimer = randRange(3.6, 5.4);
+          const chirpLines = [
+            'Tschilp! Tschilp!',
+            'Piep! Was für eine schöne Aussicht!',
+            'Zwitscher! Hallo liebes Tierhaus!'
+          ];
+          this._setSpeech(b, '🐦', pickRandom(chirpLines), 3.6);
+          events.push({ type: 'roofBirdChirp', x: b.x, y: b.y, z: b.z });
+        }
+      }
+
+      if (b._perchTimer <= 0 || !birdAllowed) {
+        b.phase = 'leaving';
+        b.chirping = false;
+        b._startX = b.x;
+        b._startY = b.y;
+        b._startZ = b.z;
+        const toRight = b._perchX >= -1.5 ? Math.random() < 0.7 : Math.random() < 0.3;
+        b._exitX = toRight ? 26.0 : -24.0;
+        b._exitY = roofY + randRange(6.0, 8.5);
+        b._exitZ = b._perchZ - randRange(2.5, 5.5);
+        b._flightT = 0;
+        b._flightDur = randRange(3.0, 4.0);
+      }
+    } else if (b.phase === 'leaving') {
+      b._flightT += dt / Math.max(0.5, b._flightDur);
+      const t = clamp(b._flightT, 0, 1);
+      const ease = t * t * (2.2 - 1.2 * t);
+      const nx = b._startX + (b._exitX - b._startX) * ease;
+      const ny = b._startY + (b._exitY - b._startY) * ease + Math.sin(t * Math.PI) * 0.9;
+      const nz = b._startZ + (b._exitZ - b._startZ) * ease;
+      const dx = nx - b.x;
+      const dz = nz - b.z;
+      if (Math.hypot(dx, dz) > 1e-4) {
+        b.yaw = lerpAngle(b.yaw, Math.atan2(dx, dz), dt * 10);
+      }
+      b.x = nx;
+      b.y = ny;
+      b.z = nz;
+      b.wingFlap = Math.sin(this.time * 24.0);
+      b.chirping = false;
+
+      if (t >= 1) {
+        b.active = false;
+        b.phase = 'away';
+        b.wingFlap = 0;
+        b.chirping = false;
+        b._nextVisitTimer = randRange(28.0, 50.0);
+      }
+    }
+  }
+
+  _stepStrayCat(dt, hour, weather, events) {
+    const c = this.strayCat;
+    if (!c) return;
+    this._clearExpiredSpeech(c);
+
+    const allowed = weather !== 'storm';
+    if (!c.active) {
+      if (allowed) {
+        c._nextVisitTimer -= dt;
+        if (c._nextVisitTimer <= 0) {
+          const fromLeft = Math.random() < 0.55;
+          c.active = true;
+          c.phase = 'walking';
+          c.peeking = false;
+          c._dir = fromLeft ? 1 : -1;
+          c._baseZ = randRange(6.04, 6.24);
+          c.x = fromLeft ? -24.0 : 24.0;
+          c.z = c._baseZ;
+          c.yaw = c._dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          c.speed = weather === 'rain' ? 1.55 : randRange(1.18, 1.38);
+          // Freier Vorgarten-/Gartenzaun-Spot (abseits von Parkbank, Fahrrad & Briefkasten!)
+          c._peekX = Math.random() < 0.5 ? randRange(0.4, 4.6) : randRange(8.2, 14.2);
+          c._peekZ = randRange(5.86, 5.98);
+          c._peekDone = false;
+          c._peekTimer = 0;
+        }
+      }
+      return;
+    }
+
+    if (c.phase === 'peeking') {
+      c.peeking = true;
+      c.z += (c._peekZ - c.z) * Math.min(1, dt * 4.5);
+      c.yaw = lerpAngle(c.yaw, Math.PI, dt * 7);
+      c._peekTimer -= dt;
+      if (c._peekTimer <= 0 || weather === 'storm') {
+        c.phase = 'walking';
+        c.peeking = false;
+        c._peekDone = true;
+      }
+    } else if (c.phase === 'walking') {
+      c.peeking = false;
+      const curSpeed = weather === 'storm' ? 2.1 : weather === 'rain' ? 1.55 : c.speed;
+
+      // Sanft um statische Hindernisse (Parkbank, Fahrrad, Briefkasten) herumschleichen
+      let desiredZ = c._baseZ;
+      for (const obs of NEIGHBORHOOD_OBSTACLES) {
+        if (obs.type === 'aabb' && obs.minZ >= 5.0) {
+          if (c.x >= obs.minX - 0.55 && c.x <= obs.maxX + 0.55) {
+            desiredZ = Math.max(desiredZ, obs.maxZ + 0.16);
+          }
+        }
+      }
+      if (!c._peekDone && Math.abs(c.x - c._peekX) < 2.2) {
+        const approachBlend = clamp(1 - Math.abs(c.x - c._peekX) / 2.2, 0, 1);
+        desiredZ = desiredZ + (c._peekZ - desiredZ) * approachBlend;
+      }
+
+      const stepX = c._dir * curSpeed * dt;
+      const stepZ = clamp((desiredZ - c.z) * Math.min(1, dt * 5.0), -curSpeed * dt * 0.7, curSpeed * dt * 0.7);
+      c.x += stepX;
+      c.z = clamp(c.z + stepZ, 5.82, 6.45);
+      if (Math.hypot(stepX, stepZ) > 1e-4) {
+        c.yaw = lerpAngle(c.yaw, Math.atan2(stepX, stepZ), dt * 8);
+      }
+
+      if (!c._peekDone && weather !== 'storm' && Math.abs(c.x - c._peekX) < 0.28) {
+        c.phase = 'peeking';
+        c.peeking = true;
+        c._peekTimer = randRange(4.0, 7.0);
+        this._setSpeech(c, '🐈', 'Miau? Wer schnurrt denn da drinnen?', 4.8);
+        events.push({ type: 'neighborCatMeow', x: c.x, z: c.z });
+        return;
+      }
+
+      if ((c._dir > 0 && c.x >= 24.5) || (c._dir < 0 && c.x <= -24.5)) {
+        c.active = false;
+        c.phase = 'away';
+        c.peeking = false;
+        c._nextVisitTimer = randRange(32.0, 55.0);
+      }
+    }
+  }
+
+  _syncDogWalkerLeash(dt, snap = false) {
+    const dw = this.dogWalker;
+    if (!dw || !dw.active) return;
+
+    let targetDogX;
+    let targetDogZ;
+    let targetDogYaw;
+    if (dw.phase === 'stopping') {
+      targetDogX = dw.x + dw._dir * 0.52;
+      targetDogZ = clamp(dw.z - 0.52, 5.86, 6.46);
+      targetDogYaw = Math.PI;
+    } else {
+      targetDogX = dw.x + dw._dir * 0.72;
+      targetDogZ = clamp(dw.z - 0.34, 5.92, 6.85);
+      targetDogYaw = dw.yaw;
+    }
+
+    // Hund nicht in statische Gehweg-Hindernisse ziehen
+    for (const obs of NEIGHBORHOOD_OBSTACLES) {
+      if (obs.type === 'aabb' && obs.minZ >= 5.0) {
+        if (targetDogX >= obs.minX - 0.22 && targetDogX <= obs.maxX + 0.22) {
+          targetDogZ = Math.max(targetDogZ, obs.maxZ + 0.14);
+        }
+      }
+    }
+    targetDogZ = clamp(targetDogZ, SIDEWALK_MIN_Z + 0.14, SIDEWALK_MAX_Z - 0.08);
+
+    if (snap) {
+      dw.dogX = targetDogX;
+      dw.dogZ = targetDogZ;
+      dw.dogYaw = targetDogYaw;
+    } else {
+      const k = Math.min(1, dt * 7.5);
+      dw.dogX += (targetDogX - dw.dogX) * k;
+      dw.dogZ += (targetDogZ - dw.dogZ) * k;
+      dw.dogYaw = lerpAngle(dw.dogYaw, targetDogYaw, Math.min(1, dt * 8.5));
+    }
+  }
+
+  _stepDogWalker(dt, hour, weather, events) {
+    const dw = this.dogWalker;
+    if (!dw) return;
+    this._clearExpiredSpeech(dw);
+
+    const h = ((Number.isFinite(hour) ? hour : 12) % 24 + 24) % 24;
+    const allowed = h >= 6.5 && h <= 21.5;
+
+    if (!dw.active) {
+      if (allowed) {
+        dw._nextVisitTimer -= dt;
+        if (dw._nextVisitTimer <= 0) {
+          const fromLeft = Math.random() < 0.55;
+          dw.active = true;
+          dw.phase = 'walking';
+          dw._dir = fromLeft ? 1 : -1;
+          dw.x = this._findSafeSpawnX(fromLeft ? -25.0 : 28.0, SIDEWALK_DOGWALKER_Z);
+          dw.z = SIDEWALK_DOGWALKER_Z;
+          dw.yaw = dw._dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+          dw.speed = weather === 'storm' ? 1.55 : 1.32;
+          dw.waving = false;
+          dw.barking = false;
+          dw.wagging = true;
+          // Stopp vor dem Haus/Garten in [-1.5 .. 8.5], abseits vom Briefkasten (5.6..6.7)
+          let stopX = randRange(-1.5, 8.5);
+          if (stopX > 5.3 && stopX < 6.95) {
+            stopX = Math.random() < 0.5 ? randRange(-1.5, 4.9) : randRange(7.2, 8.5);
+          }
+          dw._stopX = stopX;
+          dw._stopDone = false;
+          dw._stopTimer = 0;
+          dw._barksRemaining = 0;
+          dw._barkCooldown = 0;
+          dw._barkPulse = 0;
+          this._syncDogWalkerLeash(dt, true);
+        }
+      }
+      return;
+    }
+
+    if (dw.phase === 'stopping') {
+      dw.yaw = lerpAngle(dw.yaw, Math.PI, dt * 6);
+      dw.waving = true;
+      dw.wagging = true;
+      dw._stopTimer -= dt;
+
+      if (dw._barkPulse > 0) {
+        dw._barkPulse -= dt;
+        dw.barking = dw._barkPulse > 0;
+      } else if (dw._barksRemaining > 0) {
+        dw._barkCooldown -= dt;
+        if (dw._barkCooldown <= 0) {
+          dw._barksRemaining -= 1;
+          dw.barking = true;
+          dw._barkPulse = 0.78;
+          dw._barkCooldown = randRange(1.15, 1.65);
+          this._setSpeech(dw, '🐕', 'Wuff! Wuff! Hallo ihr da drinnen!', 3.6);
+          events.push({
+            type: 'neighborDogBark',
+            x: dw.dogX,
+            z: dw.dogZ,
+            walkerX: dw.x,
+            walkerZ: dw.z
+          });
+        }
+      }
+
+      if (dw._stopTimer <= 0 || !allowed) {
+        dw.phase = 'walking';
+        dw._stopDone = true;
+        dw.waving = false;
+        dw.barking = false;
+        this._setSpeech(dw, '🚶', 'Komm Bello, weiter geht’s!', 3.0);
+      }
+    } else if (dw.phase === 'walking') {
+      dw.waving = false;
+      dw.barking = false;
+      dw.wagging = true;
+      const { targetZ, speedScale } = this._computeSidewalkAvoidance(dw, SIDEWALK_DOGWALKER_Z, dw._dir, false);
+      const stepX = dw._dir * dw.speed * speedScale * dt;
+      const maxLat = dw.speed * dt * 0.95;
+      const stepZ = clamp((targetZ - dw.z) * Math.min(1, dt * 6.5), -maxLat, maxLat);
+      dw.x += stepX;
+      dw.z += stepZ;
+      if (Math.hypot(stepX, stepZ) > 1e-4) {
+        dw.yaw = lerpAngle(dw.yaw, Math.atan2(stepX, stepZ), dt * 8);
+      }
+
+      if (!dw._stopDone && allowed && Math.abs(dw.x - dw._stopX) < 0.35) {
+        dw.phase = 'stopping';
+        dw._stopTimer = randRange(4.5, 6.5);
+        dw._barksRemaining = randInt(2, 3);
+        dw._barkCooldown = 0.25;
+        dw._barkPulse = 0;
+        dw.waving = true;
+        dw.wagging = true;
+      }
+
+      if ((dw._dir > 0 && dw.x >= 29.0) || (dw._dir < 0 && dw.x <= -26.0)) {
+        dw.active = false;
+        dw.phase = 'away';
+        dw.waving = false;
+        dw.barking = false;
+        dw._nextVisitTimer = randRange(38.0, 65.0);
+      }
+    }
+  }
+
+  _stepSeasonScene(dt, hour, weather, season) {
+    const s = this._seasonScene;
+    if (!s) return;
+    this._clearExpiredSpeech(s);
+
+    const curSeason =
+      season === 'winter' || season === 'spring' || season === 'summer' || season === 'autumn'
+        ? season
+        : 'spring';
+    const h = ((Number.isFinite(hour) ? hour : 12) % 24 + 24) % 24;
+    const isDay = h >= 7.0 && h <= 20.0;
+    const isEvening = h >= 18.0 || h < 6.5;
+    const isWet = weather === 'rain' || weather === 'storm';
+
+    let active = false;
+    let kidsActive = false;
+    let lanternWalk = false;
+
+    if (curSeason === 'winter') {
+      // Schneeballschlacht & Schneemann auf der südlichen Schneewiese (pausiert bei Regen/Gewitter & nachts)
+      active = isDay && !isWet;
+      kidsActive = active;
+    } else if (curSeason === 'spring') {
+      active = isDay && !isWet;
+      kidsActive = active;
+    } else if (curSeason === 'summer') {
+      active = isDay && !isWet;
+      kidsActive = active;
+    } else if (curSeason === 'autumn') {
+      lanternWalk = isEvening && weather !== 'storm';
+      const dayLeaves = isDay && !isEvening && !isWet;
+      active = dayLeaves || lanternWalk;
+      kidsActive = active;
+    }
+
+    s.season = curSeason;
+    s.active = active;
+    s.isEvening = isEvening;
+    s.kidsActive = kidsActive;
+    s.lanternWalk = lanternWalk;
+
+    const modeKey = `${curSeason}:${active ? 1 : 0}:${lanternWalk ? 1 : 0}`;
+    if (modeKey !== s._lastModeKey) {
+      s._lastModeKey = modeKey;
+      s._speechTimer = 0.05;
+      if (curSeason === 'winter' && active) {
+        s._nextSnowballTimer = Math.min(s._nextSnowballTimer, 0.8);
+      }
+    }
+
+    // Schneebälle im Winter animieren & alle 2.2–3.8 s werfen
+    if (curSeason === 'winter' && kidsActive) {
+      for (const ball of s.snowballs) {
+        ball.progress = clamp(ball.progress + dt / 1.15, 0, 1);
+      }
+      s.snowballs = s.snowballs.filter((ball) => ball.progress < 1);
+
+      s._nextSnowballTimer -= dt;
+      if (s._nextSnowballTimer <= 0) {
+        const fromIdx = Math.floor(Math.random() * WINTER_SNOW_KIDS.length);
+        let toIdx = Math.floor(Math.random() * (WINTER_SNOW_KIDS.length - 1));
+        if (toIdx >= fromIdx) toIdx += 1;
+        const fromKid = WINTER_SNOW_KIDS[fromIdx];
+        const toKid = WINTER_SNOW_KIDS[toIdx];
+        s.snowballs.push({
+          id: `sb-${s._snowballId++}`,
+          fromX: fromKid.x + randRange(-0.25, 0.25),
+          fromZ: fromKid.z + randRange(-0.2, 0.2),
+          toX: toKid.x + randRange(-0.25, 0.25),
+          toZ: toKid.z + randRange(-0.2, 0.2),
+          progress: 0
+        });
+        if (s.snowballs.length > 4) {
+          s.snowballs.shift();
+        }
+        s._nextSnowballTimer = randRange(2.2, 3.8);
+      }
+    } else if (s.snowballs.length > 0) {
+      s.snowballs = [];
+    }
+
+    // Saisonale Sprechblasen
+    if (active) {
+      s._speechTimer -= dt;
+      if (s._speechTimer <= 0) {
+        if (curSeason === 'winter') {
+          const line =
+            Math.random() < 0.6
+              ? { icon: '❄️', text: 'Schneeballschlacht!!' }
+              : { icon: '⛄', text: 'Unser Schneemann!' };
+          this._setSpeech(s, line.icon, line.text, 5.2);
+        } else if (curSeason === 'spring') {
+          this._setSpeech(s, '🌸', 'Schau mal, die ersten Frühlingsblüten!', 5.2);
+        } else if (curSeason === 'summer') {
+          this._setSpeech(s, '☀️', 'Sommer-Brise!', 5.0);
+        } else if (curSeason === 'autumn') {
+          if (lanternWalk) {
+            this._setSpeech(s, '🏮', 'Laterne, Laterne…', 5.5);
+          } else {
+            this._setSpeech(s, '🍂', 'Hui, raschelndes Herbstlaub!', 5.2);
+          }
+        }
+        s._speechTimer = randRange(11.0, 16.0);
+      }
+    } else if (s.speech && s.speech.until > 0) {
+      s.speech = { icon: '', text: '', until: 0 };
+    }
+  }
+
+  reactToTownAnimalClick(kind) {
+    const canonical = kind === 'dogWalker' ? 'walkerDog' : kind;
+    if (canonical === 'roofBird') {
+      const b = this.roofBird;
+      if (!b || !b.active) return { ok: false, active: false, kind: 'roofBird' };
+      b.chirping = true;
+      b._chirpDuration = Math.max(b._chirpDuration || 0, 2.4);
+      if (b.phase === 'perched') {
+        b._perchTimer = Math.min(16.0, b._perchTimer + 3.0);
+      }
+      this._setSpeech(
+        b,
+        '🐦',
+        pickRandom(['Tschilp! Tschilp! Hallo du da unten! ✨', 'Piep! Was für eine herrliche Aussicht! 🎵']),
+        4.4
+      );
+      return { ok: true, active: true, kind: 'roofBird', x: b.x, y: b.y, z: b.z };
+    }
+    if (canonical === 'strayCat') {
+      const c = this.strayCat;
+      if (!c || !c.active) return { ok: false, active: false, kind: 'strayCat' };
+      if (c.phase === 'peeking') {
+        c._peekTimer = Math.min(9.0, c._peekTimer + 2.8);
+      } else if (c.phase === 'walking' && c.x > -14 && c.x < 18) {
+        c.phase = 'peeking';
+        c.peeking = true;
+        c._peekTimer = 3.6;
+        c._peekDone = true;
+      }
+      c.yaw = Math.PI;
+      this._setSpeech(
+        c,
+        '🐈',
+        pickRandom(['Schnurr… Minka sagt lieb Miau! 💕', 'Miau! Euer Garten ist der gemütlichste! ✨']),
+        4.5
+      );
+      return { ok: true, active: true, kind: 'strayCat', x: c.x, y: 0.45, z: c.z };
+    }
+    if (canonical === 'walkerDog') {
+      const dw = this.dogWalker;
+      if (!dw || !dw.active) return { ok: false, active: false, kind: 'walkerDog' };
+      dw.barking = true;
+      dw._barkPulse = Math.max(dw._barkPulse || 0, 1.0);
+      dw.wagging = true;
+      dw.waving = true;
+      if (dw.phase === 'stopping') {
+        dw._stopTimer = Math.min(8.5, dw._stopTimer + 2.5);
+      }
+      this._setSpeech(
+        dw,
+        '🐕',
+        pickRandom(['Wuff! Wuff! Bello freut sich riesig! 🐾', 'Bello wedelt begeistert – hallo ihr Lieben! 💕']),
+        4.5
+      );
+      return { ok: true, active: true, kind: 'walkerDog', x: dw.dogX, y: 0.55, z: dw.dogZ };
+    }
+    return { ok: false, active: false, kind: String(kind || '') };
+  }
+
+  step(dt, hourOrOpts = 10.5, weather = 'sunny', pets = [], extraOpts = null) {
     const safeDt = clamp(Number.isFinite(dt) ? dt : 0.016, 0, 0.25);
     if (safeDt <= 0) return { events: [] };
+
+    let hour = 10.5;
+    let curWeather = 'sunny';
+    let curPets = [];
+    let season = this._season || 'spring';
+    let hasUpperFloor = Boolean(this._hasUpperFloor);
+
+    if (hourOrOpts && typeof hourOrOpts === 'object') {
+      hour = Number.isFinite(hourOrOpts.hour) ? hourOrOpts.hour : 10.5;
+      curWeather = typeof hourOrOpts.weather === 'string' ? hourOrOpts.weather : 'sunny';
+      curPets = Array.isArray(hourOrOpts.pets) ? hourOrOpts.pets : [];
+      if (typeof hourOrOpts.season === 'string') season = hourOrOpts.season;
+      if (typeof hourOrOpts.hasUpperFloor === 'boolean') hasUpperFloor = hourOrOpts.hasUpperFloor;
+    } else {
+      hour = Number.isFinite(hourOrOpts) ? hourOrOpts : 10.5;
+      curWeather = typeof weather === 'string' ? weather : 'sunny';
+      curPets = Array.isArray(pets) ? pets : [];
+      if (extraOpts && typeof extraOpts === 'object') {
+        if (typeof extraOpts.season === 'string') season = extraOpts.season;
+        if (typeof extraOpts.hasUpperFloor === 'boolean') hasUpperFloor = extraOpts.hasUpperFloor;
+      }
+    }
+
+    this._hour = hour;
+    this._weather = curWeather;
+    this._season = season;
+    this._hasUpperFloor = hasUpperFloor;
+    this.umbrellaActive = curWeather === 'rain' || curWeather === 'storm';
 
     this.time += safeDt;
     const events = [];
@@ -1715,11 +2408,16 @@ export class NeighborhoodSim {
       preSnapshots.set(ped.actor, { x: ped.actor.x, z: ped.actor.z });
     }
 
-    this._stepVisitors(safeDt, hour, weather, pets, events);
+    this._stepVisitors(safeDt, hour, curWeather, curPets, events);
     this._stepMailman(safeDt, hour, events);
     this._stepWalkers(safeDt, hour);
     this._stepShopDeliveries(safeDt, events);
+    this._stepDogWalker(safeDt, hour, curWeather, events);
     this._resolvePedestrianCollisions(safeDt, preSnapshots);
+    this._syncDogWalkerLeash(safeDt, false);
+    this._stepStrayCat(safeDt, hour, curWeather, events);
+    this._stepRoofBird(safeDt, hour, curWeather, hasUpperFloor, events);
+    this._stepSeasonScene(safeDt, hour, curWeather, season);
     this._stepVehicles(safeDt, hour);
 
     return { events };
@@ -1856,6 +2554,7 @@ export class NeighborhoodSim {
       yaw: v.yaw,
       waving: v.waving,
       delighted: v.delighted,
+      useUmbrella: this.umbrellaActive,
       spotId: v.spotId,
       spotPos: v.spotPos ? [...v.spotPos] : null,
       insideFencePos: v.insideFencePos ? [...v.insideFencePos] : null,
@@ -1887,6 +2586,7 @@ export class NeighborhoodSim {
       yaw: d.yaw,
       waving: d.waving,
       delighted: d.delighted,
+      useUmbrella: this.umbrellaActive,
       targetPos: [...d.targetPos],
       insideFencePos: [...d.insideFencePos],
       speech: {
@@ -1898,6 +2598,7 @@ export class NeighborhoodSim {
   }
 
   getState() {
+    const umbrellaActive = Boolean(this.umbrellaActive);
     const visitors = this.visitors.map((v) => this._serializeVisitor(v));
     const fenceVisitors = visitors.filter((v) => v.state === 'watching');
     const m = this.mailman;
@@ -1908,7 +2609,8 @@ export class NeighborhoodSim {
       state: w.state,
       x: w.x,
       z: w.z,
-      yaw: w.yaw
+      yaw: w.yaw,
+      useUmbrella: umbrellaActive
     }));
     const shopDeliveries = this.shopDeliveries.map((d) => this._serializeShopDelivery(d));
     const activeDeliveries = shopDeliveries.filter((d) => d.active);
@@ -1917,7 +2619,13 @@ export class NeighborhoodSim {
       byCharId[d.id] = d;
     }
 
+    const rb = this.roofBird;
+    const sc = this.strayCat;
+    const dw = this.dogWalker;
+    const ss = this._seasonScene;
+
     return {
+      umbrellaActive,
       visitors,
       fenceVisitors,
       mailman: {
@@ -1927,6 +2635,7 @@ export class NeighborhoodSim {
         z: m.z,
         yaw: m.yaw,
         waving: m.waving,
+        useUmbrella: umbrellaActive,
         hasUnreadMail: this.mailbox.hasUnreadMail,
         hasLetterInHand: m.hasLetterInHand,
         speech: {
@@ -1947,6 +2656,76 @@ export class NeighborhoodSim {
         florist: Math.ceil(this.getShopCooldownRemaining('florist'))
       },
       ...byCharId,
+      roofBird: {
+        active: rb.active,
+        phase: rb.phase,
+        x: rb.x,
+        y: rb.y,
+        z: rb.z,
+        yaw: rb.yaw,
+        wingFlap: rb.wingFlap,
+        chirping: rb.chirping,
+        hopPhase: rb.hopPhase,
+        speech: {
+          icon: rb.speech.icon,
+          text: rb.speech.text,
+          until: rb.speech.until
+        }
+      },
+      strayCat: {
+        active: sc.active,
+        phase: sc.phase,
+        x: sc.x,
+        z: sc.z,
+        yaw: sc.yaw,
+        speed: sc.phase === 'walking' ? sc.speed : 0,
+        peeking: sc.peeking,
+        speech: {
+          icon: sc.speech.icon,
+          text: sc.speech.text,
+          until: sc.speech.until
+        }
+      },
+      dogWalker: {
+        active: dw.active,
+        phase: dw.phase,
+        x: dw.x,
+        z: dw.z,
+        yaw: dw.yaw,
+        speed: dw.phase === 'walking' ? dw.speed : 0,
+        waving: dw.waving,
+        dogX: dw.dogX,
+        dogZ: dw.dogZ,
+        dogYaw: dw.dogYaw,
+        barking: dw.barking,
+        wagging: dw.wagging,
+        useUmbrella: umbrellaActive,
+        speech: {
+          icon: dw.speech.icon,
+          text: dw.speech.text,
+          until: dw.speech.until
+        }
+      },
+      seasonScene: {
+        season: ss.season,
+        active: ss.active,
+        isEvening: ss.isEvening,
+        kidsActive: ss.kidsActive,
+        lanternWalk: ss.lanternWalk,
+        snowballs: ss.snowballs.map((ball) => ({
+          id: ball.id,
+          fromX: ball.fromX,
+          fromZ: ball.fromZ,
+          toX: ball.toX,
+          toZ: ball.toZ,
+          progress: ball.progress
+        })),
+        speech: {
+          icon: ss.speech.icon,
+          text: ss.speech.text,
+          until: ss.speech.until
+        }
+      },
       vehicles: {
         bike: {
           active: this.vehicles.bike.active,

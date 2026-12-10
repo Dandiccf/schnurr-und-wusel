@@ -6810,6 +6810,214 @@ button {
   50% { translate: 0 -4px; }
 }
 
+/* ==========================================================================
+   3D-Tier-Overhead-Stack (saubere Trennung: Gedanken oben, Action-Button unten)
+   - Kein backdrop-filter: blur() für maximale Safari/GPU-Performance!
+   ========================================================================== */
+.pet-overhead-stack {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  will-change: transform;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 8;
+}
+.pet-overhead-stack.has-action {
+  gap: 9px;
+  z-index: 10;
+}
+
+/* Element B — 💭 Süße, rein informative Gedanken- & Gefühls-Sprechblase (pointer-events: none) */
+.pet-thought-text {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 220px;
+  padding: 5.5px 11px 6px 9.5px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1.5px solid #e2cbb0;
+  box-shadow: 0 4px 12px rgba(72, 46, 26, 0.14), inset 0 1px 0 #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #543422;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+  animation: thoughtSoftIn 0.24s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+.pet-thought-text[hidden] {
+  display: none !important;
+}
+.pet-thought-text::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: #ffffff;
+  border-right: 1.5px solid #e2cbb0;
+  border-bottom: 1.5px solid #e2cbb0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.pet-thought-text .ptt-icon {
+  flex: 0 0 auto;
+  font-size: 0.94rem;
+  line-height: 1.15;
+  margin-top: 0.5px;
+}
+.pet-thought-text .ptt-body {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-word;
+}
+.pet-thought-text.mode-action {
+  background: #fffdf8;
+  border-color: #e6d4bc;
+  color: #654530;
+  font-weight: 650;
+  box-shadow: 0 3px 10px rgba(72, 46, 26, 0.11), inset 0 1px 0 #ffffff;
+}
+.pet-thought-text.mode-action::after {
+  background: #fffdf8;
+  border-right-color: #e6d4bc;
+  border-bottom-color: #e6d4bc;
+}
+.pet-thought-text.mode-sleep {
+  background: #faf7ff;
+  border-color: #d3c6ec;
+  color: #5a487f;
+  padding: 4.5px 10px;
+  box-shadow: 0 3px 10px rgba(88, 70, 134, 0.13), inset 0 1px 0 #ffffff;
+}
+.pet-thought-text.mode-sleep::after {
+  background: #faf7ff;
+  border-right-color: #d3c6ec;
+  border-bottom-color: #d3c6ec;
+}
+@keyframes thoughtSoftIn {
+  from { opacity: 0; transform: translateY(5px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Element A — 🎯 Klar erkennbarer, runder, antippbarer Bedürfnis-/Interaktions-Shortcut */
+.pet-action-shortcut {
+  position: relative;
+  pointer-events: auto;
+  cursor: pointer;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4dc 100%);
+  border: 2.5px solid #e3a23c;
+  box-shadow: 0 5px 14px rgba(72, 46, 26, 0.24), 0 0 0 2px rgba(255, 255, 255, 0.84), inset 0 1px 0 #ffffff;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  animation: actionShortcutBob 2.3s ease-in-out infinite;
+}
+.pet-action-shortcut[hidden] {
+  display: none !important;
+}
+.pet-action-shortcut .pas-icon {
+  font-size: 1.24rem;
+  line-height: 1;
+  transition: transform 0.14s ease;
+}
+.pet-action-shortcut:hover {
+  animation-play-state: paused;
+  transform: translateY(-3px) scale(1.06);
+  box-shadow: 0 8px 18px rgba(72, 46, 26, 0.28), 0 0 0 2.5px rgba(255, 255, 255, 0.94), inset 0 1px 0 #ffffff;
+}
+.pet-action-shortcut:hover .pas-icon {
+  transform: scale(1.08);
+}
+.pet-action-shortcut:active {
+  transform: scale(0.92);
+}
+.pet-action-shortcut:focus-visible {
+  outline: 2.5px solid #e2953d;
+  outline-offset: 2px;
+}
+.pet-action-shortcut.sev-urgent {
+  background: linear-gradient(180deg, #ffffff 0%, #ffdcd5 100%);
+  border-color: #e14b3c;
+  box-shadow: 0 6px 16px rgba(215, 68, 52, 0.34), 0 0 0 2px rgba(255, 255, 255, 0.88), inset 0 1px 0 #ffffff;
+}
+.pet-action-shortcut.sev-warn {
+  background: linear-gradient(180deg, #ffffff 0%, #ffe8b5 100%);
+  border-color: #df9526;
+  box-shadow: 0 5px 14px rgba(197, 126, 28, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.86), inset 0 1px 0 #ffffff;
+}
+.pet-action-shortcut.sev-wish {
+  background: linear-gradient(180deg, #ffffff 0%, #fff0c7 100%);
+  border-color: #e6a944;
+  box-shadow: 0 5px 14px rgba(196, 134, 38, 0.26), 0 0 0 2px rgba(255, 255, 255, 0.86), inset 0 1px 0 #ffffff;
+}
+.pet-action-shortcut.sev-info {
+  background: linear-gradient(180deg, #ffffff 0%, #dceeff 100%);
+  border-color: #5b9cd6;
+  box-shadow: 0 4px 12px rgba(68, 130, 190, 0.24), 0 0 0 2px rgba(255, 255, 255, 0.84), inset 0 1px 0 #ffffff;
+}
+.pas-pulse-dot {
+  display: none;
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e6392f;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px rgba(230, 57, 47, 0.28);
+  pointer-events: none;
+}
+.pet-action-shortcut.sev-urgent .pas-pulse-dot {
+  display: block;
+  animation: urgentDotPulse 1.35s ease-in-out infinite;
+}
+@keyframes actionShortcutBob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}
+@keyframes urgentDotPulse {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.26); opacity: 1; }
+}
+
+/* Nachbarschafts-Sprechblasen (Dachvogel, Streunerkatze, Gassi-Geher, Postbote, Jahreszeit-Szenen) */
+.thought-bubble.village-bubble {
+  pointer-events: none;
+  background: #fff9ec;
+  border-color: #d6b17c;
+  color: #5b3922;
+  font-size: 0.75rem;
+  max-width: 224px;
+  white-space: normal;
+  line-height: 1.26;
+  z-index: 6;
+  box-shadow: 0 4px 12px rgba(92, 58, 40, 0.15), inset 0 1px 0 #ffffff;
+}
+.thought-bubble.village-bubble::after {
+  background: #fff9ec;
+  border-right-color: #d6b17c;
+  border-bottom-color: #d6b17c;
+}
+
 /* Shop: Tier- / Raum-Picker-Chips, Accessoires & Zimmer-Stil-Swatches */
 .shop-picker-strip {
   display: flex;
@@ -9760,15 +9968,21 @@ html, body, #app {
     font-size: 0.62rem;
   }
 
-  /* 5) Antippbare Wunsch-Blasen über 3D-Tieren: extra klar & gut treffbar */
-  .thought-bubble.pet-wish-bubble {
+  /* 5) Antippbare Wunsch-Blasen & Overhead-Stack über 3D-Tieren: extra klar & gut treffbar */
+  .thought-bubble.pet-wish-bubble,
+  .pet-action-shortcut {
     min-width: 44px;
     min-height: 44px;
     width: 44px;
     height: 44px;
   }
-  .thought-bubble.pet-wish-bubble .psp-icon {
+  .thought-bubble.pet-wish-bubble .psp-icon,
+  .pet-action-shortcut .pas-icon {
     font-size: 1.3rem;
+  }
+  .pet-thought-text {
+    max-width: 210px;
+    font-size: 0.75rem;
   }
 
   /* 6) Panels als moderne, luftige Bottom-Sheets (man sieht oben das 3D-Haus & die Tiere!) */
@@ -10050,6 +10264,54 @@ html, body, #app {
   .pet-focus-banner .mini-btn {
     padding: 4px 8px;
     font-size: 0.72rem;
+  }
+
+  /* iPhone: kompakte 1-zeilige Gedankenblase + knackiger 42px Action-Button */
+  .pet-overhead-stack {
+    gap: 5px;
+  }
+  .pet-overhead-stack.has-action {
+    gap: 7px;
+  }
+  .pet-thought-text {
+    max-width: 158px;
+    padding: 4px 9px 4.5px 8px;
+    border-radius: 13px;
+    font-size: 0.71rem;
+    line-height: 1.22;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .pet-thought-text .ptt-icon {
+    font-size: 0.84rem;
+    margin-top: 0;
+  }
+  .pet-thought-text .ptt-body {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-line-clamp: unset;
+  }
+  .pet-action-shortcut {
+    min-width: 42px;
+    min-height: 42px;
+    width: 42px;
+    height: 42px;
+  }
+  .pet-action-shortcut .pas-icon {
+    font-size: 1.24rem;
+  }
+  .thought-bubble.village-bubble {
+    max-width: 162px;
+    font-size: 0.7rem;
+    padding: 4px 8px;
+    white-space: nowrap;
+  }
+  .thought-bubble.village-bubble .tb-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .pets-roster-grid,

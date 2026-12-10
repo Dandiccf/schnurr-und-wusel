@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=20';
+import * as Catalog from '../data/catalog.js?v=21';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=20';
+} from '../data/catalog.js?v=21';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -569,146 +569,304 @@ const STICKER_CATEGORIES = [
   { id: 'world', icon: '✨', label: 'Welt & Überraschungen' }
 ];
 
-function getPetStatusIcons(pet, time = null) {
-  if (!pet) return [];
-  const items = [];
-  const hInfo = getPetHealthInfo(pet);
+function getRequestActionIcon(req) {
+  if (!req) return '💕';
+  if (req.icon) return req.icon;
+  const k = String(req.kind || req.type || '').toLowerCase();
+  if (k.includes('ribbon') || k.includes('band')) return '🎀';
+  if (k.includes('ball') || k.includes('play') || k.includes('laser')) return '🎾';
+  if (k.includes('treat') || k.includes('snack')) return '🍤';
+  if (k.includes('brush') || k.includes('groom')) return '🪮';
+  if (k.includes('gift')) return '🎁';
+  if (k.includes('feed') || k.includes('food')) return '🍽️';
+  if (k.includes('water') || k.includes('drink')) return '💧';
+  return '💕';
+}
+
+const GENERIC_IDLE_ACTION_LABELS = new Set([
+  'schaut sich um',
+  'entspannt sich',
+  'ruht sich aus',
+  'wartet',
+  'steht herum',
+  'schlendert herum',
+  'schlendert durchs zimmer'
+]);
+
+function pickActionBubbleIcon(pet, label) {
+  const st = String(pet?.state || '').toLowerCase();
+  const low = String(label || '').toLowerCase();
+  if (st === 'sleep') return '😴';
+  if (st === 'eat' || low.includes('fress') || low.includes('leckerli') || low.includes('mümmel') || low.includes('futternapf')) return '🍽️';
+  if (st === 'drink' || low.includes('trink') || low.includes('wassernapf')) return '💧';
+  if (st === 'groom' || low.includes('putzt') || low.includes('fell')) return '✨';
+  if (st === 'knead' || low.includes('tretel') || low.includes('knet')) return '🐾';
+  if (st === 'carried' || low.includes('getragen')) return '🤲';
+  if (st === 'watchtv' || low.includes('fernseh') || low.includes('tv')) return '📺';
+  if (low.includes('spieluhr') || low.includes('melodie') || low.includes('singt') || st === 'sing') return '🎵';
+  if (low.includes('flieg') || low.includes('flatter') || st === 'fly') return '🪽';
+  if (low.includes('kletter') || low.includes('springt') || low.includes('treppe') || low.includes('stufen')) return '🧗';
+  if (low.includes('ball') || low.includes('apportier') || low.includes('spiel') || low.includes('feder')) return '🎾';
+  if (low.includes('lichtpunkt') || low.includes('laser')) return '🔴';
+  if (low.includes('fenster') || low.includes('gewitter') || low.includes('regen') || low.includes('sonne')) return '🪟';
+  if (low.includes('laufrad')) return '🎡';
+  if (low.includes('kratz')) return '🪵';
+  if (low.includes('katzenklo')) return '🧹';
+  if (low.includes('freund') || low.includes('besuch') || low.includes('begrüßt') || st === 'social') return '💛';
+  if (low.includes('trick') || low.includes('verbeug') || low.includes('pfote')) return '⭐';
+  if (low.includes('schelm') || low.includes('unfug') || low.includes('stibitz')) return '😼';
+  return '💭';
+}
+
+// Element A: Entscheidet streng & priorisiert, ob ein Tier WIRKLICH eine Spieler-Interaktion braucht (max. 1 Shortcut-Button)
+function resolvePetActionShortcut(pet, time = null, sim = null) {
+  if (!pet) return null;
   const mind = pet.mind || {};
-  const req = pet.playerRequest && (time == null || pet.playerRequest.until > time) ? pet.playerRequest : null;
+  const isSleeping = pet.state === 'sleep';
+  const hInfo = getPetHealthInfo(pet);
+  const hasActiveIllness = Boolean(
+    hInfo.isAilment || (mind.condition && mind.condition !== 'checkupDue')
+  );
 
-  // 1) Krank / träge (höchste Priorität)
-  if (hInfo.isAilment) {
+  // STRENGE SCHLAF-REGEL: Im Schlaf erscheinen KEINE Spiel-/Ball-/Band-/Bürsten-/Streicheln-/Wunsch-Buttons!
+  // Einzige Ausnahme: echte Krankheit/Verletzung (`mind.condition`) → 🩺, damit man immer helfen kann.
+  if (isSleeping) {
+    if (hasActiveIllness) {
+      const condLabel = hInfo.conditionMeta?.shortLabel || 'Braucht Tierarzt';
+      return {
+        key: `ill:${hInfo.condition || mind.condition}`,
+        icon: '🩺',
+        sev: 'sev-urgent',
+        tone: 'urgent',
+        priority: 3,
+        label: condLabel,
+        title: `${pet.name}: ${condLabel} – Dr. Sonnenschein rufen!`,
+        isMischief: false,
+        isRequest: false,
+        statusAction: 'vet'
+      };
+    }
+    return null;
+  }
+
+  // 1. Frecher Unfug aktiv (`pet.mischief`)
+  const mischief = getActivePetMischief(pet, time);
+  if (mischief) {
+    return {
+      key: `mischief:${mischief.id || mischief.kind || 'active'}`,
+      icon: '☝️',
+      sev: 'sev-urgent',
+      tone: 'urgent',
+      priority: 3,
+      label: mischief.label || 'Macht Unfug',
+      title: `${pet.name}: ${mischief.label || 'Macht gerade Unfug'} – Sanft ermahnen!`,
+      isMischief: true,
+      isRequest: false,
+      statusAction: 'scold'
+    };
+  }
+
+  // 2. Krank / Verletzung (`mind.condition`)
+  if (hasActiveIllness) {
     const condLabel = hInfo.conditionMeta?.shortLabel || 'Braucht Tierarzt';
-    items.push({
-      key: `vet:${hInfo.condition}`,
+    return {
+      key: `ill:${hInfo.condition || mind.condition}`,
       icon: '🩺',
+      sev: 'sev-urgent',
       tone: 'urgent',
-      action: 'vet',
       priority: 3,
-      label: condLabel
-    });
-  } else if (mind.isLethargic) {
-    items.push({
-      key: 'lethargic',
-      icon: '🩺',
-      tone: 'urgent',
-      action: 'vet',
-      priority: 3,
-      label: 'Wirkt schlapp'
-    });
+      label: condLabel,
+      title: `${pet.name}: ${condLabel} – Dr. Sonnenschein rufen!`,
+      isMischief: false,
+      isRequest: false,
+      statusAction: 'vet'
+    };
   }
 
-  // 2) Hungrig (> 0.62)
-  if ((mind.hunger ?? 0) > 0.62) {
-    const veryHungry = (mind.hunger ?? 0) > 0.78;
-    items.push({
-      key: 'hungry',
+  // 3. Dringend hungrig (`mind.hunger > 0.62`, wach)
+  const hunger = Number(mind.hunger ?? 0);
+  if (hunger > 0.62) {
+    const urgent = hunger > 0.78;
+    return {
+      key: urgent ? 'hunger:urgent' : 'hunger:warn',
       icon: '🍽️',
-      tone: veryHungry ? 'urgent' : 'warn',
-      action: 'feed',
-      priority: veryHungry ? 3 : 2,
-      label: veryHungry ? 'Sehr hungrig' : 'Hungrig'
-    });
+      sev: urgent ? 'sev-urgent' : 'sev-warn',
+      tone: urgent ? 'urgent' : 'warn',
+      priority: urgent ? 3 : 2,
+      label: urgent ? 'Sehr hungrig' : 'Hungrig',
+      title: `${pet.name}: ${urgent ? 'Sehr hungrig' : 'Hungrig'} – Tippen zum Füttern!`,
+      isMischief: false,
+      isRequest: false,
+      statusAction: 'feed'
+    };
   }
 
-  // 3) Durstig (> 0.62)
-  if ((mind.thirst ?? 0) > 0.62) {
-    const veryThirsty = (mind.thirst ?? 0) > 0.78;
-    items.push({
-      key: 'thirsty',
+  // 4. Dringend durstig (`mind.thirst > 0.62`, wach)
+  const thirst = Number(mind.thirst ?? 0);
+  if (thirst > 0.62) {
+    const urgent = thirst > 0.78;
+    return {
+      key: urgent ? 'thirst:urgent' : 'thirst:warn',
       icon: '💧',
-      tone: veryThirsty ? 'urgent' : 'info',
-      action: 'water',
-      priority: veryThirsty ? 3 : 2,
-      label: veryThirsty ? 'Sehr durstig' : 'Durstig'
-    });
+      sev: urgent ? 'sev-urgent' : 'sev-warn',
+      tone: urgent ? 'urgent' : 'warn',
+      priority: urgent ? 3 : 2,
+      label: urgent ? 'Sehr durstig' : 'Durstig',
+      title: `${pet.name}: ${urgent ? 'Sehr durstig' : 'Durstig'} – Tippen für frisches Wasser!`,
+      isMischief: false,
+      isRequest: false,
+      statusAction: 'water'
+    };
   }
 
-  // 4) Fellpflege (< 0.34)
-  if ((mind.hygiene ?? mind.cleanliness ?? 1) < 0.34) {
-    items.push({
-      key: 'groom',
+  // 5. Fellpflege nötig (`mind.hygiene < 0.35`, wach)
+  const hygiene = Number(mind.hygiene ?? mind.cleanliness ?? 1);
+  if (hygiene < 0.35) {
+    return {
+      key: 'hygiene:warn',
       icon: '🪮',
+      sev: 'sev-warn',
       tone: 'warn',
-      action: 'brush',
       priority: 2,
-      label: 'Fell pflegen'
-    });
+      label: 'Fellpflege nötig',
+      title: `${pet.name}: Fellpflege nötig – Tippen zum Bürsten!`,
+      isMischief: false,
+      isRequest: false,
+      statusAction: 'brush'
+    };
   }
 
-  // 5) Sehr müde (< 0.28)
-  const isTired = (mind.energy ?? 1) < 0.28 || mind.isSluggish || mind.sluggish;
-  if (isTired) {
-    items.push({
-      key: 'tired',
+  // 6. Echter aktiver Tier-Wunsch (`pet.playerRequest`, wach & `until > time`)
+  const req = pet.playerRequest && (time == null || pet.playerRequest.until > time)
+    ? pet.playerRequest
+    : null;
+  if (req) {
+    const icon = getRequestActionIcon(req);
+    return {
+      key: `req:${req.kind || req.type || 'wish'}:${icon}`,
+      icon,
+      sev: 'sev-wish',
+      tone: 'wish',
+      priority: 2,
+      label: req.label || 'Hat einen Wunsch',
+      title: `${pet.name}: ${req.label || 'Hat einen kleinen Wunsch'} – Tippen zum Helfen!`,
+      isMischief: false,
+      isRequest: true,
+      statusAction: req.kind || req.type || 'pet'
+    };
+  }
+
+  // 7. Impfung / Routine-Checkup fällig (NUR wenn wach, kein dringenderes Bedürfnis & erst ab sinnvoller Spielzeit)
+  const simTime = Number(time ?? sim?.time ?? 0);
+  const onboardingActive = Boolean(sim?.onboardingActive);
+  if (!onboardingActive && simTime >= 150) {
+    if (hInfo.condition === 'checkupDue') {
+      return {
+        key: 'vet:checkup',
+        icon: '💉',
+        sev: 'sev-info',
+        tone: 'info',
+        priority: 1,
+        label: 'Checkup fällig',
+        title: `${pet.name}: Vorsorge-Checkup bei Dr. Sonnenschein fällig!`,
+        isMischief: false,
+        isRequest: false,
+        statusAction: 'vet'
+      };
+    }
+    if (!hInfo.vaccinated) {
+      return {
+        key: 'vet:vax',
+        icon: '💉',
+        sev: 'sev-info',
+        tone: 'info',
+        priority: 1,
+        label: 'Impfung möglich',
+        title: `${pet.name}: Schutzimpfung bei Dr. Sonnenschein möglich!`,
+        isMischief: false,
+        isRequest: false,
+        statusAction: 'vet_vax'
+      };
+    }
+  }
+
+  return null;
+}
+
+// Element B: Rein informative Gedanken- & Gefühls-Sprechblase („Was denkt & tut das Tier gerade?“)
+function resolvePetThoughtBubble(pet, time, isPhone) {
+  if (!pet) return null;
+  const isSleeping = pet.state === 'sleep';
+  const rawThought = pet.thought;
+  const thoughtText = typeof rawThought?.text === 'string' ? rawThought.text.trim() : '';
+  const hasActiveThought = Boolean(
+    thoughtText && (typeof rawThought.until !== 'number' || rawThought.until > time)
+  );
+
+  // 1. Echter aktiver Gedanke / Traum (`pet.thought`)
+  if (hasActiveThought) {
+    return {
+      key: `T|${rawThought.icon || ''}|${thoughtText}|${isSleeping ? 'S' : 'W'}`,
+      icon: rawThought.icon || (isSleeping ? '😴' : '💭'),
+      text: thoughtText,
+      mode: isSleeping ? 'sleep' : 'thought'
+    };
+  }
+
+  // 2. Schlafendes Tier ohne eigenen Traum-Text → sanftes „😴 Zzz…“
+  if (isSleeping) {
+    return {
+      key: 'SLEEP|Zzz',
       icon: '😴',
-      tone: 'sleep',
-      action: 'focus',
-      priority: 1,
-      label: 'Sehr müde'
-    });
+      text: 'Zzz…',
+      mode: 'sleep'
+    };
   }
 
-  // 6) Traurig / einsam / Kuschelwunsch
-  const reqKind = String(req?.kind || req?.type || '').toLowerCase();
-  const wantsGiftFromReq = Boolean(req && reqKind.includes('gift'));
-  const wantsPlayFromReq = Boolean(
-    req && (reqKind.includes('play') || reqKind.includes('ball') || reqKind.includes('ribbon') || reqKind.includes('laser'))
-  );
-  const wantsCuddleFromReq = Boolean(
-    req && (reqKind.includes('pet') || reqKind.includes('cuddle') || reqKind.includes('stroke') || reqKind.includes('belly'))
-  );
+  // 3. iPhone (<= 640px): nur aktive Gedanken (und sanftes Schlaf-Zzz) – kein Dauer-Idle-Text
+  if (isPhone) return null;
 
-  if (wantsGiftFromReq) {
-    items.push({
-      key: 'gift',
-      icon: '🎁',
-      tone: 'wish',
-      action: 'gift',
-      priority: 2,
-      label: 'Kleines Geschenk'
-    });
-  }
+  // 4. Desktop & iPad (> 640px): liebevolle, ruhige Gedankenblase bei interessanten Aktionen (`pet.actionLabel`)
+  const actionLabel = typeof pet.actionLabel === 'string' ? pet.actionLabel.trim() : '';
+  if (!actionLabel || actionLabel.length < 4) return null;
+  const lowLabel = actionLabel.toLowerCase();
+  if (GENERIC_IDLE_ACTION_LABELS.has(lowLabel)) return null;
+  if ((pet.state === 'idle' || pet.state === 'wander') && lowLabel.startsWith('schaut sich')) return null;
 
-  if ((mind.happiness ?? 1) < 0.42 || (mind.solitude ?? 0) > 0.65 || wantsCuddleFromReq || (mind.affection ?? 0) > 0.72) {
-    const isLonely = (mind.happiness ?? 1) < 0.42 || (mind.solitude ?? 0) > 0.65;
-    items.push({
-      key: 'cuddle',
-      icon: '💕',
-      tone: isLonely ? 'warn' : 'wish',
-      action: 'pet',
-      priority: isLonely || wantsCuddleFromReq ? 2 : 1,
-      label: isLonely ? 'Möchte getröstet werden' : 'Möchte kuscheln'
-    });
-  }
+  const icon = pickActionBubbleIcon(pet, actionLabel);
+  return {
+    key: `A|${icon}|${actionLabel}`,
+    icon,
+    text: actionLabel,
+    mode: 'action'
+  };
+}
 
-  if (wantsPlayFromReq || (!isTired && (mind.play ?? 0) > 0.72)) {
-    items.push({
-      key: 'play',
-      icon: '🎾',
-      tone: 'wish',
-      action: 'play',
-      priority: wantsPlayFromReq ? 2 : 1,
-      label: 'Möchte spielen'
-    });
-  }
-
-  return items.slice(0, 1);
+function getPetStatusIcons(pet, time = null) {
+  const shortcut = resolvePetActionShortcut(pet, time, null);
+  if (!shortcut) return [];
+  return [{
+    key: shortcut.key,
+    icon: shortcut.icon,
+    tone: shortcut.tone,
+    action: shortcut.statusAction,
+    priority: shortcut.priority,
+    label: shortcut.label
+  }];
 }
 
 function getPetUrgentStatusBadge(pet, time = null) {
-  const icons = getPetStatusIcons(pet, time);
-  if (!icons.length) return null;
-  const primary = icons[0];
+  const shortcut = resolvePetActionShortcut(pet, time, null);
+  if (!shortcut) return null;
   return {
-    key: primary.key,
-    icon: primary.icon,
-    icons: [primary.icon],
+    key: shortcut.key,
+    icon: shortcut.icon,
+    icons: [shortcut.icon],
     count: 1,
-    tone: primary.tone,
-    action: primary.action,
-    priority: primary.priority || 1,
-    title: `${pet.name}: ${primary.label} – Tippen zum Helfen!`
+    tone: shortcut.tone,
+    action: shortcut.statusAction,
+    priority: shortcut.priority || 1,
+    title: shortcut.title
   };
 }
 
@@ -7203,7 +7361,9 @@ export class HudController {
     };
   }
 
-  // Projiziert ruhige, klare & antippbare Wunsch-Blasen über 3D-Tieren (max. 1 Symbol pro Tier!)
+  // Projiziert pro Tier sauber getrennt:
+  // - Oben (Element B): 💭 Gedanken- & Gefühls-Sprechblase (rein informativ, pointer-events: none)
+  // - Unten (Element A): 🎯 Antippbarer Bedürfnis-/Interaktions-Shortcut (nur wenn wirklich nötig, strenge Schlaf-Regel!)
   updateThoughtBubbles(projections, time, extraBubbles = []) {
     if (this.cozyMode) {
       for (const node of this.bubbleNodes.values()) {
@@ -7216,44 +7376,48 @@ export class HudController {
     }
 
     const viewportW = this._viewportW || window.innerWidth;
-    const isCompactViewport = viewportW <= 1024;
+    const isPhone = viewportW <= 640;
+    const isTablet = viewportW > 640 && viewportW <= 1024;
     const activeIds = new Set();
     const visibleBubbles = [];
     let passiveCount = 0;
-    const maxPassiveBubbles = isCompactViewport ? 0 : 2;
-
-    const getRequestIcon = (req) => {
-      if (!req) return '💕';
-      if (req.icon) return req.icon;
-      const k = String(req.kind || req.type || '').toLowerCase();
-      if (k.includes('ball') || k.includes('play') || k.includes('ribbon')) return '🎾';
-      if (k.includes('brush') || k.includes('groom')) return '🪮';
-      if (k.includes('treat') || k.includes('feed') || k.includes('food')) return '🍽️';
-      if (k.includes('water') || k.includes('drink')) return '💧';
-      if (k.includes('gift')) return '🎁';
-      return '💕';
-    };
+    const maxPassiveBubbles = isPhone ? 1 : (isTablet ? 2 : 4);
 
     for (const item of projections) {
       const { pet, x, y, visible } = item;
-      const mischief = getActivePetMischief(pet, time);
-      const req = !mischief && pet.playerRequest && pet.playerRequest.until > time ? pet.playerRequest : null;
-      const statusBadge = !mischief && !req ? getPetUrgentStatusBadge(pet, time) : null;
-      // Ruhe-Prinzip: Ist das Tier glücklich & satt (kein Unfug, kein Wunsch, kein Bedürfnis), schwebt GAR NICHTS drüber!
-      if (!visible || (!mischief && !req && !statusBadge)) continue;
+      if (!visible || !pet) continue;
+
+      const actionShortcut = resolvePetActionShortcut(pet, time, this.sim);
+      const thoughtData = resolvePetThoughtBubble(pet, time, isPhone);
+
+      if (!actionShortcut && !thoughtData) continue;
 
       activeIds.add(pet.id);
-      let node = this.bubbleNodes.get(pet.id);
-      if (!node) {
-        node = document.createElement('button');
-        node.type = 'button';
-        node.className = 'thought-bubble pet-status-pill pet-wish-bubble';
-        node.addEventListener('click', (e) => {
+      let stack = this.bubbleNodes.get(pet.id);
+      if (!stack) {
+        stack = document.createElement('div');
+        stack.className = 'pet-overhead-stack';
+        stack.dataset.petId = pet.id;
+
+        // Element B (oben): rein informative Gedankenblase
+        const thoughtEl = document.createElement('div');
+        thoughtEl.className = 'pet-thought-text';
+        thoughtEl.hidden = true;
+        thoughtEl.setAttribute('aria-hidden', 'true');
+
+        // Element A (darunter, näher am Tier): antippbarer Shortcut-Button
+        const actionBtn = document.createElement('button');
+        actionBtn.type = 'button';
+        actionBtn.className = 'pet-action-shortcut';
+        actionBtn.hidden = true;
+        actionBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const isM = node.dataset.isMischief === '1';
-          const isR = node.dataset.isRequest === '1';
-          const act = node.dataset.statusAction || '';
-          if (typeof this.actions.onTapPetWish === 'function') {
+          const isM = actionBtn.dataset.isMischief === '1';
+          const isR = actionBtn.dataset.isRequest === '1';
+          const act = actionBtn.dataset.statusAction || '';
+          if (act === 'vet_vax') {
+            this._executeGoalOrAlertAction('openPetVet', pet.id);
+          } else if (typeof this.actions.onTapPetWish === 'function') {
             this.actions.onTapPetWish(pet.id, { isMischief: isM, isRequest: isR, statusAction: act });
           } else if (isM) {
             this.actions.onScoldPet?.(pet.id);
@@ -7265,46 +7429,83 @@ export class HudController {
             this.actions.onFocusPet?.(pet.id);
           }
         });
-        this.el.overlay.appendChild(node);
-        this.bubbleNodes.set(pet.id, node);
+
+        stack.appendChild(thoughtEl);
+        stack.appendChild(actionBtn);
+        stack._thoughtEl = thoughtEl;
+        stack._actionBtn = actionBtn;
+        stack._thoughtKey = '';
+        stack._actionKey = '';
+        stack._hasAction = false;
+
+        this.el.overlay.appendChild(stack);
+        this.bubbleNodes.set(pet.id, stack);
       }
 
-      const isMischief = Boolean(mischief);
-      const isReq = !isMischief && Boolean(req);
-      const isStatus = !isMischief && !isReq && Boolean(statusBadge);
-      const tone = isMischief
-        ? 'urgent'
-        : isReq
-          ? 'wish'
-          : (statusBadge?.tone || 'wish');
-      const icon = isMischief
-        ? '☝️'
-        : isReq
-          ? getRequestIcon(req)
-          : (statusBadge?.icon || '💕');
-      const title = isMischief
-        ? `${pet.name}: ${mischief.label || 'Macht Unfug'} – Tippen zum Ermahnen!`
-        : isReq
-          ? `${pet.name}: ${req.label || 'Wunsch'} – Tippen zum Helfen!`
-          : (statusBadge?.title || `${pet.name} – Tippen zum Helfen!`);
-      const key = `${isMischief ? 'M' : isReq ? 'R' : 'S'}|${icon}|${tone}|${statusBadge?.action || ''}`;
+      const thoughtEl = stack._thoughtEl;
+      const actionBtn = stack._actionBtn;
 
-      if (node.dataset.key !== key) {
-        node.dataset.key = key;
-        node.dataset.isMischief = isMischief ? '1' : '0';
-        node.dataset.isRequest = isReq ? '1' : '0';
-        node.dataset.isStatusPill = isStatus ? '1' : '0';
-        node.dataset.statusAction = isStatus ? (statusBadge?.action || '') : '';
-        node.className = `thought-bubble pet-status-pill pet-wish-bubble psp-${tone}${isMischief ? ' mischief-wish' : ''}`;
-        node.title = title;
-        node.setAttribute('aria-label', title);
-        node.innerHTML = `<span class="psp-icon" aria-hidden="true">${icon}</span>`;
+      // DOM-Signatur-Check für Element B (Gedankenblase)
+      const nextThoughtKey = thoughtData ? `${thoughtData.key}|${thoughtData.mode}` : '';
+      if (stack._thoughtKey !== nextThoughtKey) {
+        stack._thoughtKey = nextThoughtKey;
+        if (thoughtData) {
+          thoughtEl.className = `pet-thought-text mode-${thoughtData.mode}`;
+          const iconHtml = thoughtData.icon
+            ? `<span class="ptt-icon" aria-hidden="true">${escapeHtml(thoughtData.icon)}</span>`
+            : '';
+          thoughtEl.innerHTML = `${iconHtml}<span class="ptt-body">${escapeHtml(thoughtData.text)}</span>`;
+          thoughtEl.hidden = false;
+        } else {
+          thoughtEl.hidden = true;
+        }
       }
-      visibleBubbles.push({ id: pet.id, node, x, y: y - 12 });
+
+      // DOM-Signatur-Check für Element A (Action-Shortcut-Button)
+      const nextActionKey = actionShortcut
+        ? `${actionShortcut.key}|${actionShortcut.icon}|${actionShortcut.sev}|${actionShortcut.statusAction}`
+        : '';
+      if (stack._actionKey !== nextActionKey) {
+        stack._actionKey = nextActionKey;
+        if (actionShortcut) {
+          actionBtn.dataset.isMischief = actionShortcut.isMischief ? '1' : '0';
+          actionBtn.dataset.isRequest = actionShortcut.isRequest ? '1' : '0';
+          actionBtn.dataset.statusAction = actionShortcut.statusAction || '';
+          actionBtn.className = `pet-action-shortcut ${actionShortcut.sev}${actionShortcut.isMischief ? ' is-mischief' : ''}`;
+          actionBtn.title = actionShortcut.title;
+          actionBtn.setAttribute('aria-label', actionShortcut.title);
+          actionBtn.innerHTML =
+            `<span class="pas-icon" aria-hidden="true">${escapeHtml(actionShortcut.icon)}</span>` +
+            '<span class="pas-pulse-dot" aria-hidden="true"></span>';
+          actionBtn.hidden = false;
+        } else {
+          actionBtn.hidden = true;
+        }
+      }
+
+      const hasAction = Boolean(actionShortcut);
+      const hasThought = Boolean(thoughtData);
+      if (stack._hasAction !== hasAction) {
+        stack._hasAction = hasAction;
+        stack.classList.toggle('has-action', hasAction);
+      }
+
+      const estW = hasThought ? (isPhone ? 148 : 196) : 52;
+      const estH = (hasThought ? (isPhone ? 34 : 46) : 0) + (hasAction ? 48 : 0) + (hasThought && hasAction ? 10 : 0);
+      visibleBubbles.push({
+        id: pet.id,
+        node: stack,
+        x,
+        y: y - 10,
+        estW,
+        estH,
+        padX: hasThought ? (isPhone ? 84 : 116) : 32,
+        minY: hasThought && hasAction ? 102 : 66
+      });
     }
 
-    // Nachbarschafts-Sprechblasen nur auf Desktop (auf Touch bleibt die Bühne ruhig & aufgeräumt)
-    if (!isCompactViewport && Array.isArray(extraBubbles) && extraBubbles.length) {
+    // Nachbarschafts-Sprechblasen (Dachvogel, Streunerkatze, Gassi-Geher, Postbote, Jahreszeiten-Szenen etc.)
+    if (Array.isArray(extraBubbles) && extraBubbles.length) {
       for (const extra of extraBubbles) {
         if (!extra || !extra.visible || (!extra.icon && !extra.text)) continue;
         if (passiveCount >= maxPassiveBubbles) continue;
@@ -7315,13 +7516,6 @@ export class HudController {
         if (!node) {
           node = document.createElement('div');
           node.className = 'thought-bubble village-bubble';
-          node.style.pointerEvents = 'none';
-          node.style.background = 'rgba(255, 248, 232, 0.94)';
-          node.style.borderColor = '#d2aa74';
-          node.style.color = '#5b3922';
-          node.style.fontSize = '0.76rem';
-          node.style.zIndex = '5';
-          node.style.boxShadow = '0 4px 14px rgba(92, 58, 40, 0.16)';
           this.el.overlay.appendChild(node);
           this.bubbleNodes.set(bubbleId, node);
         }
@@ -7334,13 +7528,21 @@ export class HudController {
           const textHtml = text ? `<span class="tb-text">${escapeHtml(text)}</span>` : '';
           node.innerHTML = `${iconHtml}${textHtml}`;
         }
-        visibleBubbles.push({ id: bubbleId, node, x: extra.x, y: extra.y - 12 });
+        visibleBubbles.push({
+          id: bubbleId,
+          node,
+          x: extra.x,
+          y: extra.y - 12,
+          estW: isPhone ? 148 : 190,
+          estH: 38,
+          padX: isPhone ? 86 : 114,
+          minY: 66
+        });
       }
     }
 
-    // Sprechblasen-Entzerrung: überlappende Blasen im Gedränge sanft nach oben versetzen
+    // Sprechblasen-Entzerrung (rein rechnerisch ohne DOM-Reflow!): überlappende Blasen sanft nach oben versetzen
     if (visibleBubbles.length > 1) {
-      const sepX = isCompactViewport ? 56 : 92;
       visibleBubbles.sort((a, b) => b.y - a.y);
       for (let pass = 0; pass < 3; pass++) {
         let moved = false;
@@ -7348,8 +7550,10 @@ export class HudController {
           for (let j = i + 1; j < visibleBubbles.length; j++) {
             const lower = visibleBubbles[i];
             const upper = visibleBubbles[j];
-            if (Math.abs(upper.x - lower.x) < sepX && Math.abs(upper.y - lower.y) < 46) {
-              upper.y = Math.max(66, upper.y - 46);
+            const minDx = Math.min(185, (lower.estW + upper.estW) * 0.44);
+            const minDy = Math.max(44, lower.estH + 6);
+            if (Math.abs(upper.x - lower.x) < minDx && Math.abs(upper.y - lower.y) < minDy) {
+              upper.y = Math.max(upper.minY || 66, lower.y - minDy);
               moved = true;
             }
           }
@@ -7358,11 +7562,10 @@ export class HudController {
       }
     }
 
-    const edgePadX = isCompactViewport ? 36 : 72;
-    const maxBubbleX = viewportW - edgePadX;
     for (const b of visibleBubbles) {
-      const nx = Math.max(edgePadX, Math.min(maxBubbleX, b.x));
-      const ny = Math.max(62, b.y);
+      const padX = b.padX || (isPhone ? 42 : 76);
+      const nx = Math.max(padX, Math.min(viewportW - padX, b.x));
+      const ny = Math.max(b.minY || 64, b.y);
       if (b.node._isVisible !== true) {
         b.node._isVisible = true;
         b.node.style.display = 'flex';

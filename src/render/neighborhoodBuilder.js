@@ -525,6 +525,23 @@ function createGlowSpriteTexture(innerRgba, midRgba) {
   return tex;
 }
 
+function createBeachBallTexture() {
+  const w = 256;
+  const h = 128;
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  const stripes = ['#f25c54', '#fffaf0', '#f7cb4d', '#fffaf0', '#54b2e8', '#fffaf0'];
+  const sw = w / stripes.length;
+  for (let i = 0; i < stripes.length; i++) {
+    ctx.fillStyle = stripes[i];
+    ctx.fillRect(i * sw, 0, sw + 1, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ---------------------------------------------------------------------------
 // NeighborhoodBuilder – „Die Schnurr-Allee“
 // ---------------------------------------------------------------------------
@@ -592,6 +609,26 @@ export class NeighborhoodBuilder {
     this.bikeRig = null;
     this.carRig = null;
 
+    // Lebendige Stadt-Ereignisse & Jahreszeiten-Szenen
+    this.interactables = [];
+    this.umbrellaShared = null;
+    this.roofBirdRig = null;
+    this.strayCatRig = null;
+    this.dogWalkerRig = null;
+    this.winterTownGroup = null;
+    this.springTownGroup = null;
+    this.summerTownGroup = null;
+    this.autumnTownGroup = null;
+    this.winterTownKids = [];
+    this.seasonTownSnowballs = [];
+    this.springFlowerStands = [];
+    this.summerPinwheels = [];
+    this.summerBeachBall = null;
+    this.autumnRustleLeaves = [];
+    this.autumnLanterns = [];
+    this._leashScratchA = new THREE.Vector3();
+    this._leashScratchB = new THREE.Vector3();
+
     // Alle Baugruppen errichten (streng nach Goldener Sichtachsen-Regel!)
     this._buildGroundAndStreets();
     this._buildFrontYardAndFence();
@@ -601,6 +638,8 @@ export class NeighborhoodBuilder {
     this._buildLanternsAndFarVillage();
     this._buildValleyLandscape();
     this._buildCharactersAndVehicles();
+    this._buildLivingTownEvents();
+    this._buildSeasonalTownScenes();
     this.setSeason('spring');
   }
 
@@ -3681,6 +3720,59 @@ export class NeighborhoodBuilder {
     this.root.add(group);
   }
 
+  _getUmbrellaShared() {
+    if (!this.umbrellaShared) {
+      this.umbrellaShared = {
+        shaftGeo: new THREE.CylinderGeometry(0.013, 0.015, 0.78, 6),
+        canopyGeo: new THREE.SphereGeometry(0.42, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        tipGeo: new THREE.SphereGeometry(0.026, 6, 6),
+        canopyMats: new Map()
+      };
+    }
+    return this.umbrellaShared;
+  }
+
+  _createUmbrella(colorHex = '#f6c945') {
+    const shared = this._getUmbrellaShared();
+    let canopyMat = shared.canopyMats.get(colorHex);
+    if (!canopyMat) {
+      canopyMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.76,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+      shared.canopyMats.set(colorHex, canopyMat);
+    }
+
+    const umbrella = new THREE.Group();
+    umbrella.name = 'RainUmbrella';
+
+    // 1. Dünner Holzgriff / Schirmstiel
+    const shaft = new THREE.Mesh(shared.shaftGeo, this.sharedMaterials.woodWarm);
+    shaft.position.set(0, 0.37, 0);
+    shaft.castShadow = false;
+    shaft.receiveShadow = false;
+
+    // 2. Gewölbte bunte Schirm-Kuppel
+    const canopy = new THREE.Mesh(shared.canopyGeo, canopyMat);
+    canopy.scale.set(1.06, 0.62, 1.06);
+    canopy.position.set(0, 0.74, 0);
+    canopy.castShadow = false;
+    canopy.receiveShadow = false;
+
+    // 3. Kleiner Spitzen-Knubbel oben
+    const tip = new THREE.Mesh(shared.tipGeo, this.sharedMaterials.woodDark);
+    tip.position.set(0, 1.005, 0);
+    tip.castShadow = false;
+    tip.receiveShadow = false;
+
+    umbrella.add(shaft, canopy, tip);
+    umbrella.visible = false;
+    umbrella.scale.setScalar(0.01);
+    return umbrella;
+  }
+
   _createPegDoll(id) {
     const isChild = id === 'mina' || id === 'leo' || id === 'tobi';
     const scale = isChild ? 0.8 : 1.02;
@@ -3706,13 +3798,22 @@ export class NeighborhoodBuilder {
       mailman: { coat: '#3c689c', accent: '#2a4d78', skin: '#f2cab0', hair: '#ece8df', collar: '#f5cc58' },
       clara: { coat: '#c96f5b', accent: '#a85543', skin: '#f6d2b6', hair: '#734427', collar: '#fff7e8' },
       otto: { coat: '#6a845b', accent: '#4f6842', skin: '#f0c7ab', hair: '#e6e0d5', collar: '#efe3ca' },
-      bruno: { coat: '#f7f1e3', accent: '#dfd3bc', skin: '#f3caa9', hair: '#704425', collar: '#d97e38' },
-      bella: { coat: '#83cbb3', accent: '#62ad94', skin: '#f7d5bc', hair: '#5a3622', collar: '#f7b2c4' },
-      liesl: { coat: '#df8aa5', accent: '#bf6c87', skin: '#f6d3b6', hair: '#c99043', collar: '#eef5d8' }
+      bruno: { coat: '#f7f1e3', accent: '#dfd3bc', skin: '#f3caa9', hair: '#704425', collar: '#d97e38', umbrella: '#b692e0' },
+      bella: { coat: '#83cbb3', accent: '#62ad94', skin: '#f7d5bc', hair: '#5a3622', collar: '#f7b2c4', umbrella: '#f06c8e' },
+      liesl: { coat: '#df8aa5', accent: '#bf6c87', skin: '#f6d3b6', hair: '#c99043', collar: '#eef5d8', umbrella: '#7fd1ae' },
+      dogWalker: { coat: '#4b76a3', accent: '#365a80', skin: '#f3ccb0', hair: '#6a462b', collar: '#e8b85a', umbrella: '#5fa8e0', stripes: true }
+    };
+    const umbrellaDefaults = {
+      mina: '#f6c945',
+      leo: '#e85a5a',
+      tobi: '#5cb3e8',
+      mailman: '#f2c249',
+      clara: '#f2846b',
+      otto: '#7cc7a6'
     };
     const st = styles[id] || styles.mina;
 
-    const coatMat = this._makeFeltPhysical(st.coat, st.accent, false);
+    const coatMat = this._makeFeltPhysical(st.coat, st.accent, Boolean(st.stripes));
     const collarMat = this._makeFeltPhysical(st.collar, st.collar, false);
     const skinMat = new THREE.MeshPhysicalMaterial({
       color: st.skin,
@@ -4040,10 +4141,31 @@ export class NeighborhoodBuilder {
         goodieMesh.add(fl);
       }
       bodyPivot.add(goodieMesh);
+    } else if (id === 'dogWalker') {
+      // Warme Strick-Mütze + gemütlicher Pulli-Karo-Look für Hundespaziergänger Karl
+      const beanieMat = this._makeFeltPhysical('#785236', '#5c3c24', false);
+      const beanie = new THREE.Mesh(
+        new THREE.SphereGeometry(0.228, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        beanieMat
+      );
+      beanie.position.y = 0.04;
+      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.214, 0.04, 8, 14), this._makeFeltPhysical('#e8b85a', '#cc9b3e', false));
+      brim.rotation.x = Math.PI / 2;
+      brim.position.y = 0.055;
+      const topBtn = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), beanieMat);
+      topBtn.position.set(0, 0.27, -0.01);
+      headPivot.add(beanie, brim, topBtn);
     }
 
     bodyPivot.add(headPivot);
     setShadows(root, true, true);
+
+    // Bunter 3D-Regenschirm (3 Meshes, castShadow = false, leicht seitlich über dem Kopf bei y ≈ 1.48!)
+    const umbrellaColor = st.umbrella || umbrellaDefaults[id] || '#f6c945';
+    const umbrella = this._createUmbrella(umbrellaColor);
+    umbrella.position.set(-0.18, 0.74, 0.06);
+    umbrella.rotation.set(-0.06, 0, -0.14);
+    bodyPivot.add(umbrella);
 
     return {
       id,
@@ -4054,6 +4176,8 @@ export class NeighborhoodBuilder {
       armR,
       letterMesh,
       goodieMesh,
+      umbrella,
+      umbrellaScale: 0,
       shadow,
       scale,
       walkPhase: Math.random() * Math.PI * 2,
@@ -4364,6 +4488,737 @@ export class NeighborhoodBuilder {
   }
 
   // -------------------------------------------------------------------------
+  // 8. Lebendige Stadt-Ereignisse (Dach-Vogel, Nachbars-Katze, Hundespaziergänger)
+  // -------------------------------------------------------------------------
+
+  _buildLivingTownEvents() {
+    const group = new THREE.Group();
+    group.name = 'LivingTownEvents';
+
+    this.roofBirdRig = this._createRoofBird();
+    this.roofBirdRig.group.visible = false;
+    group.add(this.roofBirdRig.group);
+    this.interactables.push(this.roofBirdRig.group);
+
+    this.strayCatRig = this._createStrayCat();
+    this.strayCatRig.group.visible = false;
+    group.add(this.strayCatRig.group);
+    this.interactables.push(this.strayCatRig.group);
+
+    this.dogWalkerRig = this._createDogWalker();
+    this.dogWalkerRig.group.visible = false;
+    group.add(this.dogWalkerRig.group);
+    this.interactables.push(this.dogWalkerRig.dogGroup);
+
+    this.root.add(group);
+  }
+
+  _createRoofBird() {
+    const group = new THREE.Group();
+    group.name = 'TownRoofBird';
+
+    const bodyPivot = new THREE.Group();
+    group.add(bodyPivot);
+
+    const brownFelt = this._makeFeltPhysical('#8e6445', '#734e34', false);
+    const breastFelt = this._makeFeltPhysical('#eb7c3b', '#d16224', false);
+    const wingFelt = this._makeFeltPhysical('#785237', '#5e3e28', false);
+    const beakMat = new THREE.MeshStandardMaterial({ color: '#f2a336', roughness: 0.45 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#181310', roughness: 0.08, metalness: 0.15 });
+
+    // 1. Rundes braunes Körperchen
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), brownFelt);
+    body.scale.set(0.92, 0.88, 1.24);
+    body.position.set(0, 0.13, 0);
+    bodyPivot.add(body);
+
+    // 2. Warme orangefarbene Rotkehlchen-Brust
+    const breast = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), breastFelt);
+    breast.scale.set(0.96, 0.92, 0.72);
+    breast.position.set(0, 0.118, 0.072);
+    bodyPivot.add(breast);
+
+    // 3. Köpfchen + glänzende Knopfaugen + Schnabel
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 0.225, 0.092);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), brownFelt);
+    headPivot.add(head);
+
+    const eyeGeo = new THREE.SphereGeometry(0.015, 6, 6);
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(side * 0.048, 0.014, 0.046);
+      headPivot.add(eye);
+    }
+
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.068, 6), beakMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, -0.005, 0.094);
+    headPivot.add(beak);
+    bodyPivot.add(headPivot);
+
+    // 4. 2 animierte Flügelchen
+    const wingGeo = new THREE.SphereGeometry(0.078, 8, 6);
+    const wingLPivot = new THREE.Group();
+    wingLPivot.position.set(-0.088, 0.155, 0.005);
+    const wingL = new THREE.Mesh(wingGeo, wingFelt);
+    wingL.scale.set(0.32, 0.72, 1.32);
+    wingL.position.set(-0.032, -0.02, -0.01);
+    wingLPivot.add(wingL);
+
+    const wingRPivot = new THREE.Group();
+    wingRPivot.position.set(0.088, 0.155, 0.005);
+    const wingR = new THREE.Mesh(wingGeo, wingFelt);
+    wingR.scale.set(0.32, 0.72, 1.32);
+    wingR.position.set(0.032, -0.02, -0.01);
+    wingRPivot.add(wingR);
+    bodyPivot.add(wingLPivot, wingRPivot);
+
+    // 5. Schwänzchen
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.135, -0.125);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.016, 0.13), wingFelt);
+    tail.position.set(0, 0.012, -0.055);
+    tail.rotation.x = 0.25;
+    tailPivot.add(tail);
+    bodyPivot.add(tailPivot);
+
+    // 6. 2 winzige orange Beinchen
+    const legGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.075, 5);
+    for (const sx of [-0.032, 0.032]) {
+      const leg = new THREE.Mesh(legGeo, beakMat);
+      leg.position.set(sx, 0.036, 0.01);
+      bodyPivot.add(leg);
+    }
+
+    setShadows(group, false, false);
+    tagTree(group, {
+      interact: 'townAnimal',
+      animalKind: 'roofBird',
+      hoverInfo: {
+        kind: 'object',
+        title: 'Dach-Rotkehlchen',
+        icon: '🐦',
+        desc: 'Klick für ein fröhliches Zwitschern!'
+      }
+    });
+
+    return {
+      group,
+      bodyPivot,
+      headPivot,
+      wingLPivot,
+      wingRPivot,
+      tailPivot,
+      wasVisible: false
+    };
+  }
+
+  _createStrayCat() {
+    const group = new THREE.Group();
+    group.name = 'TownStrayCatMinka';
+
+    // Weicher Bodenschatten (castShadow = false)
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.56), this.sharedMaterials.shadowDisc);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    group.add(shadow);
+
+    const bodyPivot = new THREE.Group();
+    group.add(bodyPivot);
+
+    const furMat = this._makeFeltPhysical('#e5ddd0', '#b5aaa0', true);
+    const headMat = this._makeFeltPhysical('#ede6da', '#d5cdc0', false);
+    const earMat = this._makeFeltPhysical('#c9bfb3', '#a89e92', false);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#1b1612', roughness: 0.08, metalness: 0.12 });
+    const noseMat = new THREE.MeshStandardMaterial({ color: '#f29aa8', roughness: 0.55 });
+
+    // Körper
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.102, 0.24, 6, 10), furMat);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0, 0.22, 0);
+    bodyPivot.add(body);
+
+    // Kopf + 2 Spitzöhrchen + Augen + rosa Näschen
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 0.28, 0.195);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 12, 10), headMat);
+    headPivot.add(head);
+
+    const earGeo = new THREE.ConeGeometry(0.042, 0.088, 6);
+    const eyeGeo = new THREE.SphereGeometry(0.02, 8, 6);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, earMat);
+      ear.position.set(side * 0.066, 0.106, -0.008);
+      ear.rotation.z = -side * 0.2;
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(side * 0.046, 0.016, 0.095);
+      headPivot.add(ear, eye);
+    }
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), noseMat);
+    nose.position.set(0, -0.016, 0.112);
+    headPivot.add(nose);
+    bodyPivot.add(headPivot);
+
+    // 4 Beinchen mit Lauf-Pivots
+    const legGeo = new THREE.CapsuleGeometry(0.03, 0.095, 4, 8);
+    const makeLeg = (lx, lz) => {
+      const p = new THREE.Group();
+      p.position.set(lx, 0.145, lz);
+      const m = new THREE.Mesh(legGeo, headMat);
+      m.position.y = -0.062;
+      p.add(m);
+      bodyPivot.add(p);
+      return p;
+    };
+    const legs = {
+      fl: makeLeg(-0.06, 0.115),
+      fr: makeLeg(0.06, 0.115),
+      bl: makeLeg(-0.06, -0.115),
+      br: makeLeg(0.06, -0.115)
+    };
+
+    // Stolz schwingender Schwanz
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.255, -0.175);
+    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.22, 5, 8), furMat);
+    tail.position.set(0, 0.105, -0.055);
+    tail.rotation.x = -0.45;
+    tailPivot.add(tail);
+    bodyPivot.add(tailPivot);
+
+    setShadows(group, false, false);
+    tagTree(group, {
+      interact: 'townAnimal',
+      animalKind: 'strayCat',
+      hoverInfo: {
+        kind: 'object',
+        title: 'Nachbars-Katze Minka',
+        icon: '🐈',
+        desc: 'Streift durch die Schnurr-Allee – klick zum Begrüßen!'
+      }
+    });
+
+    return {
+      group,
+      bodyPivot,
+      headPivot,
+      tailPivot,
+      legs,
+      walkPhase: 0,
+      lastX: 0,
+      lastZ: 0,
+      wasVisible: false
+    };
+  }
+
+  _createDogWalker() {
+    const group = new THREE.Group();
+    group.name = 'TownDogWalkerPair';
+
+    // 1. Freundlicher Nachbar-Peg-Doll mit warmem Blau-Karo-Pulli, Mütze & Regenschirm
+    const walkerRig = this._createPegDoll('dogWalker');
+    tagTree(walkerRig.group, {
+      hoverInfo: {
+        kind: 'neighbor',
+        id: 'dogWalker',
+        name: 'Nachbar Karl',
+        icon: '🚶‍♂️',
+        role: 'Geht mit Hund Bello durch die Schnurr-Allee'
+      }
+    });
+    group.add(walkerRig.group);
+
+    // 2. Niedlicher goldbrauner 3D-Hund „Bello“
+    const dogGroup = new THREE.Group();
+    dogGroup.name = 'TownWalkerDogBello';
+
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.68), this.sharedMaterials.shadowDisc);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    dogGroup.add(shadow);
+
+    const dogBodyPivot = new THREE.Group();
+    dogGroup.add(dogBodyPivot);
+
+    const furMat = this._makeFeltPhysical('#cc8d4a', '#ad7032', false);
+    const snoutMat = this._makeFeltPhysical('#e5b97d', '#cfa062', false);
+    const earMat = this._makeFeltPhysical('#8e5626', '#704019', false);
+    const collarMat = this._makeFeltPhysical('#d94842', '#b5342e', false);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#1b1410', roughness: 0.08, metalness: 0.14 });
+
+    // Körper + rotes Halsband
+    const dogBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.27, 6, 10), furMat);
+    dogBody.rotation.x = Math.PI / 2;
+    dogBody.position.set(0, 0.255, 0);
+    dogBodyPivot.add(dogBody);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 6, 12), collarMat);
+    collar.position.set(0, 0.285, 0.155);
+    collar.rotation.x = 0.28;
+    dogBodyPivot.add(collar);
+
+    // Kopf + Schnauze + Knopfaugen + Schlappohren
+    const dogHeadPivot = new THREE.Group();
+    dogHeadPivot.position.set(0, 0.34, 0.225);
+    const dogHead = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10), furMat);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.066, 8, 8), snoutMat);
+    snout.scale.set(0.96, 0.78, 1.15);
+    snout.position.set(0, -0.028, 0.102);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), eyeMat);
+    nose.position.set(0, -0.008, 0.168);
+    dogHeadPivot.add(dogHead, snout, nose);
+
+    const eyeGeo = new THREE.SphereGeometry(0.021, 8, 6);
+    const earGeo = new THREE.CapsuleGeometry(0.036, 0.088, 5, 8);
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(side * 0.052, 0.028, 0.1);
+      const ear = new THREE.Mesh(earGeo, earMat);
+      ear.position.set(side * 0.112, -0.018, -0.008);
+      ear.rotation.z = side * 0.24;
+      dogHeadPivot.add(eye, ear);
+    }
+    dogBodyPivot.add(dogHeadPivot);
+
+    // 4 Beinchen
+    const legGeo = new THREE.CapsuleGeometry(0.035, 0.11, 4, 8);
+    const makeDogLeg = (lx, lz) => {
+      const p = new THREE.Group();
+      p.position.set(lx, 0.16, lz);
+      const m = new THREE.Mesh(legGeo, furMat);
+      m.position.y = -0.072;
+      p.add(m);
+      dogBodyPivot.add(p);
+      return p;
+    };
+    const dogLegs = {
+      fl: makeDogLeg(-0.074, 0.135),
+      fr: makeDogLeg(0.074, 0.135),
+      bl: makeDogLeg(-0.074, -0.135),
+      br: makeDogLeg(0.074, -0.135)
+    };
+
+    // Wedelnder Schwanz
+    const dogTailPivot = new THREE.Group();
+    dogTailPivot.position.set(0, 0.3, -0.195);
+    const dogTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.16, 4, 8), earMat);
+    dogTail.position.set(0, 0.075, -0.045);
+    dogTail.rotation.x = -0.52;
+    dogTailPivot.add(dogTail);
+    dogBodyPivot.add(dogTailPivot);
+
+    setShadows(dogGroup, false, false);
+    tagTree(dogGroup, {
+      interact: 'townAnimal',
+      animalKind: 'walkerDog',
+      hoverInfo: {
+        kind: 'object',
+        title: 'Nachbarshund Bello',
+        icon: '🐕',
+        desc: 'Geht Gassi & bellt fröhlich am Haus – klick zum Winken!'
+      }
+    });
+    group.add(dogGroup);
+
+    // 3. Sichtbare 3D-Leine (dynamisch per position + lookAt + scale.z verbunden!)
+    const leashGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.0, 6);
+    leashGeo.rotateX(Math.PI / 2);
+    leashGeo.translate(0, 0, 0.5);
+    const leashMesh = new THREE.Mesh(leashGeo, collarMat);
+    leashMesh.name = 'DogWalkerLeash';
+    leashMesh.castShadow = false;
+    leashMesh.receiveShadow = false;
+    group.add(leashMesh);
+
+    return {
+      group,
+      walkerRig,
+      dogGroup,
+      dogBodyPivot,
+      dogHeadPivot,
+      dogTailPivot,
+      dogLegs,
+      leashMesh,
+      dogWalkPhase: 0,
+      lastDogX: 0,
+      lastDogZ: 0,
+      wasVisible: false
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. 4 Saisonale Stadt-Szenen auf der südlichen Wiese (z ≈ 11.8..13.4, niedrig!)
+  // -------------------------------------------------------------------------
+
+  _buildSeasonalTownScenes() {
+    const seasonRoot = new THREE.Group();
+    seasonRoot.name = 'SeasonalTownScenes';
+
+    // --- A) WINTER: Schneemann + 2 Schneeball-Kinder + 3 fliegende Schneebälle ---
+    const winterGroup = new THREE.Group();
+    winterGroup.name = 'WinterTownScene';
+    const snowMat = this._makeFeltPhysical('#f6faff', '#dce8f5', false);
+    const coalMat = new THREE.MeshStandardMaterial({ color: '#221e1b', roughness: 0.6 });
+    const carrotMat = new THREE.MeshStandardMaterial({ color: '#ef7b2d', roughness: 0.65 });
+    const scarfMat = this._makeFeltPhysical('#d94842', '#b5342e', false);
+    const unitSphereGeo = new THREE.SphereGeometry(1, 12, 10);
+
+    // Kinder-Schneemann bei (-1.2, 0, 12.4)
+    const snowman = new THREE.Group();
+    snowman.position.set(-1.2, -0.02, 12.4);
+    snowman.rotation.y = 0.14;
+    const smBase = new THREE.Mesh(unitSphereGeo, snowMat);
+    smBase.scale.set(0.31, 0.27, 0.31);
+    smBase.position.y = 0.24;
+    const smMid = new THREE.Mesh(unitSphereGeo, snowMat);
+    smMid.scale.set(0.225, 0.21, 0.225);
+    smMid.position.y = 0.6;
+    const smHead = new THREE.Mesh(unitSphereGeo, snowMat);
+    smHead.scale.set(0.155, 0.155, 0.155);
+    smHead.position.y = 0.89;
+
+    const smScarf = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.036, 6, 14), scarfMat);
+    smScarf.rotation.x = Math.PI / 2;
+    smScarf.position.y = 0.76;
+    const smScarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.03), scarfMat);
+    smScarfTail.position.set(0.1, 0.66, 0.13);
+    smScarfTail.rotation.z = 0.25;
+
+    const smNose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.14, 6), carrotMat);
+    smNose.rotation.x = Math.PI / 2;
+    smNose.position.set(0, 0.89, 0.185);
+
+    const btnGeo = new THREE.SphereGeometry(0.02, 6, 6);
+    for (const [bx, by, bz] of [
+      [-0.052, 0.925, 0.138],
+      [0.052, 0.925, 0.138],
+      [0, 0.65, 0.215],
+      [0, 0.54, 0.22]
+    ]) {
+      const btn = new THREE.Mesh(btnGeo, coalMat);
+      btn.position.set(bx, by, bz);
+      snowman.add(btn);
+    }
+
+    const twigGeo = new THREE.CylinderGeometry(0.013, 0.018, 0.34, 5);
+    for (const side of [-1, 1]) {
+      const twig = new THREE.Mesh(twigGeo, this.sharedMaterials.woodDark);
+      twig.position.set(side * 0.28, 0.68, 0.02);
+      twig.rotation.z = -side * 0.85;
+      snowman.add(twig);
+    }
+    snowman.add(smBase, smMid, smHead, smScarf, smScarfTail, smNose);
+    winterGroup.add(snowman);
+
+    // 2 fröhliche Schneeball-Spiel-Kinder links (-4.2) & rechts (+2.4)
+    const kidConeGeo = new THREE.ConeGeometry(0.19, 0.56, 12);
+    const kidHeadGeo = new THREE.SphereGeometry(0.15, 10, 8);
+    const kidArmGeo = new THREE.CapsuleGeometry(0.042, 0.15, 4, 6);
+    const kidBeanieGeo = new THREE.SphereGeometry(0.16, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const kidPomGeo = new THREE.SphereGeometry(0.052, 6, 6);
+    const kidSkinMat = new THREE.MeshStandardMaterial({ color: '#f5cfb2', roughness: 0.75 });
+    const winterKidSpecs = [
+      { x: -4.2, z: 12.6, rotY: Math.PI * 0.42, coat: '#4f86b8', beanie: '#e05348', phase: 0.2 },
+      { x: 2.4, z: 12.5, rotY: -Math.PI * 0.42, coat: '#d9764a', beanie: '#5ba888', phase: 2.6 }
+    ];
+    for (const spec of winterKidSpecs) {
+      const kGroup = new THREE.Group();
+      kGroup.position.set(spec.x, -0.02, spec.z);
+      kGroup.rotation.y = spec.rotY;
+
+      const kPivot = new THREE.Group();
+      kGroup.add(kPivot);
+
+      const coatMat = this._makeFeltPhysical(spec.coat, spec.coat, false);
+      const hatMat = this._makeFeltPhysical(spec.beanie, spec.beanie, false);
+
+      const kBody = new THREE.Mesh(kidConeGeo, coatMat);
+      kBody.position.y = 0.29;
+      const kHead = new THREE.Mesh(kidHeadGeo, kidSkinMat);
+      kHead.position.y = 0.68;
+      const kBeanie = new THREE.Mesh(kidBeanieGeo, hatMat);
+      kBeanie.position.y = 0.71;
+      const kPom = new THREE.Mesh(kidPomGeo, snowMat);
+      kPom.position.y = 0.89;
+
+      const armThrow = new THREE.Group();
+      armThrow.position.set(0.16, 0.5, 0.02);
+      const armMeshR = new THREE.Mesh(kidArmGeo, coatMat);
+      armMeshR.position.set(0.03, -0.09, 0.03);
+      armThrow.add(armMeshR);
+
+      const armOther = new THREE.Mesh(kidArmGeo, coatMat);
+      armOther.position.set(-0.17, 0.43, 0.02);
+      armOther.rotation.z = 0.35;
+
+      kPivot.add(kBody, kHead, kBeanie, kPom, armThrow, armOther);
+      winterGroup.add(kGroup);
+      this.winterTownKids.push({ group: kGroup, pivot: kPivot, armThrow, phase: spec.phase });
+    }
+
+    // Pool aus 3 fliegenden 3D-Schneebällen
+    const snowballGeo = new THREE.SphereGeometry(0.08, 8, 6);
+    for (let i = 0; i < 3; i++) {
+      const ball = new THREE.Mesh(snowballGeo, snowMat);
+      ball.visible = false;
+      winterGroup.add(ball);
+      this.seasonTownSnowballs.push(ball);
+    }
+
+    setShadows(winterGroup, false, false);
+    winterGroup.visible = false;
+    this.winterTownGroup = winterGroup;
+    seasonRoot.add(winterGroup);
+
+    // --- B) FRÜHLING: Picknick-Decke mit Blumen-Körbchen & 3 wippende Blüten-Kranz-Stände ---
+    const springGroup = new THREE.Group();
+    springGroup.name = 'SpringTownScene';
+
+    const blanketGroup = new THREE.Group();
+    blanketGroup.position.set(-0.8, 0.02, 12.5);
+    const blanketBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.72, 0.026, 1.32),
+      this._makeFeltPhysical('#fff5e6', '#f2d0d8', true)
+    );
+    const blanketBorder = new THREE.Mesh(
+      new THREE.BoxGeometry(1.82, 0.018, 1.42),
+      this._makeFeltPhysical('#f29eb4', '#db829a', false)
+    );
+    blanketBorder.position.y = -0.006;
+    blanketGroup.add(blanketBorder, blanketBase);
+
+    // 2 bunte Blumen-Körbchen auf der Picknick-Decke
+    const basketGeo = new THREE.CylinderGeometry(0.16, 0.125, 0.15, 10);
+    const handleGeo = new THREE.TorusGeometry(0.15, 0.018, 6, 12, Math.PI);
+    const blossomGeo = new THREE.SphereGeometry(0.052, 7, 6);
+    const blossomMats = ['#f79ab5', '#f7cb4d', '#b896e8', '#fff8eb', '#ff9275'].map(
+      (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68 })
+    );
+
+    const basketPositions = [
+      [-0.36, 0.09, -0.18],
+      [0.34, 0.09, 0.18]
+    ];
+    basketPositions.forEach(([bx, by, bz], bIdx) => {
+      const bk = new THREE.Group();
+      bk.position.set(bx, by, bz);
+      const body = new THREE.Mesh(basketGeo, this.sharedMaterials.woodLight);
+      const handle = new THREE.Mesh(handleGeo, this.sharedMaterials.woodWarm);
+      handle.position.y = 0.06;
+      bk.add(body, handle);
+      for (let f = 0; f < 4; f++) {
+        const a = (f / 4) * Math.PI * 2 + bIdx;
+        const fl = new THREE.Mesh(blossomGeo, blossomMats[(f + bIdx * 2) % blossomMats.length]);
+        fl.position.set(Math.cos(a) * 0.075, 0.095 + (f % 2) * 0.022, Math.sin(a) * 0.075);
+        bk.add(fl);
+      }
+      blanketGroup.add(bk);
+    });
+    springGroup.add(blanketGroup);
+
+    // 3 sanft wippende Frühlingsblüten-Kranz-Stände
+    const stakeGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.44, 6);
+    const wreathGeo = new THREE.TorusGeometry(0.16, 0.042, 6, 12);
+    const standSpots = [
+      [-2.5, 12.6, 0.3],
+      [1.1, 12.4, 1.9],
+      [2.5, 12.7, 3.6]
+    ];
+    for (const [sx, sz, ph] of standSpots) {
+      const stand = new THREE.Group();
+      stand.position.set(sx, -0.02, sz);
+      const stake = new THREE.Mesh(stakeGeo, this.sharedMaterials.woodWarm);
+      stake.position.y = 0.22;
+      const wreath = new THREE.Mesh(wreathGeo, this.sharedMaterials.leafLight);
+      wreath.position.y = 0.52;
+      stand.add(stake, wreath);
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        const bud = new THREE.Mesh(blossomGeo, blossomMats[p % blossomMats.length]);
+        bud.scale.setScalar(0.85);
+        bud.position.set(Math.cos(a) * 0.16, 0.52 + Math.sin(a) * 0.16, 0.035);
+        stand.add(bud);
+      }
+      springGroup.add(stand);
+      this.springFlowerStands.push({ group: stand, phase: ph });
+    }
+
+    setShadows(springGroup, false, false);
+    springGroup.visible = false;
+    this.springTownGroup = springGroup;
+    seasonRoot.add(springGroup);
+
+    // --- C) SOMMER: 3 bunte drehende Windrädchen + bunter gestreifter Strandball ---
+    const summerGroup = new THREE.Group();
+    summerGroup.name = 'SummerTownScene';
+
+    const pinStickGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.68, 6);
+    const bladeGeo = new THREE.BoxGeometry(0.085, 0.19, 0.014);
+    const hubGeo = new THREE.SphereGeometry(0.032, 6, 6);
+    const bladeMats = ['#f7cb4d', '#f2746b', '#63b8eb', '#7bd4ad'].map(
+      (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.55 })
+    );
+    const pinSpecs = [
+      { x: -2.2, z: 12.4, speed: 3.2, phase: 0.2 },
+      { x: -0.4, z: 12.7, speed: 2.6, phase: 1.4 },
+      { x: 0.8, z: 12.3, speed: 3.7, phase: 2.8 }
+    ];
+    for (const ps of pinSpecs) {
+      const pw = new THREE.Group();
+      pw.position.set(ps.x, -0.02, ps.z);
+      const stick = new THREE.Mesh(pinStickGeo, this.sharedMaterials.woodLight);
+      stick.position.y = 0.34;
+      pw.add(stick);
+
+      const wheelPivot = new THREE.Group();
+      wheelPivot.position.set(0, 0.66, 0.032);
+      for (let b = 0; b < 4; b++) {
+        const a = (b / 4) * Math.PI * 2;
+        const arm = new THREE.Group();
+        arm.rotation.z = a;
+        const blade = new THREE.Mesh(bladeGeo, bladeMats[b]);
+        blade.position.set(0.032, 0.1, 0);
+        blade.rotation.y = 0.38;
+        arm.add(blade);
+        wheelPivot.add(arm);
+      }
+      const hub = new THREE.Mesh(hubGeo, this.sharedMaterials.paperWhite);
+      hub.position.z = 0.016;
+      wheelPivot.add(hub);
+      pw.add(wheelPivot);
+
+      summerGroup.add(pw);
+      this.summerPinwheels.push({ group: pw, wheelPivot, speed: ps.speed, phase: ps.phase });
+    }
+
+    // Bunter gestreifter Strandball bei (1.8, 0.28, 12.3)
+    const beachTex = this._trackTex(createBeachBallTexture());
+    const beachBallMat = new THREE.MeshStandardMaterial({
+      map: beachTex,
+      roughness: 0.34,
+      metalness: 0.04
+    });
+    const beachBall = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), beachBallMat);
+    beachBall.position.set(1.8, 0.28, 12.3);
+    summerGroup.add(beachBall);
+    this.summerBeachBall = beachBall;
+
+    setShadows(summerGroup, false, false);
+    summerGroup.visible = false;
+    this.summerTownGroup = summerGroup;
+    seasonRoot.add(summerGroup);
+
+    // --- D) HERBST: Raschel-Laubhaufen + 2 warm leuchtende Kinder-Papierlaternen (0 Extra-Lights!) ---
+    const autumnGroup = new THREE.Group();
+    autumnGroup.name = 'AutumnTownScene';
+
+    const leafColors = ['#d45437', '#eb8b34', '#f2c444', '#b24234'];
+    const leafMats = leafColors.map((hex) => this._makeFeltPhysical(hex, hex, false));
+
+    const leafPile = new THREE.Group();
+    leafPile.position.set(-0.5, 0.02, 12.4);
+    const moundSpots = [
+      [0, 0.11, 0, 0.62, 0.22, 0.52, 0],
+      [-0.36, 0.08, 0.16, 0.42, 0.15, 0.36, 1],
+      [0.38, 0.08, 0.12, 0.44, 0.16, 0.38, 2],
+      [-0.22, 0.12, -0.24, 0.38, 0.15, 0.34, 3],
+      [0.24, 0.11, -0.22, 0.38, 0.14, 0.35, 0]
+    ];
+    for (const [lx, ly, lz, sx, sy, sz, mIdx] of moundSpots) {
+      const mound = new THREE.Mesh(unitSphereGeo, leafMats[mIdx]);
+      mound.scale.set(sx, sy, sz);
+      mound.position.set(lx, ly, lz);
+      leafPile.add(mound);
+    }
+
+    // 5 raschelnde Herbstblätter oben auf dem Haufen
+    const rustleLeafGeo = new THREE.SphereGeometry(0.11, 7, 5);
+    const rustleSpots = [
+      [-0.28, 0.24, 0.18, 0.2, 1],
+      [0.05, 0.31, 0.04, 1.3, 2],
+      [0.32, 0.22, 0.14, 2.5, 0],
+      [-0.14, 0.26, -0.18, 3.7, 3],
+      [0.2, 0.25, -0.16, 4.9, 1]
+    ];
+    for (const [rx, ry, rz, ph, mIdx] of rustleSpots) {
+      const leaf = new THREE.Mesh(rustleLeafGeo, leafMats[mIdx]);
+      leaf.scale.set(1.15, 0.22, 0.85);
+      leaf.position.set(rx, ry, rz);
+      leafPile.add(leaf);
+      this.autumnRustleLeaves.push({ mesh: leaf, baseY: ry, phase: ph });
+    }
+    autumnGroup.add(leafPile);
+
+    // 2 warm leuchtende Kinder-Papierlaternen (nur warmes emissive + Glow-Sprite, 0 PointLights!)
+    const lanternPoleGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.88, 6);
+    const lanternArmGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.26, 5);
+    const lanternGlobeGeo = new THREE.SphereGeometry(0.135, 10, 8);
+    const lanternCapGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.025, 8);
+    const lanternGlowTex = this._trackTex(
+      createGlowSpriteTexture('rgba(255, 224, 130, 0.85)', 'rgba(255, 162, 64, 0.28)')
+    );
+
+    const lanternSpecs = [
+      { x: -2.4, z: 11.85, color: '#ffd466', emissive: '#ff9d2e', phase: 0.4 },
+      { x: 1.7, z: 11.85, color: '#ff9b54', emissive: '#ff6f24', phase: 2.1 }
+    ];
+    for (const ls of lanternSpecs) {
+      const lanGroup = new THREE.Group();
+      lanGroup.position.set(ls.x, -0.02, ls.z);
+
+      const pole = new THREE.Mesh(lanternPoleGeo, this.sharedMaterials.woodDark);
+      pole.position.y = 0.44;
+      const arm = new THREE.Mesh(lanternArmGeo, this.sharedMaterials.woodDark);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.set(0.11, 0.86, 0);
+      lanGroup.add(pole, arm);
+
+      const swingPivot = new THREE.Group();
+      swingPivot.position.set(0.22, 0.84, 0);
+
+      const globeMat = new THREE.MeshStandardMaterial({
+        color: ls.color,
+        emissive: ls.emissive,
+        emissiveIntensity: 1.65,
+        roughness: 0.55
+      });
+      const globe = new THREE.Mesh(lanternGlobeGeo, globeMat);
+      globe.scale.set(0.95, 1.16, 0.95);
+      globe.position.y = -0.18;
+      const capTop = new THREE.Mesh(lanternCapGeo, this.sharedMaterials.woodDark);
+      capTop.position.y = -0.03;
+      const capBot = new THREE.Mesh(lanternCapGeo, this.sharedMaterials.woodDark);
+      capBot.position.y = -0.33;
+
+      const glowMat = new THREE.SpriteMaterial({
+        map: lanternGlowTex,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const glow = new THREE.Sprite(glowMat);
+      glow.position.y = -0.18;
+      glow.scale.set(0.72, 0.72, 1);
+
+      swingPivot.add(globe, capTop, capBot, glow);
+      lanGroup.add(swingPivot);
+      lanGroup.visible = false;
+      autumnGroup.add(lanGroup);
+      this.autumnLanterns.push({ group: lanGroup, swingPivot, globeMat, glowMat, phase: ls.phase });
+    }
+
+    setShadows(autumnGroup, false, false);
+    autumnGroup.visible = false;
+    this.autumnTownGroup = autumnGroup;
+    seasonRoot.add(autumnGroup);
+
+    this.root.add(seasonRoot);
+  }
+
+  // -------------------------------------------------------------------------
   // Boden- & Brückenhöhen-Helfer (Fahrzeuge & Fußgänger fahren sauber ÜBER Brücken!)
   // -------------------------------------------------------------------------
 
@@ -4421,8 +5276,28 @@ export class NeighborhoodBuilder {
     return null;
   }
 
-  _syncPegDoll(rig, data, dt, time, isChild = false) {
+  _syncPegDoll(rig, data, dt, time, isChild = false, umbrellaActive = false) {
     if (!rig) return;
+
+    const updateUmbrella = (wantsUmbrella, holdArmL = true) => {
+      if (!rig.umbrella) return;
+      if (wantsUmbrella) {
+        rig.umbrella.visible = true;
+        const startScale = rig.umbrellaScale > 0.02 ? rig.umbrellaScale : 0.22;
+        rig.umbrellaScale = lerp(startScale, 1, Math.min(1, dt * 10));
+        rig.umbrella.scale.setScalar(rig.umbrellaScale);
+        rig.umbrella.rotation.z = -0.14 + Math.sin(time * 3.1 + rig.walkPhase) * 0.055;
+        rig.umbrella.rotation.x = -0.06 + Math.cos(time * 2.4 + rig.walkPhase) * 0.035;
+        if (holdArmL) {
+          rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.58, Math.min(1, dt * 10));
+          rig.armL.rotation.z = lerp(rig.armL.rotation.z, 0.14, Math.min(1, dt * 10));
+        }
+      } else {
+        rig.umbrella.visible = false;
+        rig.umbrellaScale = 0;
+        rig.umbrella.scale.setScalar(0.01);
+      }
+    };
 
     if (!data) {
       // Sanfte Fallback-Ruheanimation, falls noch kein State übergeben wurde
@@ -4431,6 +5306,7 @@ export class NeighborhoodBuilder {
       rig.bodyPivot.rotation.z = Math.sin(time * 1.4 + rig.walkPhase) * 0.025;
       rig.armL.rotation.z = 0.06;
       rig.armR.rotation.z = -0.06;
+      updateUmbrella(Boolean(umbrellaActive), true);
       return;
     }
 
@@ -4557,16 +5433,352 @@ export class NeighborhoodBuilder {
     }
 
     // Nachbarschafts-Überraschung sichtbar vor sich hertragen (Korb / Eis-Tablett / Blumenstrauß)!
+    let carryingGoodie = false;
     if (rig.goodieMesh) {
-      const carrying = data.carryingGoodie !== undefined ? Boolean(data.carryingGoodie) : stateStr !== 'leaving';
-      rig.goodieMesh.visible = carrying;
-      if (carrying) {
+      carryingGoodie = data.carryingGoodie !== undefined ? Boolean(data.carryingGoodie) : stateStr !== 'leaving';
+      rig.goodieMesh.visible = carryingGoodie;
+      if (carryingGoodie) {
         rig.goodieMesh.position.y = 0.51 + Math.sin(time * 5.2 + rig.walkPhase) * 0.02;
         if (!data.waving && !data.delighted) {
           rig.armL.rotation.x = -0.88;
           rig.armR.rotation.x = -0.88;
           rig.armL.rotation.z = -0.18;
           rig.armR.rotation.z = 0.18;
+        }
+      }
+    }
+
+    // Bunter 3D-Regenschirm bei Regen/Gewitter oder data.useUmbrella
+    const wantsUmbrella = Boolean(umbrellaActive || data.useUmbrella);
+    updateUmbrella(wantsUmbrella, !carryingGoodie && !data.delighted);
+  }
+
+  _syncRoofBird(data, dt, time) {
+    const rig = this.roofBirdRig;
+    if (!rig) return;
+    if (!data || !data.active) {
+      rig.group.visible = false;
+      rig.wasVisible = false;
+      return;
+    }
+
+    rig.group.visible = true;
+    const bx = typeof data.x === 'number' ? data.x : 0;
+    const by = typeof data.y === 'number' ? data.y : 4.2;
+    const bz = typeof data.z === 'number' ? data.z : 0;
+    rig.group.position.set(bx, by, bz);
+
+    const targetYaw = typeof data.yaw === 'number' ? data.yaw : rig.group.rotation.y;
+    rig.group.rotation.y = rig.wasVisible
+      ? lerpAngle(rig.group.rotation.y, targetYaw, Math.min(1, dt * 10))
+      : targetYaw;
+    rig.wasVisible = true;
+
+    const phase = String(data.phase || '').toLowerCase();
+    const isFlying =
+      phase === 'approaching' ||
+      phase === 'leaving' ||
+      phase === 'flying' ||
+      (typeof data.wingFlap === 'number' && data.wingFlap > 0.25);
+
+    if (isFlying) {
+      const flap = Math.sin(time * 28.0) * 1.15;
+      rig.wingLPivot.rotation.z = flap;
+      rig.wingRPivot.rotation.z = -flap;
+      rig.bodyPivot.position.y = Math.sin(time * 14.0) * 0.04;
+      rig.bodyPivot.rotation.x = 0.16;
+      rig.headPivot.rotation.set(-0.08, 0, 0);
+      rig.tailPivot.rotation.x = 0.18;
+    } else {
+      const chirping = Boolean(data.chirping);
+      rig.wingLPivot.rotation.z = 0.22 + (chirping ? Math.sin(time * 18.0) * 0.15 : 0);
+      rig.wingRPivot.rotation.z = -0.22 - (chirping ? Math.sin(time * 18.0) * 0.15 : 0);
+      rig.bodyPivot.position.y = chirping
+        ? Math.abs(Math.sin(time * 11.0)) * 0.07
+        : Math.abs(Math.sin(time * 3.2)) * 0.02;
+      rig.bodyPivot.rotation.x = 0;
+      rig.headPivot.rotation.z = chirping ? Math.sin(time * 7.5) * 0.28 : Math.sin(time * 1.8) * 0.12;
+      rig.headPivot.rotation.x = chirping
+        ? -0.16 + Math.sin(time * 16.0) * 0.14
+        : Math.sin(time * 1.4) * 0.06;
+      rig.headPivot.rotation.y = Math.sin(time * 2.1) * 0.34;
+      rig.tailPivot.rotation.x = 0.32 + Math.sin(time * (chirping ? 12.0 : 3.5)) * 0.12;
+    }
+  }
+
+  _syncStrayCat(data, dt, time) {
+    const rig = this.strayCatRig;
+    if (!rig) return;
+    if (!data || !data.active) {
+      rig.group.visible = false;
+      rig.wasVisible = false;
+      return;
+    }
+
+    rig.group.visible = true;
+    const cx = typeof data.x === 'number' ? data.x : 0;
+    const cz = typeof data.z === 'number' ? data.z : 6.4;
+    const surf = this._getSurfaceHeight(cx, cz, 0);
+    const movedDist = rig.wasVisible ? Math.hypot(cx - rig.lastX, cz - rig.lastZ) : 0;
+    rig.lastX = cx;
+    rig.lastZ = cz;
+
+    rig.group.position.set(cx, surf.y, cz);
+
+    const targetYaw = typeof data.yaw === 'number' ? data.yaw : rig.group.rotation.y;
+    rig.group.rotation.y = rig.wasVisible
+      ? lerpAngle(rig.group.rotation.y, targetYaw, Math.min(1, dt * 10))
+      : targetYaw;
+    rig.wasVisible = true;
+
+    const peeking = Boolean(data.peeking);
+    const isMoving = !peeking && ((typeof data.speed === 'number' && Math.abs(data.speed) > 0.05) || movedDist > 0.002);
+
+    if (peeking) {
+      rig.bodyPivot.position.y = lerp(rig.bodyPivot.position.y, Math.sin(time * 2.5) * 0.01, Math.min(1, dt * 8));
+      rig.legs.fl.rotation.x = lerp(rig.legs.fl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.fr.rotation.x = lerp(rig.legs.fr.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.bl.rotation.x = lerp(rig.legs.bl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.br.rotation.x = lerp(rig.legs.br.rotation.x, 0, Math.min(1, dt * 10));
+
+      // Neugierig Richtung Haus/Garten schauen
+      const toGardenYaw = Math.atan2(2.0 - cx, -1.0 - cz);
+      let relHeadYaw = ((toGardenYaw - rig.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (relHeadYaw < -Math.PI) relHeadYaw += Math.PI * 2;
+      rig.headPivot.rotation.y = lerp(
+        rig.headPivot.rotation.y,
+        clamp(relHeadYaw, -0.85, 0.85) + Math.sin(time * 2.2) * 0.08,
+        Math.min(1, dt * 8)
+      );
+      rig.headPivot.rotation.x = -0.1 + Math.sin(time * 3.0) * 0.05;
+      rig.tailPivot.rotation.z = Math.sin(time * 5.2) * 0.42;
+      rig.tailPivot.rotation.x = -0.25 + Math.sin(time * 2.6) * 0.08;
+    } else if (isMoving) {
+      rig.walkPhase += dt * 10.5;
+      const swing = Math.sin(rig.walkPhase) * 0.55;
+      rig.legs.fl.rotation.x = swing;
+      rig.legs.br.rotation.x = swing;
+      rig.legs.fr.rotation.x = -swing;
+      rig.legs.bl.rotation.x = -swing;
+      rig.bodyPivot.position.y = Math.abs(Math.sin(rig.walkPhase)) * 0.025;
+      rig.headPivot.rotation.y = lerp(rig.headPivot.rotation.y, Math.sin(time * 1.8) * 0.12, Math.min(1, dt * 8));
+      rig.headPivot.rotation.x = 0.02;
+      rig.tailPivot.rotation.z = Math.sin(time * 4.2) * 0.28;
+      rig.tailPivot.rotation.x = -0.35 + Math.sin(time * 2.5) * 0.1;
+    } else {
+      rig.bodyPivot.position.y = Math.sin(time * 2.1) * 0.01;
+      rig.legs.fl.rotation.x = lerp(rig.legs.fl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.fr.rotation.x = lerp(rig.legs.fr.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.bl.rotation.x = lerp(rig.legs.bl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.legs.br.rotation.x = lerp(rig.legs.br.rotation.x, 0, Math.min(1, dt * 10));
+      rig.headPivot.rotation.y = Math.sin(time * 1.3) * 0.22;
+      rig.headPivot.rotation.x = 0;
+      rig.tailPivot.rotation.z = Math.sin(time * 3.0) * 0.25;
+    }
+  }
+
+  _syncDogWalker(data, dt, time, umbrellaActive = false) {
+    const rig = this.dogWalkerRig;
+    if (!rig) return;
+    if (!data || !data.active) {
+      rig.group.visible = false;
+      rig.wasVisible = false;
+      return;
+    }
+
+    rig.group.visible = true;
+
+    // 1. Spaziergänger Karl (Peg-Doll + optionaler Regenschirm)
+    const walkerData = {
+      active: true,
+      visible: true,
+      x: typeof data.x === 'number' ? data.x : 0,
+      z: typeof data.z === 'number' ? data.z : 6.45,
+      yaw: typeof data.yaw === 'number' ? data.yaw : Math.PI / 2,
+      speed: typeof data.speed === 'number' ? data.speed : 0,
+      state: data.phase || 'walking',
+      useUmbrella: Boolean(data.useUmbrella)
+    };
+    if (!rig.wasVisible) {
+      rig.walkerRig.group.position.set(walkerData.x, this._getSurfaceHeight(walkerData.x, walkerData.z, 0).y, walkerData.z);
+      rig.walkerRig.group.rotation.y = walkerData.yaw;
+      rig.walkerRig.lastX = walkerData.x;
+      rig.walkerRig.lastZ = walkerData.z;
+    }
+    this._syncPegDoll(rig.walkerRig, walkerData, dt, time, false, umbrellaActive || Boolean(data.useUmbrella));
+    // Rechten Arm leicht nach vorne zum Halten der Hundeleine
+    rig.walkerRig.armR.rotation.x = lerp(rig.walkerRig.armR.rotation.x, -0.45, Math.min(1, dt * 10));
+
+    // 2. Hund Bello positionieren & animieren
+    const dx = typeof data.dogX === 'number' ? data.dogX : walkerData.x + 0.9;
+    const dz = typeof data.dogZ === 'number' ? data.dogZ : walkerData.z + 0.35;
+    const dSurf = this._getSurfaceHeight(dx, dz, 0);
+    const dogMoved = rig.wasVisible ? Math.hypot(dx - rig.lastDogX, dz - rig.lastDogZ) : 0;
+    rig.lastDogX = dx;
+    rig.lastDogZ = dz;
+
+    rig.dogGroup.position.set(dx, dSurf.y, dz);
+    const dogYaw = typeof data.dogYaw === 'number' ? data.dogYaw : walkerData.yaw;
+    rig.dogGroup.rotation.y = rig.wasVisible
+      ? lerpAngle(rig.dogGroup.rotation.y, dogYaw, Math.min(1, dt * 10))
+      : dogYaw;
+    rig.wasVisible = true;
+
+    const barking = Boolean(data.barking);
+    const wagging = Boolean(data.wagging || barking);
+    const dogMoving = !barking && ((typeof data.speed === 'number' && Math.abs(data.speed) > 0.05) || dogMoved > 0.002);
+
+    let jumpY = 0;
+    if (barking) {
+      // Freudiges Hochhüpfen, Kopf-Nicken beim Bellen & Turbo-Schwanzwedeln!
+      jumpY = Math.abs(Math.sin(time * 13.0)) * 0.18;
+      rig.dogBodyPivot.position.y = jumpY;
+      rig.dogBodyPivot.rotation.x = -0.14 - Math.abs(Math.sin(time * 13.0)) * 0.14;
+      rig.dogHeadPivot.rotation.x = -0.22 + Math.sin(time * 22.0) * 0.24;
+      rig.dogHeadPivot.rotation.y = Math.sin(time * 5.0) * 0.14;
+      rig.dogTailPivot.rotation.z = Math.sin(time * 26.0) * 0.62;
+      rig.dogLegs.fl.rotation.x = -0.35 - Math.abs(Math.sin(time * 13.0)) * 0.25;
+      rig.dogLegs.fr.rotation.x = -0.35 - Math.abs(Math.sin(time * 13.0)) * 0.25;
+      rig.dogLegs.bl.rotation.x = 0.2;
+      rig.dogLegs.br.rotation.x = 0.2;
+    } else if (dogMoving) {
+      rig.dogWalkPhase += dt * 12.0;
+      const swing = Math.sin(rig.dogWalkPhase) * 0.58;
+      jumpY = Math.abs(Math.sin(rig.dogWalkPhase)) * 0.045;
+      rig.dogBodyPivot.position.y = jumpY;
+      rig.dogBodyPivot.rotation.x = lerp(rig.dogBodyPivot.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogHeadPivot.rotation.x = Math.sin(rig.dogWalkPhase * 0.5) * 0.07;
+      rig.dogHeadPivot.rotation.y = Math.sin(time * 2.2) * 0.14;
+      rig.dogLegs.fl.rotation.x = swing;
+      rig.dogLegs.br.rotation.x = swing;
+      rig.dogLegs.fr.rotation.x = -swing;
+      rig.dogLegs.bl.rotation.x = -swing;
+      rig.dogTailPivot.rotation.z = Math.sin(time * (wagging ? 18.0 : 9.0)) * (wagging ? 0.52 : 0.34);
+    } else {
+      rig.dogBodyPivot.position.y = Math.sin(time * 2.6) * 0.012;
+      rig.dogBodyPivot.rotation.x = lerp(rig.dogBodyPivot.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogHeadPivot.rotation.x = Math.sin(time * 1.9) * 0.06;
+      rig.dogHeadPivot.rotation.y = Math.sin(time * 1.5) * 0.22;
+      rig.dogLegs.fl.rotation.x = lerp(rig.dogLegs.fl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogLegs.fr.rotation.x = lerp(rig.dogLegs.fr.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogLegs.bl.rotation.x = lerp(rig.dogLegs.bl.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogLegs.br.rotation.x = lerp(rig.dogLegs.br.rotation.x, 0, Math.min(1, dt * 10));
+      rig.dogTailPivot.rotation.z = Math.sin(time * (wagging ? 16.0 : 6.0)) * (wagging ? 0.48 : 0.26);
+    }
+
+    // 3. Sichtbare 3D-Leine dynamisch zwischen rechter Hand des Spaziergängers & rotem Halsband verbinden
+    const wPos = rig.walkerRig.group.position;
+    const wYaw = rig.walkerRig.group.rotation.y;
+    const wSin = Math.sin(wYaw);
+    const wCos = Math.cos(wYaw);
+    const handLocalX = 0.27;
+    const handLocalY = 0.5 + rig.walkerRig.bodyPivot.position.y;
+    const handLocalZ = 0.16;
+    this._leashScratchA.set(
+      wPos.x + handLocalX * wCos + handLocalZ * wSin,
+      wPos.y + handLocalY,
+      wPos.z - handLocalX * wSin + handLocalZ * wCos
+    );
+
+    const dPos = rig.dogGroup.position;
+    const dYaw = rig.dogGroup.rotation.y;
+    const dSin = Math.sin(dYaw);
+    const dCos = Math.cos(dYaw);
+    const collarLocalZ = 0.16;
+    this._leashScratchB.set(
+      dPos.x + collarLocalZ * dSin,
+      dPos.y + 0.31 + jumpY,
+      dPos.z + collarLocalZ * dCos
+    );
+
+    rig.leashMesh.position.copy(this._leashScratchA);
+    rig.leashMesh.lookAt(this._leashScratchB);
+    const leashDist = this._leashScratchA.distanceTo(this._leashScratchB);
+    rig.leashMesh.scale.set(1, 1, Math.max(0.05, leashDist));
+  }
+
+  _syncSeasonalTownScenes(seasonScene, dt, time, eveningFactor = 0) {
+    const activeSeason = seasonScene?.season || this.currentSeason;
+    const enabled = seasonScene ? seasonScene.active !== false : true;
+
+    const showWinter = enabled && activeSeason === 'winter';
+    const showSpring = enabled && activeSeason === 'spring';
+    const showSummer = enabled && activeSeason === 'summer';
+    const showAutumn = enabled && activeSeason === 'autumn';
+
+    if (this.winterTownGroup) this.winterTownGroup.visible = showWinter;
+    if (this.springTownGroup) this.springTownGroup.visible = showSpring;
+    if (this.summerTownGroup) this.summerTownGroup.visible = showSummer;
+    if (this.autumnTownGroup) this.autumnTownGroup.visible = showAutumn;
+
+    // Winter: Schneeball-Spiel-Kinder + 3 fliegende Parabel-Schneebälle
+    if (showWinter) {
+      const kidsActive = seasonScene?.kidsActive !== false;
+      for (const kid of this.winterTownKids) {
+        kid.group.visible = kidsActive;
+        if (kidsActive) {
+          kid.pivot.position.y = Math.abs(Math.sin(time * 6.4 + kid.phase)) * 0.085;
+          kid.pivot.rotation.z = Math.sin(time * 3.2 + kid.phase) * 0.08;
+          kid.armThrow.rotation.x = -0.95 + Math.sin(time * 5.6 + kid.phase) * 1.05;
+        }
+      }
+      const snowballs = Array.isArray(seasonScene?.snowballs) ? seasonScene.snowballs : [];
+      for (let i = 0; i < this.seasonTownSnowballs.length; i++) {
+        const ball = this.seasonTownSnowballs[i];
+        const sb = snowballs[i];
+        if (sb && typeof sb.progress === 'number' && Number.isFinite(sb.progress)) {
+          const p = clamp(sb.progress, 0, 1);
+          const x = lerp(sb.fromX ?? -4.0, sb.toX ?? 2.2, p);
+          const z = lerp(sb.fromZ ?? 12.6, sb.toZ ?? 12.5, p);
+          const y = 0.7 + Math.sin(p * Math.PI) * 1.45;
+          ball.position.set(x, y, z);
+          ball.visible = true;
+        } else {
+          ball.visible = false;
+        }
+      }
+    } else {
+      for (const ball of this.seasonTownSnowballs) {
+        ball.visible = false;
+      }
+    }
+
+    // Frühling: 3 sanft wippende Blüten-Kranz-Stände
+    if (showSpring) {
+      for (const st of this.springFlowerStands) {
+        st.group.rotation.z = Math.sin(time * 1.85 + st.phase) * 0.065;
+        st.group.rotation.x = Math.cos(time * 1.4 + st.phase) * 0.035;
+      }
+    }
+
+    // Sommer: 3 drehende Windrädchen + wippender Strandball
+    if (showSummer) {
+      for (const pw of this.summerPinwheels) {
+        pw.wheelPivot.rotation.z -= dt * pw.speed;
+        pw.group.rotation.z = Math.sin(time * 1.7 + pw.phase) * 0.04;
+      }
+      if (this.summerBeachBall) {
+        this.summerBeachBall.position.y = 0.28 + Math.abs(Math.sin(time * 2.1)) * 0.045;
+        this.summerBeachBall.rotation.y += dt * 0.45;
+        this.summerBeachBall.rotation.z = Math.sin(time * 1.6) * 0.14;
+      }
+    }
+
+    // Herbst: Raschel-Laubhaufen + abendliche Kinder-Papierlaternen (0 Extra-Lights!)
+    if (showAutumn) {
+      for (const rl of this.autumnRustleLeaves) {
+        rl.mesh.position.y = rl.baseY + Math.sin(time * 3.4 + rl.phase) * 0.018;
+        rl.mesh.rotation.z = Math.sin(time * 2.8 + rl.phase) * 0.16;
+      }
+      const lanternWalk = Boolean(seasonScene?.lanternWalk);
+      for (const lan of this.autumnLanterns) {
+        lan.group.visible = lanternWalk;
+        if (lanternWalk) {
+          lan.swingPivot.rotation.z = Math.sin(time * 2.2 + lan.phase) * 0.12;
+          const pulse = 0.9 + Math.sin(time * 4.2 + lan.phase) * 0.1;
+          const boost = Math.max(0.85, eveningFactor);
+          lan.globeMat.emissiveIntensity = 1.45 * boost * pulse;
+          lan.glowMat.opacity = 0.65 * boost * pulse;
         }
       }
     }
@@ -4794,7 +6006,10 @@ export class NeighborhoodBuilder {
       win.mat.emissiveIntensity = lerp(win.baseIntensity, win.maxIntensity, eveningFactor);
     }
 
-    // 5. Stop-Motion-Figuren & Fahrzeuge synchronisieren
+    // 5. Stop-Motion-Figuren, Fahrzeuge, Regenschirme & lebendige Stadt-Ereignisse synchronisieren
+    const umbrellaActive =
+      Boolean(neighborhoodState?.umbrellaActive) || weather === 'rain' || weather === 'storm';
+
     if (neighborhoodState) {
       const visitorsSrc =
         neighborhoodState.visitors || neighborhoodState.kids || neighborhoodState.children || null;
@@ -4817,7 +6032,7 @@ export class NeighborhoodBuilder {
           // Wenn State eine aktive Besucher-Liste führt und das Kind nicht darin steht -> ausblenden
           rig.group.visible = false;
         } else {
-          this._syncPegDoll(rig, data, safeDt, t, true);
+          this._syncPegDoll(rig, data, safeDt, t, true, umbrellaActive);
         }
       }
 
@@ -4828,12 +6043,12 @@ export class NeighborhoodBuilder {
         this._findEntry(visitorsSrc, 'mailman') ||
         null;
       if (mailData) {
-        this._syncPegDoll(this.mailmanRig, mailData, safeDt, t, false);
+        this._syncPegDoll(this.mailmanRig, mailData, safeDt, t, false, umbrellaActive);
       } else if ('mailman' in neighborhoodState || npcsSrc) {
         this.mailmanRig.group.visible = false;
       }
 
-      // Spaziergänger (clara, otto)
+      // Spaziergänger (clara, otto, bruno, bella, liesl)
       for (const [id, rig] of this.strollersMap.entries()) {
         const data =
           this._findEntry(npcsSrc, id) ||
@@ -4843,7 +6058,7 @@ export class NeighborhoodBuilder {
         if (npcsSrc && !data) {
           rig.group.visible = false;
         } else {
-          this._syncPegDoll(rig, data, safeDt, t, false);
+          this._syncPegDoll(rig, data, safeDt, t, false, umbrellaActive);
         }
       }
 
@@ -4859,20 +6074,27 @@ export class NeighborhoodBuilder {
         this._findEntry(vehiclesSrc, 'car') ||
         null;
       this._syncVehicle(this.carRig, carData, safeDt, t, eveningFactor, true);
+
+      // Lebendige Stadt-Ereignisse & Jahreszeiten-Szenen
+      this._syncRoofBird(neighborhoodState.roofBird, safeDt, t);
+      this._syncStrayCat(neighborhoodState.strayCat, safeDt, t);
+      this._syncDogWalker(neighborhoodState.dogWalker, safeDt, t, umbrellaActive);
+      this._syncSeasonalTownScenes(neighborhoodState.seasonScene, safeDt, t, eveningFactor);
     } else {
       // Sanfter autonomer Cozy-Fallback, falls neighborhoodState (noch) null/undefined ist
       for (const rig of this.childrenMap.values()) {
-        this._syncPegDoll(rig, null, safeDt, t, true);
+        this._syncPegDoll(rig, null, safeDt, t, true, umbrellaActive);
       }
-      this._syncPegDoll(this.mailmanRig, null, safeDt, t, false);
+      this._syncPegDoll(this.mailmanRig, null, safeDt, t, false, umbrellaActive);
       this._syncPegDoll(
         this.strollersMap.get('otto'),
         { x: -7.8, z: 5.98, rotY: 0, state: 'sitting', visible: true },
         safeDt,
         t,
-        false
+        false,
+        umbrellaActive
       );
-      this._syncPegDoll(this.strollersMap.get('clara'), null, safeDt, t, false);
+      this._syncPegDoll(this.strollersMap.get('clara'), null, safeDt, t, false, umbrellaActive);
 
       // Sanfte Ambient-Fahrt auf der Schnurr-Allee
       const bikeX = -26 + ((t * 2.2) % 58);
@@ -4893,6 +6115,11 @@ export class NeighborhoodBuilder {
         eveningFactor,
         true
       );
+
+      this._syncRoofBird(null, safeDt, t);
+      this._syncStrayCat(null, safeDt, t);
+      this._syncDogWalker(null, safeDt, t, umbrellaActive);
+      this._syncSeasonalTownScenes(null, safeDt, t, eveningFactor);
     }
   }
 
@@ -4914,6 +6141,15 @@ export class NeighborhoodBuilder {
       if (rig && rig.group && rig.group.visible) {
         list.push(rig.group);
       }
+    }
+    if (this.roofBirdRig && this.roofBirdRig.group && this.roofBirdRig.group.visible) {
+      list.push(this.roofBirdRig.group);
+    }
+    if (this.strayCatRig && this.strayCatRig.group && this.strayCatRig.group.visible) {
+      list.push(this.strayCatRig.group);
+    }
+    if (this.dogWalkerRig && this.dogWalkerRig.group && this.dogWalkerRig.group.visible && this.dogWalkerRig.dogGroup) {
+      list.push(this.dogWalkerRig.dogGroup);
     }
     return list;
   }
@@ -4937,6 +6173,16 @@ export class NeighborhoodBuilder {
       if (rig && rig.group && rig.group.visible) {
         targets.push(rig.group);
       }
+    }
+    if (this.roofBirdRig && this.roofBirdRig.group && this.roofBirdRig.group.visible) {
+      targets.push(this.roofBirdRig.group);
+    }
+    if (this.strayCatRig && this.strayCatRig.group && this.strayCatRig.group.visible) {
+      targets.push(this.strayCatRig.group);
+    }
+    if (this.dogWalkerRig && this.dogWalkerRig.group && this.dogWalkerRig.group.visible) {
+      if (this.dogWalkerRig.walkerRig?.group) targets.push(this.dogWalkerRig.walkerRig.group);
+      if (this.dogWalkerRig.dogGroup) targets.push(this.dogWalkerRig.dogGroup);
     }
     return targets;
   }
@@ -5130,6 +6376,11 @@ export class NeighborhoodBuilder {
     for (const sn of this.winterSnowMeshes) {
       if (sn) sn.visible = isWinter;
     }
+
+    if (this.winterTownGroup) this.winterTownGroup.visible = valid === 'winter';
+    if (this.springTownGroup) this.springTownGroup.visible = valid === 'spring';
+    if (this.summerTownGroup) this.summerTownGroup.visible = valid === 'summer';
+    if (this.autumnTownGroup) this.autumnTownGroup.visible = valid === 'autumn';
   }
 
   dispose() {
@@ -5177,6 +6428,16 @@ export class NeighborhoodBuilder {
     this.valleyWaterShimmers.length = 0;
     this.valleyReeds.length = 0;
     this.winterSnowMeshes.length = 0;
+    this.interactables.length = 0;
+    this.winterTownKids.length = 0;
+    this.seasonTownSnowballs.length = 0;
+    this.springFlowerStands.length = 0;
+    this.summerPinwheels.length = 0;
+    this.autumnRustleLeaves.length = 0;
+    this.autumnLanterns.length = 0;
+    if (this.umbrellaShared?.canopyMats) {
+      this.umbrellaShared.canopyMats.clear();
+    }
     this.childrenMap.clear();
     this.strollersMap.clear();
   }

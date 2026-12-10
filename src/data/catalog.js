@@ -790,6 +790,57 @@ export const SHOP_ITEMS = [
     allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
     desc: 'Rustikale Holz-Laterne mit warmem Bernstein-Schein für gemütliche Abende.'
   },
+  // 4 neue Küsten-Villa- & Strand-DIY-Möbel
+  {
+    id: 'coastalStripedRug',
+    name: 'Küsten-Streifenteppich',
+    category: 'furniture',
+    topic: 'nap',
+    icon: '🌊',
+    price: 115,
+    currency: 'coins',
+    radius: 0.5,
+    walkable: true,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier'],
+    desc: 'Sonniger blau-weiß gestreifter Strand-Teppich – begehbar und wie frisch aus der Küsten-Villa!'
+  },
+  {
+    id: 'shellCradleBed',
+    name: 'Muschel-Kuschelbett',
+    category: 'furniture',
+    topic: 'nap',
+    icon: '🐚',
+    price: 135,
+    currency: 'coins',
+    radius: 0.48,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Perlmuttschimmernde Riesen-Muschel mit weichem Meeres-Kissen für süße Strand-Träume.'
+  },
+  {
+    id: 'lighthouseLamp',
+    name: 'Mini-Leuchtturm-Lampe',
+    category: 'furniture',
+    topic: 'cozy',
+    icon: '🗼',
+    price: 125,
+    currency: 'coins',
+    radius: 0.34,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Rot-weiß gestreifte Leuchtturm-Stehlampe mit warmem Küsten-Licht für gemütliche Abende.'
+  },
+  {
+    id: 'shellWindChime',
+    name: 'Muschel-Korallen-Ständer',
+    category: 'furniture',
+    craftOnly: true,
+    topic: 'cozy',
+    icon: '🐚',
+    price: 95,
+    currency: 'coins',
+    radius: 0.42,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Maritimer Holz-Ständer mit glitzernden Strand-Muscheln & Korallen – exklusiv aus der Strand-Muschel-Box gebastelt!'
+  },
   // Tier-Accessoires (direkt in 3D tragbar!)
   {
     id: 'bandanaRed',
@@ -867,6 +918,23 @@ export const FOREST_CABIN_STARTER_FURNITURE = [
   { uid: 'cabin-cushions', itemId: 'loftCushions', room: 'loft', x: -7.0, z: 1.25, rot: 0.15 },
   { uid: 'cabin-garden-liege', itemId: 'gardenSwing', room: 'garden', x: 9.4, z: -1.95, rot: 0.25 },
   { uid: 'cabin-garden-lantern', itemId: 'forestLanternStand', room: 'garden', x: 8.6, z: 1.5, rot: 0 }
+];
+
+// Start-Möbel beim allerersten Einzug in die Küsten-Villa „Leuchtturm-Blick“
+// (12 kollisionsfreie maritime Starter-Möbel, weit weg von Treppe, Türen & Teich)
+export const COASTAL_VILLA_STARTER_FURNITURE = [
+  { uid: 'villa-rug', itemId: 'coastalStripedRug', room: 'living', x: -5.5, z: 0.55, rot: 0 },
+  { uid: 'villa-couch', itemId: 'plushCouch', room: 'living', x: -7.1, z: -2.25, rot: 0.15 },
+  { uid: 'villa-bed', itemId: 'shellCradleBed', room: 'living', x: -8.3, z: 1.45, rot: 0.3 },
+  { uid: 'villa-lamp', itemId: 'lighthouseLamp', room: 'living', x: -9.2, z: -0.9, rot: 0 },
+  { uid: 'villa-box', itemId: 'cardboardBox', room: 'living', x: -4.2, z: 1.2, rot: -0.25 },
+  { uid: 'villa-herb', itemId: 'herbTable', room: 'kitchen', x: 0.2, z: -2.1, rot: 0 },
+  { uid: 'villa-kitchen-bed', itemId: 'shellCradleBed', room: 'kitchen', x: 4.4, z: 1.65, rot: -0.3 },
+  { uid: 'villa-scratch', itemId: 'scratchTower', room: 'loft', x: -6.85, z: -1.45, rot: 0.1 },
+  { uid: 'villa-tent', itemId: 'loftTent', room: 'loft', x: 3.15, z: -0.95, rot: 0 },
+  { uid: 'villa-cushions', itemId: 'loftCushions', room: 'loft', x: -7.0, z: 1.25, rot: 0.15 },
+  { uid: 'villa-garden-liege', itemId: 'gardenSwing', room: 'garden', x: 9.4, z: -1.95, rot: 0.25 },
+  { uid: 'villa-garden-lamp', itemId: 'lighthouseLamp', room: 'garden', x: 8.6, z: 1.5, rot: 0 }
 ];
 
 // Charmante laufende Wünsche / Aufgaben (Quests) für ständige Belohnungen
@@ -1320,7 +1388,10 @@ export const STICKERS = [
   { id: 'bakery_buddy', category: 'world', icon: '🥐', title: 'Kleine Bäcker-Pfote', hint: 'Deinen ersten gemeinsamen Ausflug in die Bäckerei Krümel erlebt!', rewardCoins: 20, rewardBells: 0 },
   { id: 'salon_star', category: 'world', icon: '✂️', title: 'Salon-Star', hint: 'Einen fröhlichen Wohlfühl-Besuch im Pfoten-Salon „Locke & Glanz“ erlebt!', rewardCoins: 24, rewardBells: 0 },
   { id: 'forest_explorer', category: 'world', icon: '🌲', title: 'Wald-Entdecker', hint: 'Gemeinsam den geheimnisvollen Flüsterwald & Bachlauf erkundet!', rewardCoins: 26, rewardBells: 0 },
-  { id: 'cabin_mover', category: 'world', icon: '🚚', title: 'Traumhaus-Umzug', hint: 'Ins gemütliche Wald-Blockhaus „Moosbach“ eingezogen!', rewardCoins: 35, rewardBells: 1 }
+  { id: 'cabin_mover', category: 'world', icon: '🚚', title: 'Traumhaus-Umzug', hint: 'Ins gemütliche Wald-Blockhaus „Moosbach“ eingezogen!', rewardCoins: 35, rewardBells: 1 },
+  { id: 'beach_buddy', category: 'world', icon: '🏖️', title: 'Strand-Pirat', hint: 'Einen sonnigen Ausflug an den Sonnen-Strand & Eis-Steg erlebt!', rewardCoins: 28, rewardBells: 0 },
+  { id: 'coastal_dreamer', category: 'world', icon: '🌊', title: 'Küsten-Traum', hint: 'In die sonnige Küsten-Villa „Leuchtturm-Blick“ eingezogen!', rewardCoins: 45, rewardBells: 1 },
+  { id: 'friendly_guest', category: 'world', icon: '🤝', title: 'Herzens-Gast', hint: 'Mit deinem Begleit-Tier ein Freundeshaus besucht & Spuren hinterlassen!', rewardCoins: 30, rewardBells: 1 }
 ];
 
 // 4 dynamische Überraschungs-Events im Haus & Garten
@@ -1937,7 +2008,7 @@ export const PHOTO_COMMISSIONS = [
   }
 ];
 
-// 2 voll spielbare Häuser (Mehr-Häuser-System mit getrennten Möbel-Layouts & Raum-Kapazitätsbonus)
+// 3 voll spielbare Häuser (Mehr-Häuser-System mit getrennten Möbel-Layouts & Raum-Kapazitätsbonus)
 export const HOUSES = [
   {
     id: 'home',
@@ -1962,10 +2033,22 @@ export const HOUSES = [
     extraFurnitureSlots: 2,
     accent: '#8c6239',
     defaultRoomStyles: { living: 'woodland', kitchen: 'woodland', loft: 'woodland' }
+  },
+  {
+    id: 'coastalVilla',
+    name: 'Küsten-Villa „Leuchtturm-Blick“',
+    shortName: 'Küsten-Villa',
+    icon: '🌊',
+    subtitle: 'Sonnige Strand-Villa am Meer mit Leuchtturm, Segelbooten & +3 Möbelplätzen je Raum!',
+    minHouseLevel: 5,
+    unlockCost: 1800,
+    extraFurnitureSlots: 3,
+    accent: '#3d99c7',
+    defaultRoomStyles: { living: 'ocean', kitchen: 'ocean', loft: 'ocean' }
   }
 ];
 
-// 6 liebevolle Weltkarten-Orte für „Schnurr & Wusel 2.0“ (Zuhause, Ausflüge, weitere Häuser & Besuche)
+// 8 voll spielbare Weltkarten-Orte für „Schnurr & Wusel 2.0“ (Zuhause, Ausflüge, weitere Häuser & Besuche)
 export const WORLD_LOCATIONS = [
   {
     id: 'home',
@@ -2018,6 +2101,19 @@ export const WORLD_LOCATIONS = [
     souvenirId: 'forestTreasurePouch'
   },
   {
+    id: 'beach',
+    kind: 'outing',
+    name: 'Sonnen-Strand & Eis-Steg',
+    shortName: 'Strand',
+    icon: '🏖️',
+    subtitle: 'Sandburg bauen, Muscheln sammeln, Krabbe, Möwe & Eis mit Bella!',
+    playable: true,
+    minHouseLevel: 3,
+    rewardHint: '32–52 🪙 · 🐚 Muschel-Box',
+    accent: '#3ca7d8',
+    souvenirId: 'beachShellBox'
+  },
+  {
     id: 'forestCabin',
     kind: 'house',
     name: 'Wald-Blockhaus „Moosbach“',
@@ -2031,15 +2127,28 @@ export const WORLD_LOCATIONS = [
     accent: '#8c6239'
   },
   {
+    id: 'coastalVilla',
+    kind: 'house',
+    name: 'Küsten-Villa „Leuchtturm-Blick“',
+    shortName: 'Küsten-Villa',
+    icon: '🌊',
+    subtitle: 'Sonnige Strand-Villa am Meer mit Leuchtturm & +3 Möbelplätzen je Raum!',
+    playable: true,
+    minHouseLevel: 5,
+    unlockCost: 1800,
+    rewardHint: '+3 Möbelplätze/Raum · 🗼 Leuchtturm',
+    accent: '#3d99c7'
+  },
+  {
     id: 'visitFriend',
     kind: 'social',
     name: 'Freunde besuchen',
     shortName: 'Besuche',
     icon: '🤝',
-    subtitle: 'Reise per geheimem Haus-Code mit deinem Tier zu Freunden (Phase 4)',
-    playable: false,
-    comingPhase: 4,
-    minHouseLevel: 2,
+    subtitle: 'Besuche Freunde mit deinem Begleit-Tier, gieße Blumen & knipse gemeinsame Fotos!',
+    playable: true,
+    minHouseLevel: 1,
+    rewardHint: '26–44 🪙 · 💕 Freundschaft',
     accent: '#6b9be0'
   }
 ];
@@ -2075,10 +2184,20 @@ export const SOUVENIRS = [
     happinessBoost: 0.24,
     playBoost: 0.28,
     bondBoost: 3.5
+  },
+  {
+    id: 'beachShellBox',
+    name: 'Strand-Muschel-Box',
+    icon: '🐚',
+    fromLocation: 'beach',
+    desc: 'Glitzernde Muscheln & Meeresbrise für daheim – oder bastle einen Muschel-Korallen-Ständer!',
+    happinessBoost: 0.25,
+    playBoost: 0.26,
+    bondBoost: 3.8
   }
 ];
 
-// 3 klare 1-Souvenir-DIY-Bastelrezepte für exklusive Ausflugs-Möbel
+// 4 klare 1-Souvenir-DIY-Bastelrezepte für exklusive Ausflugs-Möbel
 export const DIY_RECIPES = [
   {
     id: 'craft_bakery_display',
@@ -2109,5 +2228,66 @@ export const DIY_RECIPES = [
     souvenirCount: 1,
     coins: 25,
     desc: 'Gemütliche Glas-Kuppel mit Filz-Moos, Mini-Pilzen & warmen Glühwürmchen!'
+  },
+  {
+    id: 'craft_shell_chime',
+    itemId: 'shellWindChime',
+    name: 'Muschel-Korallen-Ständer',
+    icon: '🐚',
+    souvenirId: 'beachShellBox',
+    souvenirCount: 1,
+    coins: 25,
+    desc: 'Maritimer Holz-Ständer mit glitzernden Strand-Muscheln & Korallen!'
   }
+];
+
+// 3 liebevolle, sofort besuchbare Nachbar-Freundeshäuser (inkl. Haus-Codes & Gastgeber-Tiere)
+export const FRIEND_HOUSES = [
+  {
+    id: 'friend_lena',
+    code: 'PFOTE-1024',
+    ownerName: 'Lena',
+    houseName: 'Lenas Sonnen-Haus',
+    icon: '🎀',
+    houseTheme: 'home',
+    accent: '#f08aa8',
+    hostPets: [
+      { id: 'host_lilly', name: 'Lilly', species: 'cat', coat: '#f7d5a8', coat2: '#ffffff', earInner: '#f4a4b8', accessory: 'flowerCrown' },
+      { id: 'host_hoppel', name: 'Hoppel', species: 'rabbit', coat: '#e8d8c8', coat2: '#ffffff', earInner: '#f2b2bf', accessory: 'bow' }
+    ]
+  },
+  {
+    id: 'friend_emil',
+    code: 'PFOTE-2048',
+    ownerName: 'Opa Emil',
+    houseName: 'Opa Emils Wald-Hütte',
+    icon: '🪵',
+    houseTheme: 'forestCabin',
+    accent: '#8c6239',
+    hostPets: [
+      { id: 'host_bello', name: 'Bello', species: 'dog', coat: '#c9884c', coat2: '#f5dfc1', earInner: '#d48b7a', accessory: 'scarf' },
+      { id: 'host_kruemel', name: 'Krümel', species: 'hamster', coat: '#e6b46c', coat2: '#fff4e0', earInner: '#f0a6b4', accessory: null }
+    ]
+  },
+  {
+    id: 'friend_bella',
+    code: 'PFOTE-3072',
+    ownerName: 'Eis-Bella',
+    houseName: 'Bellas Küsten-Villa',
+    icon: '🌊',
+    houseTheme: 'coastalVilla',
+    accent: '#3d99c7',
+    hostPets: [
+      { id: 'host_nori', name: 'Nori', species: 'cat', coat: '#6e7684', coat2: '#f0f2f5', earInner: '#e8a2b2', accessory: 'sunglasses' },
+      { id: 'host_kiwi', name: 'Kiwi', species: 'bird', coat: '#6bc47f', coat2: '#f7e56b', earInner: '#f2b857', accessory: 'crown' }
+    ]
+  }
+];
+
+// 4 kindersichere vorgefertigte Gästebuch-Botschaften für Freundes-Besuche
+export const GUESTBOOK_STICKERS = [
+  { id: 'gb_pretty', icon: '💕', text: 'Wunderschönes Haus!' },
+  { id: 'gb_cute', icon: '🐾', text: 'Deine Tiere sind so süß!' },
+  { id: 'gb_play', icon: '🎉', text: 'Danke fürs tolle Spielen!' },
+  { id: 'gb_soon', icon: '🌟', text: 'Bis ganz bald!' }
 ];

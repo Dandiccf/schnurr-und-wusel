@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { ROOMS } from '../../data/catalog.js?v=33';
+import { ROOMS } from '../../data/catalog.js?v=34';
 import { createFeltTexture } from '../textures.js';
 import {
   ITEM_MAP,
@@ -8,7 +8,7 @@ import {
   disposeObject3D,
   createRoundedRectShape,
   createSkyGlowTexture
-} from './houseHelpers.js?v=33';
+} from './houseHelpers.js?v=34';
 
 /**
  * Handgewebte Chalet-Teppich-Textur (Creme, Terrakotta & Tannengrün mit gesticktem Zierstich-Rand).
@@ -117,6 +117,74 @@ function createTreeSliceRingsTexture() {
     ctx.ellipse(c, c, r, r * 0.96, 0.2, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Handgewebte maritime Streifen-Teppich-Textur (Marineblau, Creme & warmer Sand mit Webstruktur).
+ */
+function createCoastalStripedRugTexture() {
+  if (typeof document === 'undefined') return null;
+  const w = 384;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Warmer Creme-Baumwollgrund
+  ctx.fillStyle = '#f6efe0';
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontale maritime Streifenbänder (Marineblau, Sand, Creme & zartes Meerblau)
+  const bands = [
+    { y: 0, h: 24, col: '#2f5680' },
+    { y: 24, h: 12, col: '#f6efe0' },
+    { y: 36, h: 16, col: '#decba8' },
+    { y: 52, h: 14, col: '#f6efe0' },
+    { y: 66, h: 10, col: '#7db4c2' },
+    { y: 76, h: 14, col: '#f6efe0' },
+    { y: 90, h: 26, col: '#345e8a' },
+    { y: 116, h: 24, col: '#e5d4b4' },
+    { y: 140, h: 26, col: '#345e8a' },
+    { y: 166, h: 14, col: '#f6efe0' },
+    { y: 180, h: 10, col: '#7db4c2' },
+    { y: 190, h: 14, col: '#f6efe0' },
+    { y: 204, h: 16, col: '#decba8' },
+    { y: 220, h: 12, col: '#f6efe0' },
+    { y: 232, h: 24, col: '#2f5680' }
+  ];
+  for (const b of bands) {
+    ctx.fillStyle = b.col;
+    ctx.fillRect(0, b.y, w, b.h);
+  }
+
+  // Feine Kreuz-Webstruktur für haptische Stop-Motion-Textil-Optik
+  for (let y = 0; y < h; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255, 250, 240, 0.16)' : 'rgba(42, 58, 76, 0.08)';
+    ctx.fillRect(0, y, w, 2);
+  }
+  for (let x = 0; x < w; x += 8) {
+    ctx.fillStyle = 'rgba(255, 252, 245, 0.1)';
+    ctx.fillRect(x, 0, 2, h);
+  }
+
+  // Dekorative weiße Steppstiche entlang der oberen & unteren Marine-Kante
+  ctx.strokeStyle = '#faf5e8';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(14, 14);
+  ctx.lineTo(w - 14, 14);
+  ctx.moveTo(14, h - 14);
+  ctx.lineTo(w - 14, h - 14);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2214,6 +2282,479 @@ export const furnitureModelsMethods = {
         break;
       }
 
+      case 'coastalStripedRug': {
+        // 🌊 Küsten-Streifenteppich: Rechteckiger gewebter Strand-Teppich in Marineblau, Creme & Sand mit geknüpften Fransen (walkable!)
+        const coastalTex = createCoastalStripedRugTexture();
+        const rugMat = new THREE.MeshStandardMaterial({
+          map: coastalTex,
+          color: coastalTex ? '#ffffff' : '#e6dac4',
+          bumpMap: bump,
+          bumpScale: 0.04,
+          roughness: 0.96,
+          metalness: 0.0
+        });
+        const navyTrimMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#315780', '#244263', false),
+          bumpMap: bump,
+          bumpScale: 0.03,
+          roughness: 0.94
+        });
+        const fringeMat = new THREE.MeshStandardMaterial({
+          color: '#f5ead6',
+          bumpMap: bump,
+          bumpScale: 0.024,
+          roughness: 0.95
+        });
+
+        // Rechteckiger weich abgerundeter Webteppich (3.0 x 2.0, Höhe ~0.048, castShadow = false, receiveShadow = true!)
+        const rw = 2.95;
+        const rd = 1.98;
+        const rugShape = createRoundedRectShape(rw, rd, 0.14);
+        const rugGeo = new THREE.ExtrudeGeometry(rugShape, {
+          depth: 0.032,
+          bevelEnabled: true,
+          bevelThickness: 0.012,
+          bevelSize: 0.018,
+          bevelSegments: 2
+        });
+        rugGeo.rotateX(Math.PI / 2);
+        // Sauberes planares UV-Mapping für scharfe Streifen auf der Oberseite
+        const posAttr = rugGeo.attributes.position;
+        const uvArr = new Float32Array(posAttr.count * 2);
+        for (let i = 0; i < posAttr.count; i++) {
+          const px = posAttr.getX(i);
+          const pz = posAttr.getZ(i);
+          uvArr[i * 2] = (px + rw * 0.5) / rw;
+          uvArr[i * 2 + 1] = (pz + rd * 0.5) / rd;
+        }
+        rugGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+
+        const rugMesh = new THREE.Mesh(rugGeo, rugMat);
+        rugMesh.position.y = 0.044;
+        group.add(rugMesh);
+
+        // Marineblauer gewebter Saum-Abschluss an beiden kurzen Fransen-Seiten
+        for (const side of [-1, 1]) {
+          const endBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, rd - 0.14), navyTrimMat);
+          endBand.position.set(side * (rw * 0.5 - 0.02), 0.038, 0);
+          group.add(endBand);
+        }
+
+        // Geknüpfte Creme-Fransen entlang beider Schmalseiten
+        const fringeGeo = new THREE.CapsuleGeometry(0.014, 0.13, 4, 6);
+        fringeGeo.rotateZ(Math.PI / 2);
+        const fringeCount = 15;
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < fringeCount; i++) {
+            const frac = i / (fringeCount - 1);
+            const fz = -(rd * 0.44) + frac * (rd * 0.88);
+            const strand = new THREE.Mesh(fringeGeo, fringeMat);
+            strand.position.set(side * (rw * 0.5 + 0.075), 0.016, fz);
+            strand.rotation.y = (((i * 37) % 5) - 2) * 0.035;
+            group.add(strand);
+          }
+        }
+        break;
+      }
+
+      case 'shellCradleBed': {
+        // 🐚 Muschel-Kuschelbett: Gedrechselte große Pastell-Perlmutt-Muschelschale (gerippte Rückwand!) mit himmelblauem Samtkissen & 2 kleinen Perlen
+        const shellOuterMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#f5dfe4', '#e8cbd2', false),
+          bumpMap: bump,
+          bumpScale: 0.022,
+          roughness: 0.42,
+          metalness: 0.08
+        });
+        const shellInnerMat = new THREE.MeshStandardMaterial({
+          color: '#fcf2ec',
+          emissive: '#2c1e22',
+          emissiveIntensity: 0.06,
+          roughness: 0.34,
+          metalness: 0.1
+        });
+        const skyVelvetMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#88c2e8', '#6ba8d1', false),
+          bumpMap: bump,
+          bumpScale: 0.04,
+          roughness: 0.9
+        });
+        const skyRimMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#a6d4f2', '#82bae0', false),
+          bumpMap: bump,
+          bumpScale: 0.034,
+          roughness: 0.9
+        });
+        const pearlMat = new THREE.MeshPhysicalMaterial({
+          color: '#fffbf5',
+          emissive: '#3a322e',
+          emissiveIntensity: 0.1,
+          roughness: 0.12,
+          metalness: 0.18
+        });
+
+        // Gedrechselte flache Muschelschalen-Basis (untere Schale, y = 0..0.17)
+        const baseBowl = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.56, 0.15, 24),
+          shellOuterMat
+        );
+        baseBowl.scale.set(1.12, 1, 0.94);
+        baseBowl.position.set(0, 0.08, 0.04);
+        group.add(baseBowl);
+
+        // Plastische Perlmutt-Muschelrippen rund um den vorderen Schalenrand
+        const lowerRibGeo = new THREE.CapsuleGeometry(0.052, 0.11, 6, 8);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const rib = new THREE.Mesh(lowerRibGeo, i % 2 === 0 ? shellOuterMat : shellInnerMat);
+          rib.position.set(Math.cos(a) * 0.72, 0.11, 0.04 + Math.sin(a) * 0.58);
+          rib.rotation.z = Math.cos(a) * 0.35;
+          rib.rotation.x = Math.sin(a) * 0.35;
+          group.add(rib);
+        }
+
+        // Gerippte aufgeklappte Muschel-Rückwand (9 skulpturale Perlmutt-Fächerrippen!)
+        const backFan = new THREE.Group();
+        backFan.position.set(0, 0.14, -0.34);
+        backFan.rotation.x = -0.24; // Sanft nach hinten geöffnet wie eine echte Venusmuschel!
+        const ribCount = 9;
+        for (let i = 0; i < ribCount; i++) {
+          const frac = i / (ribCount - 1) - 0.5; // -0.5 .. +0.5
+          const ang = frac * 1.48;
+          const heightScale = 1.0 - Math.abs(frac) * 0.34;
+          const ribLen = 0.56 * heightScale;
+
+          const ribPivot = new THREE.Group();
+          ribPivot.rotation.z = -ang;
+
+          const flute = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.072 * (0.92 + (1 - Math.abs(frac)) * 0.16), ribLen, 7, 10),
+            i % 2 === 0 ? shellOuterMat : shellInnerMat
+          );
+          flute.scale.set(1.08, 1.0, 0.62);
+          flute.position.set(0, ribLen * 0.56, 0);
+          ribPivot.add(flute);
+
+          // Weiche abgerundete Muschel-Kuppe oben an jeder Rippe
+          const scallopTip = new THREE.Mesh(new THREE.SphereGeometry(0.076, 10, 8), shellInnerMat);
+          scallopTip.scale.set(1.12, 0.78, 0.62);
+          scallopTip.position.set(0, ribLen + 0.055, 0.01);
+          ribPivot.add(scallopTip);
+
+          backFan.add(ribPivot);
+        }
+        group.add(backFan);
+
+        // Himmelblaues Samt-Kuschelkissen in der Muschel (Oberfläche bei y ≈ 0.24!)
+        const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.56, 22, 14), skyVelvetMat);
+        cushion.scale.set(1.08, 0.22, 0.92);
+        cushion.position.set(0, 0.165, 0.06);
+        group.add(cushion);
+
+        // Weiche himmelblaue Paspel-Wulst rund ums Kissen
+        const piping = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.048, 8, 28), skyRimMat);
+        piping.rotation.x = Math.PI / 2;
+        piping.scale.set(1.08, 0.92, 0.85);
+        piping.position.set(0, 0.175, 0.06);
+        group.add(piping);
+
+        // Zarte Steppknöpfe auf dem Samtkissen
+        const btnGeo = new THREE.SphereGeometry(0.022, 8, 6);
+        for (const [bx, bz] of [[0, 0.08], [-0.22, 0.14], [0.22, 0.14]]) {
+          const btn = new THREE.Mesh(btnGeo, pearlMat);
+          btn.scale.set(1, 0.55, 1);
+          btn.position.set(bx, 0.285, bz);
+          group.add(btn);
+        }
+
+        // 2 kleine schimmernde Perlen links & rechts am vorderen Muschelrand
+        for (const [px, py, pz, r] of [
+          [-0.48, 0.22, 0.34, 0.068],
+          [0.46, 0.21, 0.36, 0.056]
+        ]) {
+          const pearl = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), pearlMat);
+          pearl.position.set(px, py, pz);
+          group.add(pearl);
+        }
+        break;
+      }
+
+      case 'lighthouseLamp': {
+        // 🗼 Mini-Leuchtturm-Lampe: Rot-weiß gestreifter Holz-Leuchtturm mit Aussichtsgalerie, roter Kuppel, warm-emissivem Leuchtglas & Halo-Sprite (0 PointLights!)
+        const redWoodMat = new THREE.MeshStandardMaterial({
+          color: '#d94d42',
+          bumpMap: bump,
+          bumpScale: 0.018,
+          roughness: 0.68
+        });
+        const whiteWoodMat = new THREE.MeshStandardMaterial({
+          color: '#faf4e8',
+          bumpMap: bump,
+          bumpScale: 0.016,
+          roughness: 0.72
+        });
+        const navyAccentMat = new THREE.MeshStandardMaterial({
+          color: '#325882',
+          roughness: 0.68
+        });
+        const rockMat = new THREE.MeshStandardMaterial({
+          color: '#b8ae9e',
+          bumpMap: bump,
+          bumpScale: 0.03,
+          roughness: 0.9
+        });
+        const beaconGlassMat = new THREE.MeshStandardMaterial({
+          color: '#ffefaa',
+          emissive: new THREE.Color('#ffaf30'),
+          emissiveIntensity: 1.38,
+          roughness: 0.16,
+          transparent: true,
+          opacity: 0.92
+        });
+
+        // Abgerundeter Küstenstein- & Treibholz-Sockel (y = 0..0.10)
+        const baseStone = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.33, 0.09, 18), rockMat);
+        baseStone.position.y = 0.045;
+        const baseRim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.04, 18), whiteWoodMat);
+        baseRim.position.y = 0.105;
+        group.add(baseStone, baseRim);
+
+        // Rot-weiß gestreifter sich verjüngender Holz-Turm (5 Segmente, y = 0.12..0.94)
+        const bands = [
+          { y: 0.2, h: 0.16, rBot: 0.21, rTop: 0.195, mat: whiteWoodMat },
+          { y: 0.36, h: 0.16, rBot: 0.195, rTop: 0.18, mat: redWoodMat },
+          { y: 0.52, h: 0.16, rBot: 0.18, rTop: 0.165, mat: whiteWoodMat },
+          { y: 0.68, h: 0.16, rBot: 0.165, rTop: 0.15, mat: redWoodMat },
+          { y: 0.84, h: 0.16, rBot: 0.15, rTop: 0.136, mat: whiteWoodMat }
+        ];
+        for (const bd of bands) {
+          const seg = new THREE.Mesh(new THREE.CylinderGeometry(bd.rTop, bd.rBot, bd.h, 18), bd.mat);
+          seg.position.y = bd.y;
+          group.add(seg);
+        }
+
+        // Niedliche blaue Leuchtturm-Tür unten & 2 winzige Messing-Bullaugen
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.15, 0.03), whiteWoodMat);
+        doorFrame.position.set(0, 0.2, 0.195);
+        const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.13, 0.035), navyAccentMat);
+        doorLeaf.position.set(0, 0.198, 0.198);
+        group.add(doorFrame, doorLeaf);
+
+        for (const [py, pz] of [[0.52, 0.168], [0.76, 0.148]]) {
+          const pRing = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 6, 14), m.brass);
+          pRing.position.set(0, py, pz);
+          const pGlass = new THREE.Mesh(new THREE.CircleGeometry(0.026, 12), beaconGlassMat);
+          pGlass.position.set(0, py, pz + 0.004);
+          group.add(pRing, pGlass);
+        }
+
+        // Aussichtsgalerie mit rundem Holz-Geländer & kleinen Balustern (y = 0.94..1.04)
+        const galleryDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.185, 0.045, 20), navyAccentMat);
+        galleryDeck.position.y = 0.94;
+        const railRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 7, 22), whiteWoodMat);
+        railRing.rotation.x = Math.PI / 2;
+        railRing.position.y = 1.03;
+        group.add(galleryDeck, railRing);
+
+        const balGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.085, 6);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const bal = new THREE.Mesh(balGeo, whiteWoodMat);
+          bal.position.set(Math.cos(a) * 0.198, 0.99, Math.sin(a) * 0.198);
+          group.add(bal);
+        }
+
+        // Warm-emissiver Leuchtglas-Raum mit Messing-Streben & hellem Glühkern (0 PointLights!)
+        const lanternGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.2, 16), beaconGlassMat);
+        lanternGlass.position.y = 1.06;
+        const beaconCore = new THREE.Mesh(
+          new THREE.SphereGeometry(0.048, 10, 8),
+          new THREE.MeshBasicMaterial({ color: '#fffbe0' })
+        );
+        beaconCore.position.y = 1.06;
+        group.add(lanternGlass, beaconCore);
+
+        const mullionGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.21, 6);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const mul = new THREE.Mesh(mullionGeo, m.brass);
+          mul.position.set(Math.cos(a) * 0.118, 1.06, Math.sin(a) * 0.118);
+          group.add(mul);
+        }
+
+        // Rote Leuchtturm-Kuppel + kleine Messing-Wetterspitze
+        const domeRim = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.14, 0.026, 16), redWoodMat);
+        domeRim.position.y = 1.17;
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          redWoodMat
+        );
+        dome.position.y = 1.17;
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.016, 0.1, 8), m.brass);
+        spire.position.y = 1.33;
+        const spireBall = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), m.brass);
+        spireBall.position.y = 1.385;
+        group.add(domeRim, dome, spire, spireBall);
+
+        // Sanfter additiver Licht-Halo-Sprite um das Leuchtglas (0 PointLights!)
+        const lhHaloTex = createSkyGlowTexture(
+          'rgba(255, 240, 168, 0.9)',
+          'rgba(255, 174, 64, 0.3)'
+        );
+        const lhHalo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: lhHaloTex,
+            transparent: true,
+            opacity: 0.52,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        lhHalo.position.y = 1.07;
+        lhHalo.scale.set(1.05, 1.05, 1);
+        group.add(lhHalo);
+        break;
+      }
+
+      case 'shellWindChime': {
+        // 🐚 Muschel-Korallen-Ständer: Treibholz-Ständer auf Sand-Sockel mit hängenden Pastell-Muscheln, Korallen-Zweig & glitzernder Glas-Perle (sanft schwingend über swayPivot!)
+        const sandBaseMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#ecdab6', '#dbc49a', false),
+          bumpMap: bump,
+          bumpScale: 0.036,
+          roughness: 0.94
+        });
+        const driftwoodMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#d1bfa5', '#bba68a', false),
+          bumpMap: bump,
+          bumpScale: 0.032,
+          roughness: 0.86
+        });
+        const coralMat = new THREE.MeshStandardMaterial({
+          map: createFeltTexture('#f2857e', '#dc6a63', false),
+          bumpMap: bump,
+          bumpScale: 0.028,
+          roughness: 0.78
+        });
+        const cordMat = new THREE.MeshStandardMaterial({ color: '#e8dcc6', roughness: 0.9 });
+        const glassBeadMat = new THREE.MeshPhysicalMaterial({
+          color: '#9cf2f7',
+          emissive: new THREE.Color('#42c5d4'),
+          emissiveIntensity: 0.55,
+          roughness: 0.08,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.88
+        });
+        const shellPastelMats = [
+          new THREE.MeshStandardMaterial({ color: '#f9ccd6', roughness: 0.38, metalness: 0.08 }),
+          new THREE.MeshStandardMaterial({ color: '#bce8de', roughness: 0.38, metalness: 0.08 }),
+          new THREE.MeshStandardMaterial({ color: '#fceab8', roughness: 0.38, metalness: 0.08 }),
+          new THREE.MeshStandardMaterial({ color: '#c0dff5', roughness: 0.38, metalness: 0.08 })
+        ];
+
+        // Organischer Sand-Sockel mit 2 Kieselsteinen
+        const sandBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.33, 0.08, 18), sandBaseMat);
+        sandBase.position.y = 0.04;
+        const sandMound = new THREE.Mesh(
+          new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+          sandBaseMat
+        );
+        sandMound.scale.set(1.05, 0.34, 1.0);
+        sandMound.position.y = 0.07;
+        group.add(sandBase, sandMound);
+
+        for (const [px, pz, r] of [[-0.16, 0.14, 0.042], [0.15, 0.12, 0.034]]) {
+          const peb = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), m.stone);
+          peb.scale.set(1.3, 0.55, 0.95);
+          peb.position.set(px, 0.095, pz);
+          group.add(peb);
+        }
+
+        // Geschwungener Treibholz-Ständer (CatmullRomCurve3 -> TubeGeometry)
+        const driftCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.08, 0.06, -0.02),
+          new THREE.Vector3(-0.14, 0.45, -0.04),
+          new THREE.Vector3(-0.09, 0.92, -0.02),
+          new THREE.Vector3(0.05, 1.24, 0.0),
+          new THREE.Vector3(0.26, 1.22, 0.02)
+        ]);
+        const driftStand = new THREE.Mesh(new THREE.TubeGeometry(driftCurve, 22, 0.036, 9, false), driftwoodMat);
+        group.add(driftStand);
+
+        // Kleiner Treibholz-Seitenast bei y ≈ 0.56 (surfaceY!)
+        const sideBranch = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.24, 8), driftwoodMat);
+        sideBranch.position.set(-0.22, 0.56, 0.02);
+        sideBranch.rotation.z = 0.95;
+        group.add(sideBranch);
+
+        // Dekorativer rosa Korallen-Zweig neben dem Treibholz-Fuß
+        const coralGroup = new THREE.Group();
+        coralGroup.position.set(0.14, 0.08, -0.06);
+        const coralBranches = [
+          { pos: [0, 0.14, 0], rot: [0.05, 0, -0.12], r: 0.024, h: 0.28 },
+          { pos: [0.06, 0.25, 0.02], rot: [0.1, 0, -0.58], r: 0.018, h: 0.18 },
+          { pos: [-0.05, 0.22, -0.02], rot: [-0.12, 0, 0.52], r: 0.017, h: 0.16 },
+          { pos: [0.02, 0.32, -0.04], rot: [-0.28, 0, -0.18], r: 0.014, h: 0.13 }
+        ];
+        for (const cb of coralBranches) {
+          const br = new THREE.Mesh(new THREE.CapsuleGeometry(cb.r, cb.h, 5, 8), coralMat);
+          br.position.set(...cb.pos);
+          br.rotation.set(...cb.rot);
+          coralGroup.add(br);
+        }
+        group.add(coralGroup);
+
+        // Sanft schwingendes Muschel-Windspiel am oberen Treibholz-Arm (swayPivot!)
+        const chimePivot = new THREE.Group();
+        chimePivot.position.set(0.22, 1.21, 0.02);
+
+        const topCord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 5), cordMat);
+        topCord.position.y = -0.05;
+        const driftRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.014, 7, 18), driftwoodMat);
+        driftRing.rotation.x = Math.PI / 2;
+        driftRing.position.y = -0.11;
+        chimePivot.add(topCord, driftRing);
+
+        // 4 herabhängende Pastell-Muscheln an zarten Schnüren
+        const strandSpecs = [
+          { a: 0.0, len: 0.34, matIdx: 0 },
+          { a: Math.PI * 0.5, len: 0.42, matIdx: 1 },
+          { a: Math.PI, len: 0.36, matIdx: 2 },
+          { a: Math.PI * 1.5, len: 0.44, matIdx: 3 }
+        ];
+        for (const st of strandSpecs) {
+          const sx = Math.cos(st.a) * 0.125;
+          const sz = Math.sin(st.a) * 0.125;
+          const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, st.len, 5), cordMat);
+          cord.position.set(sx, -0.11 - st.len * 0.5, sz);
+          chimePivot.add(cord);
+
+          // Kleine gerippte Pastell-Muschel am Schnurende
+          const shellHang = new THREE.Mesh(
+            new THREE.SphereGeometry(0.052, 10, 8),
+            shellPastelMats[st.matIdx]
+          );
+          shellHang.scale.set(1.12, 0.95, 0.36);
+          shellHang.position.set(sx, -0.11 - st.len - 0.02, sz);
+          shellHang.rotation.y = st.a + 0.4;
+          chimePivot.add(shellHang);
+        }
+
+        // Glitzernde türkise Glas-Perle an der Mittelschnur
+        const centerCord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.3, 5), cordMat);
+        centerCord.position.y = -0.26;
+        const centerBead = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 1), glassBeadMat);
+        centerBead.position.y = -0.44;
+        const beadRing = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 6, 14), m.brass);
+        beadRing.position.y = -0.44;
+        chimePivot.add(centerCord, centerBead, beadRing);
+
+        group.add(chimePivot);
+        animData.swayPivot = chimePivot;
+        break;
+      }
+
       default: {
         // Fallback für unbekannte Item-IDs
         const fallback = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), m.pillowCream);
@@ -2223,7 +2764,11 @@ export const furnitureModelsMethods = {
       }
     }
 
-    setShadows(group, itemId !== 'livingRug' && itemId !== 'cabinHearthRug', true);
+    setShadows(
+      group,
+      itemId !== 'livingRug' && itemId !== 'cabinHearthRug' && itemId !== 'coastalStripedRug',
+      true
+    );
     group.traverse((child) => {
       if (child.isMesh && child.material && child.material.transparent && child.material.opacity < 0.7) {
         child.castShadow = false;
@@ -2258,7 +2803,11 @@ export const furnitureModelsMethods = {
       mossTerrarium: { icon: '🌿', name: 'Wald-Moos-Kugel', desc: 'Glas-Kuppel auf Holz-Sockel mit Filz-Moos, roten Mini-Pilzen & warmen Glühwürmchen' },
       cabinHearthRug: { icon: '🪵', name: 'Bärenfell-Webteppich', desc: 'Warmer ovaler handgewebter Chalet-Teppich in Creme, Terrakotta & Tannengrün mit gesticktem Rand' },
       pineTreeBed: { icon: '🌲', name: 'Kiefernholz-Kuschelnest', desc: 'Gedrechselte Baumscheibe mit Holzrinden-Rand, weichem moosgrünem Filzkissen & Mini-Tannenzapfen' },
-      forestLanternStand: { icon: '🏮', name: 'Wald-Laternen-Ständer', desc: 'Rustikaler Holzpfosten mit gebogenem Haken & hängender Bernstein-Laterne' }
+      forestLanternStand: { icon: '🏮', name: 'Wald-Laternen-Ständer', desc: 'Rustikaler Holzpfosten mit gebogenem Haken & hängender Bernstein-Laterne' },
+      coastalStripedRug: { icon: '🌊', name: 'Küsten-Streifenteppich', desc: 'Gewebter Strand-Teppich in Marineblau, Creme & Sand mit handgeknüpften Fransen' },
+      shellCradleBed: { icon: '🐚', name: 'Muschel-Kuschelbett', desc: 'Pastell-Perlmutt-Muschelschale mit gerippter Rückwand, himmelblauem Samtkissen & 2 Perlen' },
+      lighthouseLamp: { icon: '🗼', name: 'Mini-Leuchtturm-Lampe', desc: 'Rot-weiß gestreifter Holz-Leuchtturm mit Aussichtsgalerie & warmem Leuchtglas' },
+      shellWindChime: { icon: '🐚', name: 'Muschel-Korallen-Ständer', desc: 'Treibholz-Ständer auf Sand-Sockel mit Pastell-Muscheln, Korallen-Zweig & glitzernder Glas-Perle' }
     };
 
     for (const item of list) {
@@ -2429,7 +2978,11 @@ export const furnitureModelsMethods = {
       mossTerrarium: 0.56,
       cabinHearthRug: 0.05,
       pineTreeBed: 0.24,
-      forestLanternStand: 0.65
+      forestLanternStand: 0.65,
+      coastalStripedRug: 0.05,
+      shellCradleBed: 0.24,
+      lighthouseLamp: 0.68,
+      shellWindChime: 0.56
     };
     const labelMap = {
       cardboardBox: '📦 Lieblings-Pappkarton',
@@ -2453,7 +3006,11 @@ export const furnitureModelsMethods = {
       mossTerrarium: '🌿 Wald-Moos-Kugel',
       cabinHearthRug: '🪵 Bärenfell-Webteppich',
       pineTreeBed: '🌲 Kiefernholz-Kuschelnest',
-      forestLanternStand: '🏮 Wald-Laternen-Ständer'
+      forestLanternStand: '🏮 Wald-Laternen-Ständer',
+      coastalStripedRug: '🌊 Küsten-Streifenteppich',
+      shellCradleBed: '🐚 Muschel-Kuschelbett',
+      lighthouseLamp: '🗼 Mini-Leuchtturm-Lampe',
+      shellWindChime: '🐚 Muschel-Korallen-Ständer'
     };
     const dropData = {
       room,
@@ -2461,7 +3018,9 @@ export const furnitureModelsMethods = {
       kind: itemId,
       surfaceY: floorY + (offsetMap[itemId] ?? 0.2),
       furnitureUid: uid,
-      ...(itemId === 'cabinHearthRug' || itemId === 'livingRug' ? { walkable: true } : {})
+      ...(itemId === 'cabinHearthRug' || itemId === 'livingRug' || itemId === 'coastalStripedRug'
+        ? { walkable: true }
+        : {})
     };
     entry.group.traverse((child) => {
       if (child.isMesh) {

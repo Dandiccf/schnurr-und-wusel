@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=33';
+} from '../data/catalog.js?v=34';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,14 +40,14 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=33';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=33';
+} from './hudViewModels.js?v=34';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=34';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
   getRoomPictogramsHtml,
   renderMasterPathHtml
-} from './cardArt.js?v=33';
+} from './cardArt.js?v=34';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',
@@ -1369,6 +1369,47 @@ export const hudSheetMethods = {
             }).join('')}
           </div>
         `;
+      const outingMemories = Array.isArray(this.sim.outingMemories) ? this.sim.outingMemories.slice(0, 8) : [];
+      const guestbookEntries = Array.isArray(this.sim.guestbookEntries) ? this.sim.guestbookEntries.slice(0, 6) : [];
+      const chronicleCards = [
+        ...outingMemories.map((m) => ({
+          icon: m.icon || '🗺️',
+          title: m.title || 'Schöner Ausflug',
+          badge: m.petName ? `🐾 ${m.petName}` : '✨ Erlebnis',
+          ts: Number(m.timestamp) || 0
+        })),
+        ...guestbookEntries.map((g) => ({
+          icon: g.stickerIcon || '🤝',
+          title: `${g.houseName || g.friendName || 'Freunde'}: ${g.stickerText || 'Toller Besuch!'}`,
+          badge: g.petName && g.hostPetName ? `${g.petName} & ${g.hostPetName}` : '💕 Gästebuch',
+          ts: Number(g.timestamp) || 0
+        }))
+      ]
+        .sort((a, b) => b.ts - a.ts)
+        .slice(0, 8);
+
+      const chronicleHtml = chronicleCards.length
+        ? `
+          <section class="detail-flat-card chronicle-card-wrap" style="margin-top:12px" aria-label="Erinnerungs-Chronik">
+            <div class="dfc-head">
+              <h4>📖 Erinnerungs-Chronik</h4>
+              <span class="dfc-pill warm">⭐ ${chronicleCards.length}</span>
+            </div>
+            <div class="chronicle-grid">
+              ${chronicleCards.map((c) => `
+                <article class="chronicle-tile">
+                  <span class="chronicle-icon" aria-hidden="true">${escapeHtml(c.icon)}</span>
+                  <div class="chronicle-body">
+                    <strong class="chronicle-title">${escapeHtml(c.title)}</strong>
+                    <span class="chronicle-badge">${escapeHtml(c.badge)}</span>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          </section>
+        `
+        : '';
+
       const momentsHtml = recentJournal.length
         ? `
           <section class="detail-flat-card" style="margin-top:12px">
@@ -1385,7 +1426,7 @@ export const hudSheetMethods = {
           </section>
         `
         : '';
-      this.el.modalBody.innerHTML = `${commissionCardHtml}${photosHtml}${momentsHtml}`;
+      this.el.modalBody.innerHTML = `${commissionCardHtml}${photosHtml}${chronicleHtml}${momentsHtml}`;
       const triggerSnap = () => {
         this.closeSheet();
         setTimeout(() => this.actions.onTakePhoto(), 120);
@@ -2534,6 +2575,12 @@ export const hudSheetMethods = {
           } else {
             this.openSheet('worldMap');
           }
+        } else if (kind === 'social') {
+          this.openSheet('worldMap');
+          setTimeout(() => {
+            const sec = this.el.modalBody?.querySelector?.('#wm-friends-section');
+            sec?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+          }, 80);
         } else if (kind === 'rooms') {
           this.openSheet('decorate', 'rooms');
         } else if (kind === 'future') {

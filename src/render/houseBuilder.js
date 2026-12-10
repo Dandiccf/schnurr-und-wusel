@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.min.js';
-import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=33';
+import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=34';
 import {
   createFeltTexture,
   createWoodFloorTexture,
@@ -21,12 +21,13 @@ import {
   createNeutralWoodFloorTexture,
   createNeutralTileFloorTexture,
   parseRoomStyleColor
-} from './house/houseHelpers.js?v=33';
-import { furnitureModelsMethods } from './house/furnitureModels.js?v=33';
-import { groundFloorMethods } from './house/groundFloorBuilder.js?v=33';
-import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=33';
-import { gardenMethods } from './house/gardenBuilder.js?v=33';
-import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=33';
+} from './house/houseHelpers.js?v=34';
+import { furnitureModelsMethods } from './house/furnitureModels.js?v=34';
+import { groundFloorMethods } from './house/groundFloorBuilder.js?v=34';
+import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=34';
+import { gardenMethods } from './house/gardenBuilder.js?v=34';
+import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=34';
+import { coastalThemeMethods } from './house/coastalThemeBuilder.js?v=34';
 
 export class HouseBuilder {
   constructor(scene) {
@@ -41,6 +42,7 @@ export class HouseBuilder {
     // Status & animierte Referenzen
     this.activeHouseId = 'home';
     this.cabinOverlayGroup = null;
+    this.coastalOverlayGroup = null;
     this.currentSeason = 'spring';
     this.tvOn = true;
     this.kitchenUnlocked = true;
@@ -310,6 +312,7 @@ export class HouseBuilder {
     this._buildGarden();
     this._buildGardenLockedOverlay();
     this._buildCabinThemeOverlay();
+    this._buildCoastalThemeOverlay();
     this._buildMysteryParcel();
     this._buildMischiefGlassProps();
     this._buildFloorRaycasters();
@@ -5471,8 +5474,9 @@ export class HouseBuilder {
       }
     }
 
-    // 9. Wald-Blockhaus-Animationen (nur aktiv, wenn 'forestCabin' gewählt ist!)
+    // 9. Haus-Themen-Animationen (nur aktiv, wenn 'forestCabin' oder 'coastalVilla' gewählt ist!)
     this._updateCabinTheme?.(dt, time);
+    this._updateCoastalTheme?.(dt, time);
   }
 
   /**
@@ -5634,5 +5638,6 @@ Object.assign(
   groundFloorMethods,
   upperFloorsMethods,
   gardenMethods,
-  cabinThemeMethods
+  cabinThemeMethods,
+  coastalThemeMethods
 );

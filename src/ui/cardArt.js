@@ -596,6 +596,132 @@ const WORLD_LOCATION_ART = {
         <circle cx="120" cy="14" r="1.6" class="ca-twinkle" style="animation-delay:-0.7s"/>
       </g>
     </svg>
+  `,
+
+  // Sonniger Sandstrand mit türkisen Wellen, Sandburg, gestreiftem Schirm, Palme & rosa Seestern
+  beach: () => `
+    <svg class="wm-art-svg" viewBox="0 0 240 96" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="ca-bch-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#8fd5f4"/>
+          <stop offset="65%" stop-color="#d5f2fc"/>
+          <stop offset="100%" stop-color="#fff4d6"/>
+        </linearGradient>
+        <linearGradient id="ca-bch-sea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3eb5d8"/>
+          <stop offset="100%" stop-color="#69d2e6"/>
+        </linearGradient>
+        <linearGradient id="ca-bch-sand" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fae2a8"/>
+          <stop offset="100%" stop-color="#ecc479"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Himmel & Sonne -->
+      <rect width="240" height="96" fill="url(#ca-bch-sky)"/>
+      <circle cx="204" cy="22" r="14" fill="#ffe580" class="ca-pulse"/>
+      <circle cx="204" cy="22" r="9.5" fill="#fff6be"/>
+
+      <!-- Türkises Meer & weiße Schaum-Wellen -->
+      <rect x="0" y="45" width="240" height="24" fill="url(#ca-bch-sea)"/>
+      <path d="M0 53 Q30 49 60 53 T120 53 T180 53 T240 53" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.72" class="ca-float"/>
+      <path d="M0 61 Q36 57 72 61 T144 61 T216 61 T240 61" fill="none" stroke="#eefcff" stroke-width="2.4" opacity="0.85"/>
+
+      <!-- Goldener Sandstrand -->
+      <path d="M0 66 Q65 59 135 66 T240 63 L240 96 L0 96 Z" fill="url(#ca-bch-sand)"/>
+
+      <!-- Gestreifter Sonnenschirm links -->
+      <g transform="translate(22 30)">
+        <line x1="25" y1="18" x2="22" y2="54" stroke="#9e6b3c" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M4 26 C8 8, 42 8, 46 26 Z" fill="#f07268" stroke="#993e38" stroke-width="1.3"/>
+        <path d="M16 26 C18 11, 32 11, 34 26 Z" fill="#fffaf0"/>
+        <circle cx="25" cy="11" r="2.2" fill="#f7c852"/>
+      </g>
+
+      <!-- Wachsende 3D-Sandburg in der Mitte -->
+      <g transform="translate(96 42)">
+        <rect x="8" y="19" width="38" height="22" rx="3" fill="#e8ba6c" stroke="#9d7033" stroke-width="1.3"/>
+        <rect x="4" y="13" width="12" height="28" rx="2.5" fill="#f0c578" stroke="#9d7033" stroke-width="1.3"/>
+        <rect x="38" y="13" width="12" height="28" rx="2.5" fill="#f0c578" stroke="#9d7033" stroke-width="1.3"/>
+        <rect x="20" y="9" width="14" height="32" rx="2.5" fill="#f6cf84" stroke="#9d7033" stroke-width="1.3"/>
+        <path d="M23 41 V32 a4 4 0 0 1 8 0 V41 Z" fill="#9c6b32"/>
+        <!-- Fähnchen -->
+        <line x1="27" y1="9" x2="27" y2="1" stroke="#855a3c" stroke-width="1.3"/>
+        <polygon points="27,1 36,4 27,7" fill="#ef6d66"/>
+      </g>
+
+      <!-- Kleiner Eis-Steg & rosa Seestern rechts -->
+      <rect x="172" y="64" width="68" height="7" rx="2" fill="#c98e54" stroke="#7c4e24" stroke-width="1.2"/>
+      <rect x="180" y="71" width="5" height="15" rx="1.5" fill="#9c6535"/>
+      <rect x="216" y="71" width="5" height="15" rx="1.5" fill="#9c6535"/>
+      <!-- Seestern & Muschel -->
+      <path d="M168 83 l2.2-4.6 2.2 4.6 5 .6 -3.7 3.4 1 5 -4.5-2.5 -4.5 2.5 1-5 -3.7-3.4 Z" fill="#f27d8b" stroke="#a6424e" stroke-width="1"/>
+      <ellipse cx="78" cy="84" rx="6" ry="4.5" fill="#fff3e2" stroke="#b98a62" stroke-width="1.1"/>
+    </svg>
+  `,
+
+  // Weiße Küsten-Villa auf grüner Klippe mit rot-weißem Leuchtturm, blauem Meer & Holz-Segelboot
+  coastalVilla: () => `
+    <svg class="wm-art-svg" viewBox="0 0 240 96" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="ca-cst-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#87c8ef"/>
+          <stop offset="65%" stop-color="#d8f0fc"/>
+          <stop offset="100%" stop-color="#fff5dd"/>
+        </linearGradient>
+        <linearGradient id="ca-cst-sea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3a9fd0"/>
+          <stop offset="100%" stop-color="#60c2e0"/>
+        </linearGradient>
+        <radialGradient id="ca-cst-beam" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="#fff5a8" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#fff5a8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Himmel & Möwen -->
+      <rect width="240" height="96" fill="url(#ca-cst-sky)"/>
+      <path d="M148 20 q4-4 8 0 q4-4 8 0" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" class="ca-float"/>
+      <path d="M172 28 q3-3 6 0 q3-3 6 0" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" class="ca-float" style="animation-delay:-1.4s"/>
+
+      <!-- Blaues Meer -->
+      <rect x="0" y="54" width="240" height="42" fill="url(#ca-cst-sea)"/>
+      <path d="M0 65 Q30 61 60 65 T120 65 T180 65 T240 65" fill="none" stroke="#d8f7ff" stroke-width="1.6" opacity="0.65"/>
+
+      <!-- Schaukelndes kleines Holz-Segelboot rechts -->
+      <g class="ca-float" transform="translate(184 52)">
+        <path d="M4 22 H34 L29 29 H9 Z" fill="#c77f45" stroke="#70421d" stroke-width="1.2"/>
+        <line x1="18" y1="22" x2="18" y2="4" stroke="#70421d" stroke-width="1.5"/>
+        <polygon points="18,5 32,20 18,20" fill="#fffdf8" stroke="#99a8b8" stroke-width="1"/>
+        <polygon points="17,8 8,20 17,20" fill="#f27a6e" stroke="#994038" stroke-width="1"/>
+      </g>
+
+      <!-- Grüne Küsten-Klippe -->
+      <path d="M0 68 Q62 54 134 66 Q162 72 178 96 L0 96 Z" fill="#89be84"/>
+      <path d="M0 78 Q55 70 112 78 Q145 83 160 96 L0 96 Z" fill="#6fa66d"/>
+
+      <!-- Rot-weißer Leuchtturm links -->
+      <g transform="translate(24 14)">
+        <circle cx="15" cy="14" r="18" fill="url(#ca-cst-beam)" class="ca-pulse"/>
+        <polygon points="9,58 12,18 18,18 21,58" fill="#ffffff" stroke="#6f5848" stroke-width="1.3"/>
+        <polygon points="10.2,44 19.8,44 19,34 11,34" fill="#df5b50"/>
+        <polygon points="11.3,28 18.7,28 18.2,21 11.8,21" fill="#df5b50"/>
+        <rect x="11" y="11" width="8" height="7" rx="1.5" fill="#ffe785" stroke="#6f5848" stroke-width="1.2"/>
+        <path d="M9.5 11 L15 5 L20.5 11 Z" fill="#d94e43" stroke="#6f5848" stroke-width="1.2"/>
+      </g>
+
+      <!-- Weiße Küsten-Villa mit schieferblauem Dach -->
+      <g transform="translate(72 30)">
+        <rect x="8" y="21" width="66" height="34" rx="4" fill="#fffdf8" stroke="#5b7894" stroke-width="1.5"/>
+        <path d="M2 23 L41 4 L80 23 Z" fill="#5e8db5" stroke="#3c6182" stroke-width="1.5" stroke-linejoin="round"/>
+        <!-- Rundes Bullauge im Giebel -->
+        <circle cx="41" cy="15" r="4.5" fill="#ffe588" stroke="#3c6182" stroke-width="1.3"/>
+        <!-- Tür & Fenster -->
+        <path d="M35 55 V39 a6 6 0 0 1 12 0 V55 Z" fill="#6aa5c9" stroke="#3c6182" stroke-width="1.2"/>
+        <rect x="15" y="30" width="13" height="13" rx="2.5" fill="#ffe68c" stroke="#5b7894" stroke-width="1.2"/>
+        <rect x="54" y="30" width="13" height="13" rx="2.5" fill="#ffe68c" stroke="#5b7894" stroke-width="1.2"/>
+      </g>
+    </svg>
   `
 };
 
@@ -814,6 +940,32 @@ const DIY_RECIPE_ART = {
     </svg>
   `,
 
+  // Treibholz-Bogen mit hängenden Pastell-Muscheln, Koralle & Glasperle (.ca-float)
+  craft_shell_chime: () => `
+    <svg class="ca-diy-svg" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="ca-diy-shl-bg" cx="35%" cy="28%" r="74%">
+          <stop offset="0%" stop-color="#f2fbff"/>
+          <stop offset="100%" stop-color="#d3edf7"/>
+        </radialGradient>
+      </defs>
+      <rect x="2" y="2" width="52" height="52" rx="14" fill="url(#ca-diy-shl-bg)" stroke="#9ac6da" stroke-width="1.6"/>
+      <!-- Treibholz-Querstab -->
+      <path d="M12 17 Q28 13 44 18" fill="none" stroke="#a67c52" stroke-width="4.2" stroke-linecap="round"/>
+      <!-- Hängende Schnüre & Muscheln -->
+      <g class="ca-float">
+        <line x1="18" y1="17" x2="18" y2="33" stroke="#8aa8b8" stroke-width="1.2"/>
+        <ellipse cx="18" cy="35" rx="5" ry="4" fill="#ffd9df" stroke="#b56c78" stroke-width="1.1"/>
+        <line x1="28" y1="15.5" x2="28" y2="38" stroke="#8aa8b8" stroke-width="1.2"/>
+        <circle cx="28" cy="27" r="3" fill="#8fdaf0" stroke="#488ea6" stroke-width="1"/>
+        <ellipse cx="28" cy="41" rx="6" ry="4.8" fill="#fff4dd" stroke="#b98a56" stroke-width="1.2"/>
+        <line x1="38" y1="17.5" x2="38" y2="34" stroke="#8aa8b8" stroke-width="1.2"/>
+        <ellipse cx="38" cy="36" rx="5" ry="4" fill="#d9f5ec" stroke="#5a9c86" stroke-width="1.1"/>
+      </g>
+      <circle cx="43" cy="25" r="1.8" fill="#f7c852" class="ca-twinkle"/>
+    </svg>
+  `,
+
   // Sanfter Fallback für künftige Bastelrezepte
   default: () => `
     <svg class="ca-diy-svg" viewBox="0 0 56 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -925,6 +1077,7 @@ export function getMasterPathStations(sim, houseLevel = 1) {
   const unlockedRooms = sim?.unlockedRooms instanceof Set ? sim.unlockedRooms : new Set(['living']);
   const unlockedHouses = sim?.unlockedHouses instanceof Set ? sim.unlockedHouses : new Set(['home']);
   const byLoc = sim?.outingStats?.byLocation || {};
+  const hasVisitedFriend = Object.values(sim?.petFriendships || {}).some((f) => (f?.visits || 0) >= 1) || (byLoc.visitFriend || 0) >= 1;
 
   const raw = [
     {
@@ -983,53 +1136,52 @@ export function getMasterPathStations(sim, houseLevel = 1) {
       hint: 'Dein 2. Traum-Haus mit Steinkamin & +2 Möbelplätzen je Raum!'
     },
     {
-      id: 'st_upper2',
-      icon: '🛏️',
-      title: '2. Stock',
-      sub: unlockedRooms.has('bedroom') && unlockedRooms.has('atelier') ? '3 Etagen' : 'Ausbau',
-      done: unlockedRooms.has('bedroom') && unlockedRooms.has('atelier'),
-      ready: unlockedRooms.has('loft'),
+      id: 'st_beach',
+      icon: '🏖️',
+      title: 'Strand',
+      sub: houseLevel >= 4 ? 'Ausflug' : 'St. 4',
+      done: (byLoc.beach || 0) >= 1,
+      ready: houseLevel >= 4,
       future: false,
-      action: 'rooms:bedroom',
-      hint: 'Traum-Schlafzimmer & Seifenblasen-Atelier oben im Haus'
+      action: 'outing:beach',
+      hint: 'Sandburg, Muscheln & Eis-Bella am Sonnen-Strand!'
     },
     {
       id: 'st_coast',
       icon: '🌊',
       title: 'Küsten-Villa',
-      sub: '✨ Bald',
-      done: false,
-      ready: false,
-      future: true,
-      action: 'future:coast',
-      hint: 'Bald auf deiner Reise: Sonnige Küsten-Villa am Meer & Strand-Ausflug!'
+      sub: unlockedHouses.has('coastalVilla') ? '3. Haus' : (houseLevel >= 5 ? '1800 🪙' : 'St. 5'),
+      done: unlockedHouses.has('coastalVilla'),
+      ready: houseLevel >= 5,
+      future: false,
+      action: 'house:coastalVilla',
+      hint: 'Dein 3. Traum-Haus am Meer mit Leuchtturm & +3 Möbelplätzen je Raum!'
     },
     {
       id: 'st_friends',
       icon: '🤝',
       title: 'Besuche',
-      sub: '✨ Bald',
-      done: false,
-      ready: false,
-      future: true,
-      action: 'future:friends',
-      hint: 'Bald auf deiner Reise: Freunde mit deinem Lieblingstier besuchen!'
+      sub: hasVisitedFriend ? 'Freunde 💕' : 'Besuchen',
+      done: hasVisitedFriend,
+      ready: true,
+      future: false,
+      action: 'social:friends',
+      hint: 'Besuche Freunde in 3D mit deinem Lieblingstier & teile deinen Haus-Code!'
     }
   ];
 
-  // Erste offene, nicht-zukünftige Station als aktuelles Ziel markieren
+  // Erste offene Station als aktuelles Ziel markieren
   let currentAssigned = false;
   for (const st of raw) {
-    if (!st.done && !st.future && !currentAssigned) {
+    if (!st.done && !currentAssigned) {
       st.isCurrent = true;
       currentAssigned = true;
     } else {
       st.isCurrent = false;
     }
   }
-  if (!currentAssigned) {
-    const lastPlayable = raw.find((s) => s.id === 'st_upper2') || raw[raw.length - 1];
-    if (lastPlayable) lastPlayable.isCurrent = true;
+  if (!currentAssigned && raw.length) {
+    raw[raw.length - 1].isCurrent = true;
   }
 
   return raw;

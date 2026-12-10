@@ -542,6 +542,151 @@ function createBeachBallTexture() {
   return tex;
 }
 
+function createCoastalOceanTexture() {
+  const size = 256;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const rng = mulberry32(88317);
+
+  // Türkis-aquamarines Küstenmeer
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#3da9c2');
+  grad.addColorStop(0.45, '#52c0d4');
+  grad.addColorStop(0.8, '#66d1de');
+  grad.addColorStop(1, '#3da9c2');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Sanfte gemalte Stop-Motion-Wellenlinien & weiße Schaumkronen
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 85; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const len = 18 + rng() * 36;
+    ctx.strokeStyle =
+      rng() > 0.32
+        ? `rgba(232, 254, 255, ${0.22 + rng() * 0.28})`
+        : `rgba(34, 128, 152, ${0.14 + rng() * 0.16})`;
+    ctx.lineWidth = 1.8 + rng() * 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + len * 0.5, y - 4 + rng() * 8, x + len, y);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 36; i++) {
+    ctx.fillStyle = 'rgba(245, 254, 255, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(rng() * size, rng() * size, 4 + rng() * 7, 1.8 + rng() * 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 5);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createBoardwalkTexture() {
+  const size = 256;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+  const rng = mulberry32(61942);
+
+  // Helles sonnengebleichtes Strandpromenaden-Holz
+  ctx.fillStyle = '#e7dcc8';
+  ctx.fillRect(0, 0, size, size);
+
+  const plankCount = 10;
+  const pw = size / plankCount;
+  const tones = ['#ede3d0', '#e3d6be', '#f0e7d6', '#ddd0b7'];
+  for (let i = 0; i < plankCount; i++) {
+    const x = i * pw;
+    ctx.fillStyle = tones[i % tones.length];
+    ctx.fillRect(x + 1.5, 0, pw - 3, size);
+
+    // Feine Holzmaserung
+    ctx.fillStyle = 'rgba(150, 128, 102, 0.12)';
+    for (let s = 0; s < 5; s++) {
+      ctx.fillRect(x + 3 + rng() * (pw - 6), 0, 1.4, size);
+    }
+
+    // Dunkle Fuge zwischen den Planken
+    ctx.fillStyle = 'rgba(116, 98, 78, 0.36)';
+    ctx.fillRect(x, 0, 1.8, size);
+
+    // Kleine Nagelpünktchen
+    ctx.fillStyle = 'rgba(104, 88, 70, 0.42)';
+    ctx.beginPath();
+    ctx.arc(x + pw * 0.5, 28, 1.8, 0, Math.PI * 2);
+    ctx.arc(x + pw * 0.5, size - 28, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 1.2);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCoastalSignTexture(title, subtitle = '') {
+  const w = 512;
+  const h = 256;
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+
+  // Weiß gestrichenes Küsten-Holzschild mit marineblauem Rahmen & Wellen-Akzent
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#fcfaf4');
+  grad.addColorStop(1, '#eee7d9');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#335d8a';
+  ctx.lineWidth = 10;
+  drawRoundRect(ctx, 14, 14, w - 28, h - 28, 22);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#7bbad1';
+  ctx.lineWidth = 4;
+  drawRoundRect(ctx, 28, 28, w - 56, h - 56, 16);
+  ctx.stroke();
+
+  // Zarte stilisierte Wellenlinie unten
+  ctx.strokeStyle = '#5bb3cc';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let x = 76; x <= w - 76; x += 24) {
+    ctx.moveTo(x, 204);
+    ctx.quadraticCurveTo(x + 12, 192, x + 24, 204);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#24486e';
+  ctx.font = 'bold 46px "Trebuchet MS", "Nunito", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, w / 2, 102);
+
+  if (subtitle) {
+    ctx.fillStyle = '#4e83a8';
+    ctx.font = 'bold 28px "Trebuchet MS", "Nunito", sans-serif';
+    ctx.fillText(subtitle, w / 2, 158);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ---------------------------------------------------------------------------
 // NeighborhoodBuilder – „Die Schnurr-Allee“
 // ---------------------------------------------------------------------------
@@ -629,9 +774,15 @@ export class NeighborhoodBuilder {
     this._leashScratchA = new THREE.Vector3();
     this._leashScratchB = new THREE.Vector3();
 
-    // Haus-Theme-Umschaltung ('home' = Schnurr-Allee, 'forestCabin' = ruhige Waldlichtung)
+    // Haus-Theme-Umschaltung ('home' = Schnurr-Allee, 'forestCabin' = Waldlichtung, 'coastalVilla' = Küsten-Villa)
     this.activeHouseId = 'home';
     this.forestBackdropGroup = null;
+    this.coastalBackdropGroup = null;
+    this.coastalWaterTex = null;
+    this.coastalBoats = [];
+    this.coastalWaveFoams = [];
+    this.coastalBeaconGlassMat = null;
+    this.coastalBeaconHaloMat = null;
     this.cityStreetDecorGroup = null;
     this.leftNeighborhoodGroup = null;
     this.rightNeighborhoodGroup = null;
@@ -653,6 +804,7 @@ export class NeighborhoodBuilder {
     this._buildLivingTownEvents();
     this._buildSeasonalTownScenes();
     this._buildForestBackdrop();
+    this._buildCoastalBackdrop();
     this.setSeason('spring');
   }
 
@@ -5678,34 +5830,702 @@ export class NeighborhoodBuilder {
   }
 
   /**
-   * Schaltet die Umgebungskulisse sauber zwischen Stadthaus („Schnurr-Allee“)
-   * und Wald-Blockhaus („Moosbach-Hütte“) um — Briefkasten & Haus bleiben 100 % intakt!
+   * Baut die umschaltbare 3D-Meeres- & Leuchtturm-Kulisse für die Küsten-Villa („Leuchtturm-Blick“).
+   * Standardmäßig unsichtbar (0 extra Draw-Calls im Stadthaus) und mit exakt 0 neuen Lichtern!
+   */
+  _buildCoastalBackdrop() {
+    const group = new THREE.Group();
+    group.name = 'CoastalVillaBackdrop';
+    group.visible = false;
+    this.coastalBackdropGroup = group;
+
+    const bump = this.feltBump;
+    const oceanTex = this._trackTex(createCoastalOceanTexture());
+    this.coastalWaterTex = oceanTex;
+    const boardwalkTex = this._trackTex(createBoardwalkTexture());
+
+    const oceanMat = new THREE.MeshStandardMaterial({
+      map: oceanTex,
+      color: '#ffffff',
+      emissive: '#165f75',
+      emissiveIntensity: 0.24,
+      roughness: 0.22,
+      metalness: 0.1
+    });
+    const sandMat = new THREE.MeshStandardMaterial({
+      map: createFeltTexture('#f2e0be', '#e2caa0', false),
+      bumpMap: bump,
+      bumpScale: 0.032,
+      roughness: 0.94
+    });
+    const sandLightMat = new THREE.MeshStandardMaterial({
+      color: '#f7ead0',
+      bumpMap: bump,
+      bumpScale: 0.024,
+      roughness: 0.94
+    });
+    const boardwalkMat = new THREE.MeshStandardMaterial({
+      map: boardwalkTex,
+      bumpMap: bump,
+      bumpScale: 0.018,
+      roughness: 0.78
+    });
+    const whiteWoodMat = new THREE.MeshStandardMaterial({
+      color: '#faf6ee',
+      bumpMap: bump,
+      bumpScale: 0.014,
+      roughness: 0.74
+    });
+    const navyMat = new THREE.MeshStandardMaterial({
+      color: '#325a85',
+      bumpMap: bump,
+      bumpScale: 0.018,
+      roughness: 0.72
+    });
+    const redMat = new THREE.MeshStandardMaterial({
+      color: '#d94d42',
+      bumpMap: bump,
+      bumpScale: 0.018,
+      roughness: 0.68
+    });
+    const coralMat = new THREE.MeshStandardMaterial({
+      color: '#ec7c76',
+      bumpMap: bump,
+      bumpScale: 0.024,
+      roughness: 0.8
+    });
+    const skyStripeMat = new THREE.MeshStandardMaterial({
+      map: this._trackTex(createAwningStripeTexture('#4c85b8', '#fbf6ec')),
+      bumpMap: bump,
+      bumpScale: 0.022,
+      roughness: 0.88
+    });
+    const coralStripeMat = new THREE.MeshStandardMaterial({
+      map: this._trackTex(createAwningStripeTexture('#e3786f', '#fbf6ec')),
+      bumpMap: bump,
+      bumpScale: 0.022,
+      roughness: 0.88
+    });
+    const ropeMat = new THREE.MeshStandardMaterial({
+      color: '#d3b88d',
+      bumpMap: bump,
+      bumpScale: 0.036,
+      roughness: 0.94
+    });
+    const cliffRockMat = new THREE.MeshStandardMaterial({
+      color: '#96928c',
+      bumpMap: bump,
+      bumpScale: 0.036,
+      roughness: 0.92
+    });
+    const cliffRockLightMat = new THREE.MeshStandardMaterial({
+      color: '#b3ada3',
+      bumpMap: bump,
+      bumpScale: 0.032,
+      roughness: 0.9
+    });
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: '#f2fcff',
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false
+    });
+    const duneGrassMat = new THREE.MeshStandardMaterial({ color: '#8eb36e', roughness: 0.88 });
+    const duneWheatMat = new THREE.MeshStandardMaterial({ color: '#d9c486', roughness: 0.88 });
+
+    // 1) Heller Sandstrand links, rechts & vorne (sauber über Bürgersteig/Wiese, Briefkasten bei x=6.15, z=5.7 bleibt frei!)
+    const addSandSlab = (xMin, xMax, zMin, zMax, yTop = 0.056) => {
+      const w = xMax - xMin;
+      const d = zMax - zMin;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), sandMat);
+      slab.position.set((xMin + xMax) * 0.5, yTop - 0.04, (zMin + zMax) * 0.5);
+      slab.receiveShadow = true;
+      group.add(slab);
+    };
+
+    // Vorne West, Ost & schmaler Streifen vor dem Briefkasten (deckt Stadtstraße & Bürgersteig sauber ab)
+    addSandSlab(-32.0, 5.4, 5.2, 17.2, 0.062);
+    addSandSlab(7.0, 36.0, 5.2, 17.2, 0.062);
+    addSandSlab(4.9, 7.5, 6.25, 17.2, 0.062);
+    // Seitenstrände links neben dem Haus (x: -18.5..-10.15) & rechts neben dem Garten (x: 18.65..24.4)
+    addSandSlab(-18.8, -10.15, -6.4, 5.4, 0.036);
+    addSandSlab(18.62, 24.4, -6.4, 5.4, 0.036);
+
+    // Sanfte kleine Sanddünen links & rechts am Strandrand
+    const duneGeo = new THREE.SphereGeometry(1, 14, 10);
+    for (const [dx, dz, sx, sy, sz] of [
+      [-13.5, 4.1, 3.2, 0.34, 2.2],
+      [-16.2, 1.4, 2.8, 0.38, 2.6],
+      [21.4, 4.2, 3.0, 0.32, 2.1],
+      [22.6, 0.4, 2.6, 0.36, 2.8]
+    ]) {
+      const dune = new THREE.Mesh(duneGeo, sandLightMat);
+      dune.position.set(dx, 0.02, dz);
+      dune.scale.set(sx, sy, sz);
+      dune.receiveShadow = true;
+      group.add(dune);
+    }
+
+    // 2) Türkises Meer links, rechts & im weiten Hintergrund
+    const backOcean = new THREE.Mesh(new THREE.BoxGeometry(92, 0.18, 30), oceanMat);
+    backOcean.position.set(3.5, -0.09, -21.2);
+    backOcean.receiveShadow = true;
+    const leftOcean = new THREE.Mesh(new THREE.BoxGeometry(26, 0.18, 25), oceanMat);
+    leftOcean.position.set(-31.4, -0.07, 4.8);
+    leftOcean.receiveShadow = true;
+    const rightOcean = new THREE.Mesh(new THREE.BoxGeometry(24, 0.18, 25), oceanMat);
+    rightOcean.position.set(36.0, -0.07, 4.8);
+    rightOcean.receiveShadow = true;
+    group.add(backOcean, leftOcean, rightOcean);
+
+    // Weiße Meeres-Schaumstreifen am Übergang von Strand zu Wasser (animiert!)
+    const foamConfigs = [
+      { x: -18.5, z: 1.5, w: 0.48, d: 13.5, ry: 0.04, phase: 0.0 },
+      { x: 24.3, z: 1.0, w: 0.48, d: 13.5, ry: -0.05, phase: 1.7 },
+      { x: 3.0, z: -6.45, w: 42.0, d: 0.55, ry: 0.0, phase: 3.1 }
+    ];
+    for (const fc of foamConfigs) {
+      const fMesh = new THREE.Mesh(new THREE.BoxGeometry(fc.w, 0.02, fc.d), foamMat.clone());
+      fMesh.position.set(fc.x, 0.032, fc.z);
+      fMesh.rotation.y = fc.ry;
+      group.add(fMesh);
+      this.coastalWaveFoams.push({ mesh: fMesh, baseZ: fc.z, baseX: fc.x, phase: fc.phase });
+    }
+
+    // 3) Helle Holz-Strandpromenade vorne (ersetzt visuell die Kopfsteinpflaster-Straße bei z = 7.4..11.2)
+    //    + weiße Holzpoller mit geschwungenem Hanfseil!
+    const promenadeDeck = new THREE.Mesh(new THREE.BoxGeometry(62.0, 0.06, 3.65), boardwalkMat);
+    promenadeDeck.position.set(2.5, 0.056, 9.1);
+    promenadeDeck.receiveShadow = true;
+    group.add(promenadeDeck);
+
+    // Helle Holz-Randbalken vorne & hinten an der Strandpromenade
+    for (const edgeZ of [7.28, 10.92]) {
+      const curbBeam = new THREE.Mesh(new THREE.BoxGeometry(62.0, 0.085, 0.16), whiteWoodMat);
+      curbBeam.position.set(2.5, 0.072, edgeZ);
+      curbBeam.receiveShadow = true;
+      curbBeam.castShadow = true;
+      group.add(curbBeam);
+    }
+
+    // Kleiner Holz-Steganschluss vom Briefkasten / Gartentor zur Strandpromenade
+    const mailSpur = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.055, 1.35), boardwalkMat);
+    mailSpur.position.set(6.15, 0.058, 6.72);
+    mailSpur.receiveShadow = true;
+    group.add(mailSpur);
+
+    // Weiße Holzpoller mit marineblauem Band, Messingkappe & geschwungenen Hanfseilen entlang der Promenade (h = 0.48m!)
+    const bollardGeo = new THREE.CylinderGeometry(0.082, 0.098, 0.44, 10);
+    const bollardBandGeo = new THREE.CylinderGeometry(0.086, 0.086, 0.08, 10);
+    const bollardCapGeo = new THREE.SphereGeometry(0.088, 10, 8);
+    const coastalBollardXs = [-22.0, -17.5, -13.0, -8.5, -4.0, 0.5, 5.0, 9.5, 14.0, 18.5, 23.0, 27.5];
+
+    for (let i = 0; i < coastalBollardXs.length; i++) {
+      const bx = coastalBollardXs[i];
+      const bGroup = new THREE.Group();
+      bGroup.position.set(bx, 0.06, 11.12);
+
+      const post = new THREE.Mesh(bollardGeo, whiteWoodMat);
+      post.position.y = 0.22;
+      const band = new THREE.Mesh(bollardBandGeo, navyMat);
+      band.position.y = 0.34;
+      const cap = new THREE.Mesh(bollardCapGeo, this.sharedMaterials.brass);
+      cap.scale.set(1, 0.65, 1);
+      cap.position.y = 0.45;
+      bGroup.add(post, band, cap);
+      setShadows(bGroup, true, true);
+      group.add(bGroup);
+
+      // Durchhängendes Hanfseil zum nächsten Poller
+      if (i < coastalBollardXs.length - 1) {
+        const nx = coastalBollardXs[i + 1];
+        const ropeCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(bx, 0.42, 11.12),
+          new THREE.Vector3((bx + nx) * 0.5, 0.26, 11.14),
+          new THREE.Vector3(nx, 0.42, 11.12)
+        ]);
+        const ropeMesh = new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 12, 0.022, 6, false), ropeMat);
+        ropeMesh.castShadow = true;
+        group.add(ropeMesh);
+      }
+    }
+
+    // 4) 🗼 Großer rot-weißer 3D-Leuchtturm auf einer kleinen Felsen-Klippe links hinter dem Haus (0 PointLights!)
+    const lighthouseGroup = this._buildCoastalLighthouse(
+      -17.2,
+      -0.05,
+      -9.2,
+      { redMat, whiteWoodMat, navyMat, cliffRockMat, cliffRockLightMat, duneGrassMat, foamMat }
+    );
+    tagTree(lighthouseGroup, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Leuchtturm „Leuchtturm-Blick“',
+        icon: '🗼',
+        desc: 'Strahlt warm über die Bucht und weist den kleinen Segelbooten den Weg!'
+      }
+    });
+    this.hoverStaticTargets.push(lighthouseGroup);
+    group.add(lighthouseGroup);
+
+    // 5) ⛵ 2 niedliche 3D-Holz-Segelboote auf dem Wasser (sanft schaukelnd!)
+    const boatLeft = this._buildCoastalSailboat(
+      -22.4,
+      0.03,
+      -2.6,
+      0.58,
+      1.08,
+      navyMat,
+      whiteWoodMat,
+      coralMat
+    );
+    tagTree(boatLeft, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Segelboot „Möwe“',
+        icon: '⛵',
+        desc: 'Schaukelt gemütlich in der türkisen Bucht neben dem Leuchtturm.'
+      }
+    });
+    this.hoverStaticTargets.push(boatLeft);
+    group.add(boatLeft);
+    this.coastalBoats.push({ group: boatLeft, baseY: 0.03, baseRotY: 0.58, phase: 0.0 });
+
+    const boatRight = this._buildCoastalSailboat(
+      27.8,
+      0.03,
+      -4.6,
+      -0.68,
+      1.0,
+      new THREE.MeshStandardMaterial({ color: '#3b8c94', roughness: 0.72 }),
+      whiteWoodMat,
+      new THREE.MeshStandardMaterial({ color: '#8ac6e6', roughness: 0.84 })
+    );
+    tagTree(boatRight, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Segelboot „Seestern“',
+        icon: '⛵',
+        desc: 'Segelt friedlich durch die sonnige Meeresbucht.'
+      }
+    });
+    this.hoverStaticTargets.push(boatRight);
+    group.add(boatRight);
+    this.coastalBoats.push({ group: boatRight, baseY: 0.03, baseRotY: -0.68, phase: 2.4 });
+
+    // 6) Weißer Küsten-Wegweiser „🌊 Küsten-Villa“ vorne links an der Strandpromenade
+    const signGroup = new THREE.Group();
+    signGroup.name = 'CoastalVillaSignpost';
+    signGroup.position.set(-10.85, 0.05, 6.28);
+    signGroup.rotation.y = 0.28;
+
+    const signBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.12, 10), sandLightMat);
+    signBase.position.y = 0.06;
+    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.085, 1.54, 10), whiteWoodMat);
+    signPost.position.y = 0.78;
+    const signRope = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 7, 14), ropeMat);
+    signRope.rotation.x = Math.PI / 2;
+    signRope.position.y = 0.2;
+    const signCap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), navyMat);
+    signCap.position.y = 1.58;
+
+    const coastalSignTex = this._trackTex(createCoastalSignTexture('🌊 Küsten-Villa', 'Leuchtturm-Blick'));
+    const signFrontMat = new THREE.MeshStandardMaterial({ map: coastalSignTex, roughness: 0.58 });
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.52, 0.075),
+      [whiteWoodMat, whiteWoodMat, whiteWoodMat, whiteWoodMat, signFrontMat, whiteWoodMat]
+    );
+    signBoard.position.set(0.14, 1.24, 0.05);
+    signBoard.rotation.z = 0.02;
+
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.28, 4), navyMat);
+    arrowTip.rotation.z = -Math.PI / 2;
+    arrowTip.rotation.y = Math.PI / 4;
+    arrowTip.scale.set(1, 1, 0.24);
+    arrowTip.position.set(0.98, 1.26, 0.05);
+
+    signGroup.add(signBase, signPost, signRope, signCap, signBoard, arrowTip);
+    setShadows(signGroup, true, true);
+    tagTree(signGroup, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Wegweiser „🌊 Küsten-Villa“',
+        icon: '🌊',
+        desc: 'Willkommen in deiner sonnigen Küsten-Villa „Leuchtturm-Blick“!'
+      }
+    });
+    this.hoverStaticTargets.push(signGroup);
+    group.add(signGroup);
+
+    // 7) 2 gemütliche gestreifte Strandkörbe + Dünengras-Büschel am Sandstrand!
+    const chairLeft = this._buildBeachChair(-13.8, 0.04, 2.35, 0.65, skyStripeMat, whiteWoodMat, navyMat);
+    tagTree(chairLeft, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Blauer Strandkorb',
+        icon: '🏖️',
+        desc: 'Gemütlicher Strandkorb im warmen Dünensand zum Sonnenbaden!'
+      }
+    });
+    this.hoverStaticTargets.push(chairLeft);
+
+    const chairRight = this._buildBeachChair(21.1, 0.04, 2.55, -0.58, coralStripeMat, whiteWoodMat, coralMat);
+    tagTree(chairRight, {
+      hoverInfo: {
+        kind: 'object',
+        title: 'Korallen-Strandkorb',
+        icon: '🏖️',
+        desc: 'Geschützter Logenplatz mit Blick auf das glitzernde Meer!'
+      }
+    });
+    this.hoverStaticTargets.push(chairRight);
+    group.add(chairLeft, chairRight);
+
+    // Dünengras-Büschel & abgerundete Strandsteine links, rechts & entlang der Düne
+    const bladeGeo = new THREE.ConeGeometry(0.042, 0.85, 5);
+    const grassSpots = [
+      [-12.2, 4.4], [-15.4, 4.2], [-16.8, 0.6], [-14.8, -2.5], [-12.5, -4.6],
+      [19.8, 4.5], [22.4, 4.1], [23.2, 0.8], [21.6, -2.4], [20.2, -4.8],
+      [-12.0, 12.6], [-2.5, 12.8], [10.5, 12.6], [19.8, 12.5]
+    ];
+    for (let i = 0; i < grassSpots.length; i++) {
+      const [gx, gz] = grassSpots[i];
+      const tuft = new THREE.Group();
+      tuft.position.set(gx, 0.04, gz);
+      for (let b = 0; b < 7; b++) {
+        const a = (b / 7) * Math.PI * 2;
+        const sc = 0.7 + ((i + b) % 3) * 0.22;
+        const blade = new THREE.Mesh(bladeGeo, b % 3 === 0 ? duneWheatMat : duneGrassMat);
+        blade.scale.set(1, sc, 0.55);
+        blade.position.set(Math.cos(a) * 0.1, 0.36 * sc, Math.sin(a) * 0.1);
+        blade.rotation.z = -Math.cos(a) * 0.3;
+        blade.rotation.x = Math.sin(a) * 0.3;
+        tuft.add(blade);
+      }
+      setShadows(tuft, true, true);
+      group.add(tuft);
+    }
+
+    this.root.add(group);
+  }
+
+  /**
+   * Baut den großen rot-weißen 3D-Leuchtturm auf einer kleinen Felsen-Klippe (0 PointLights!).
+   */
+  _buildCoastalLighthouse(x, y, z, mats) {
+    const lh = new THREE.Group();
+    lh.name = 'CoastalBackdropLighthouse';
+    lh.position.set(x, y, z);
+
+    // 1. Felsen-Klippe mit kleiner Schaum-Brandung
+    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+    const cliffRocks = [
+      [0, 0.65, 0, 3.1, 1.35, 2.7, mats.cliffRockMat],
+      [-1.7, 0.35, 1.1, 1.7, 0.95, 1.5, mats.cliffRockLightMat],
+      [1.9, 0.32, 0.9, 1.85, 0.88, 1.65, mats.cliffRockMat],
+      [0.4, 0.25, -1.7, 2.1, 0.85, 1.5, mats.cliffRockLightMat],
+      [-0.6, 1.25, -0.2, 1.85, 0.72, 1.65, mats.cliffRockLightMat]
+    ];
+    for (const [rx, ry, rz, sx, sy, sz, mat] of cliffRocks) {
+      const rock = new THREE.Mesh(rockGeo, mat);
+      rock.position.set(rx, ry, rz);
+      rock.scale.set(sx, sy, sz);
+      rock.rotation.set(0.15, rx * 0.7, 0.1);
+      lh.add(rock);
+    }
+
+    const foamRing = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.14, 6, 26), mats.foamMat);
+    foamRing.rotation.x = Math.PI / 2;
+    foamRing.position.y = 0.08;
+    lh.add(foamRing);
+
+    // 2. Rot-weiß gestreifter konischer Leuchtturm-Schaft (y = 1.45..7.95)
+    const bandSpecs = [
+      { y: 2.05, h: 1.2, rBot: 1.32, rTop: 1.2, mat: mats.whiteWoodMat },
+      { y: 3.25, h: 1.2, rBot: 1.2, rTop: 1.09, mat: mats.redMat },
+      { y: 4.45, h: 1.2, rBot: 1.09, rTop: 0.98, mat: mats.whiteWoodMat },
+      { y: 5.65, h: 1.2, rBot: 0.98, rTop: 0.88, mat: mats.redMat },
+      { y: 6.85, h: 1.2, rBot: 0.88, rTop: 0.79, mat: mats.whiteWoodMat },
+      { y: 7.7, h: 0.5, rBot: 0.79, rTop: 0.75, mat: mats.redMat }
+    ];
+    for (const b of bandSpecs) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, 18), b.mat);
+      seg.position.y = b.y;
+      lh.add(seg);
+    }
+
+    // Kleine warme Leuchtturm-Bullaugen am Turmschaft
+    const winMat = new THREE.MeshStandardMaterial({
+      color: '#ffebb0',
+      emissive: '#ffaa38',
+      emissiveIntensity: 0.85,
+      roughness: 0.25
+    });
+    for (const [wy, wz] of [
+      [3.25, 1.14],
+      [5.05, 0.98],
+      [6.85, 0.84]
+    ]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.04, 7, 16), mats.navyMat);
+      rim.position.set(0, wy, wz);
+      const pane = new THREE.Mesh(new THREE.CircleGeometry(0.15, 14), winMat);
+      pane.position.set(0, wy, wz + 0.01);
+      lh.add(rim, pane);
+    }
+
+    // 3. Gemütliches Leuchtturmwärter-Häuschen am Fuße des Turms
+    const keeperHouse = new THREE.Group();
+    keeperHouse.position.set(1.55, 1.62, 0.62);
+    keeperHouse.rotation.y = -0.3;
+    const khWall = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.12, 1.18), mats.whiteWoodMat);
+    const khRoof = new THREE.Mesh(new THREE.ConeGeometry(1.16, 0.78, 4), mats.redMat);
+    khRoof.rotation.y = Math.PI / 4;
+    khRoof.position.y = 0.92;
+    const khDoor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.66, 0.06), mats.navyMat);
+    khDoor.position.set(-0.26, -0.22, 0.59);
+    const khWin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.06), winMat);
+    khWin.position.set(0.32, 0.08, 0.59);
+    keeperHouse.add(khWall, khRoof, khDoor, khWin);
+    lh.add(keeperHouse);
+
+    // 4. Aussichtsgalerie mit Geländer (y = 7.98)
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 0.92, 0.22, 20), mats.navyMat);
+    gallery.position.y = 8.02;
+    const railTop = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.045, 7, 24), mats.whiteWoodMat);
+    railTop.rotation.x = Math.PI / 2;
+    railTop.position.y = 8.48;
+    lh.add(gallery, railTop);
+
+    const postGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.38, 6);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const p = new THREE.Mesh(postGeo, mats.whiteWoodMat);
+      p.position.set(Math.cos(a) * 1.06, 8.3, Math.sin(a) * 1.06);
+      lh.add(p);
+    }
+
+    // 5. Warm-emissive Leuchtkuppel & Laternenraum (0 PointLights!)
+    const beaconGlassMat = new THREE.MeshStandardMaterial({
+      color: '#fff2b8',
+      emissive: new THREE.Color('#ffb838'),
+      emissiveIntensity: 1.5,
+      roughness: 0.16,
+      transparent: true,
+      opacity: 0.92
+    });
+    this.coastalBeaconGlassMat = beaconGlassMat;
+
+    const lanternGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.08, 16), beaconGlassMat);
+    lanternGlass.position.y = 8.64;
+    const beaconCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshBasicMaterial({ color: '#fffbe6' })
+    );
+    beaconCore.position.y = 8.66;
+    lh.add(lanternGlass, beaconCore);
+
+    // 6 dunkle Laternenstreben
+    const strutGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.12, 6);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const st = new THREE.Mesh(strutGeo, mats.navyMat);
+      st.position.set(Math.cos(a) * 0.7, 8.64, Math.sin(a) * 0.7);
+      lh.add(st);
+    }
+
+    // Rote Kuppel & goldene Wetterspitze
+    const cupola = new THREE.Mesh(
+      new THREE.SphereGeometry(0.76, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      mats.redMat
+    );
+    cupola.position.y = 9.18;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.07, 0.55, 8), this.sharedMaterials.brass);
+    spire.position.y = 10.12;
+    const spireBall = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), this.sharedMaterials.brass);
+    spireBall.position.y = 10.42;
+    lh.add(cupola, spire, spireBall);
+
+    // Großer warmer additiver Leucht-Halo-Sprite (0 PointLights!)
+    const beaconHaloTex = this._trackTex(
+      createGlowSpriteTexture('rgba(255, 245, 185, 0.92)', 'rgba(255, 184, 72, 0.34)')
+    );
+    const beaconHaloMat = new THREE.SpriteMaterial({
+      map: beaconHaloTex,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.coastalBeaconHaloMat = beaconHaloMat;
+    const beaconHalo = new THREE.Sprite(beaconHaloMat);
+    beaconHalo.position.y = 8.68;
+    beaconHalo.scale.set(5.2, 5.2, 1);
+    lh.add(beaconHalo);
+
+    setShadows(lh, true, true);
+    lanternGlass.castShadow = false;
+    foamRing.castShadow = false;
+    return lh;
+  }
+
+  /**
+   * Baut ein niedliches 3D-Holz-Segelboot für die Meeresbucht.
+   */
+  _buildCoastalSailboat(x, y, z, rotY, scale, hullMat, mainSailMat, jibSailMat) {
+    const boat = new THREE.Group();
+    boat.name = 'CoastalWoodSailboat';
+    boat.position.set(x, y, z);
+    boat.rotation.y = rotY;
+    boat.scale.setScalar(scale);
+
+    // Abgerundeter Holz-Bootsrumpf mit spitzem Bug
+    const hullMain = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.42, 0.72), hullMat);
+    hullMain.position.y = 0.2;
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.72, 4), hullMat);
+    bow.rotation.z = -Math.PI / 2;
+    bow.rotation.y = Math.PI / 4;
+    bow.scale.set(1, 1, 0.85);
+    bow.position.set(1.12, 0.22, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 0.75), mainSailMat);
+    stripe.position.y = 0.34;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 0.64), this.sharedMaterials.woodLight);
+    deck.position.y = 0.42;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.44), mainSailMat);
+    cabin.position.set(-0.24, 0.56, 0);
+    boat.add(hullMain, bow, stripe, deck, cabin);
+
+    // Holzmast, Baum & geblähte Filz-Segel
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 2.28, 8), this.sharedMaterials.woodWarm);
+    mast.position.set(0.14, 1.54, 0);
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 1.08, 7), this.sharedMaterials.woodWarm);
+    boom.rotation.z = Math.PI / 2;
+    boom.position.set(-0.38, 0.84, 0);
+
+    const mainShape = new THREE.Shape();
+    mainShape.moveTo(0, 0);
+    mainShape.lineTo(-1.02, 0.04);
+    mainShape.quadraticCurveTo(-0.56, 0.92, 0, 1.72);
+    mainShape.closePath();
+    const mainSail = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(mainShape, { depth: 0.045, bevelEnabled: false }),
+      mainSailMat
+    );
+    mainSail.position.set(0.12, 0.86, -0.022);
+
+    const jibShape = new THREE.Shape();
+    jibShape.moveTo(0.05, 0);
+    jibShape.lineTo(1.06, 0.04);
+    jibShape.quadraticCurveTo(0.58, 0.78, 0.05, 1.52);
+    jibShape.closePath();
+    const jibSail = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(jibShape, { depth: 0.035, bevelEnabled: false }),
+      jibSailMat
+    );
+    jibSail.position.set(0.16, 0.82, -0.018);
+
+    // Kleiner Wimpel an der Mastspitze
+    const topFlag = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 3), this.sharedMaterials.waxRed);
+    topFlag.rotation.z = Math.PI / 2;
+    topFlag.scale.set(1, 1, 0.25);
+    topFlag.position.set(-0.02, 2.66, 0);
+
+    boat.add(mast, boom, mainSail, jibSail, topFlag);
+    setShadows(boat, true, true);
+    return boat;
+  }
+
+  /**
+   * Baut einen gemütlichen gestreiften Küsten-Strandkorb.
+   */
+  _buildBeachChair(x, y, z, rotY, stripeMat, whiteWoodMat, accentMat) {
+    const chair = new THREE.Group();
+    chair.name = 'CoastalStrandkorb';
+    chair.position.set(x, y, z);
+    chair.rotation.y = rotY;
+
+    const wickerMat = new THREE.MeshStandardMaterial({
+      color: '#e5d4b6',
+      bumpMap: this.feltBump,
+      bumpScale: 0.036,
+      roughness: 0.9
+    });
+
+    // Korbsitz-Basis + Kissen + ausziehbare Fußstütze
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.44, 0.86), wickerMat);
+    baseBox.position.set(0, 0.22, 0);
+    const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.16, 0.76), stripeMat);
+    seatCushion.position.set(0, 0.48, 0.04);
+    const footrest = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.42), whiteWoodMat);
+    footrest.position.set(0, 0.2, 0.58);
+    footrest.rotation.x = 0.12;
+    chair.add(baseBox, seatCushion, footrest);
+
+    // Seitenwände & schützende gestreifte Strandkorb-Haube
+    for (const side of [-1, 1]) {
+      const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.12, 0.82), wickerMat);
+      sidePanel.position.set(side * 0.56, 0.84, -0.02);
+      const armTrim = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.86), whiteWoodMat);
+      armTrim.position.set(side * 0.56, 0.74, 0.0);
+      chair.add(sidePanel, armTrim);
+    }
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.18, 0.12), wickerMat);
+    backWall.position.set(0, 0.88, -0.4);
+    const innerBack = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.94, 0.08), stripeMat);
+    innerBack.position.set(0, 0.92, -0.32);
+
+    // Gewölbtes Strandkorb-Dach + kleine Markise vorne
+    const hood = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.44, 1.2, 14, 1, false, 0, Math.PI),
+      stripeMat
+    );
+    hood.rotation.z = Math.PI / 2;
+    hood.position.set(0, 1.38, -0.02);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.34), accentMat);
+    visor.position.set(0, 1.48, 0.42);
+    visor.rotation.x = 0.28;
+
+    chair.add(backWall, innerBack, hood, visor);
+    setShadows(chair, true, true);
+    return chair;
+  }
+
+  /**
+   * Schaltet die Umgebungskulisse sauber zwischen Stadthaus („Schnurr-Allee“),
+   * Wald-Blockhaus („Moosbach-Hütte“) und Küsten-Villa („Leuchtturm-Blick“) um —
+   * Briefkasten & Haus bleiben 100 % intakt!
    */
   setHouseTheme(houseId = 'home') {
-    this.activeHouseId = houseId === 'forestCabin' ? 'forestCabin' : 'home';
-    const isForest = this.activeHouseId === 'forestCabin';
+    const valid =
+      houseId === 'forestCabin' || houseId === 'coastalVilla' ? houseId : 'home';
+    this.activeHouseId = valid;
+    const isHome = valid === 'home';
+    const isForest = valid === 'forestCabin';
+    const isCoastal = valid === 'coastalVilla';
 
     if (this.forestBackdropGroup) {
       this.forestBackdropGroup.visible = isForest;
     }
-
-    // Stadt-Kulissen im Wald-Blockhaus ausblenden, im Stadthaus 100 % unverändert einblenden
-    if (this.leftNeighborhoodGroup) this.leftNeighborhoodGroup.visible = !isForest;
-    if (this.rightNeighborhoodGroup) this.rightNeighborhoodGroup.visible = !isForest;
-    if (this.lanternsGroup) this.lanternsGroup.visible = !isForest;
-    if (this.cityStreetDecorGroup) this.cityStreetDecorGroup.visible = !isForest;
-    if (this.charactersVehiclesGroup) this.charactersVehiclesGroup.visible = !isForest;
-    if (this.livingTownEventsGroup) this.livingTownEventsGroup.visible = !isForest;
-    if (this.seasonalTownScenesGroup) this.seasonalTownScenesGroup.visible = !isForest;
-    if (this.bikeRackGroup) this.bikeRackGroup.visible = !isForest;
-    if (this.frontBenchGroup) this.frontBenchGroup.visible = !isForest;
-
-    for (const vc of this.valleyCottageGroups) {
-      if (vc) vc.visible = !isForest;
+    if (this.coastalBackdropGroup) {
+      this.coastalBackdropGroup.visible = isCoastal;
     }
 
-    // Abend-Brückenlicht im Wald-Modus sanft auf 0 dimmen (ohne visible-Toggle -> 0 Shader-Recompiles!)
-    if (this.bridgeLight && isForest) {
+    // Stadt-Kulissen außerhalb des Stadthauses ausblenden, bei 'home' 100 % unverändert wiederherstellen
+    if (this.leftNeighborhoodGroup) this.leftNeighborhoodGroup.visible = isHome;
+    if (this.rightNeighborhoodGroup) this.rightNeighborhoodGroup.visible = isHome;
+    if (this.lanternsGroup) this.lanternsGroup.visible = isHome;
+    if (this.cityStreetDecorGroup) this.cityStreetDecorGroup.visible = isHome;
+    if (this.charactersVehiclesGroup) this.charactersVehiclesGroup.visible = isHome;
+    if (this.livingTownEventsGroup) this.livingTownEventsGroup.visible = isHome;
+    if (this.seasonalTownScenesGroup) this.seasonalTownScenesGroup.visible = isHome;
+    if (this.bikeRackGroup) this.bikeRackGroup.visible = isHome;
+    if (this.frontBenchGroup) this.frontBenchGroup.visible = isHome;
+
+    for (const vc of this.valleyCottageGroups) {
+      if (vc) vc.visible = isHome;
+    }
+
+    // Abend-Brückenlicht außerhalb des Stadthauses sanft auf 0 dimmen (ohne visible-Toggle -> 0 Shader-Recompiles!)
+    if (this.bridgeLight && !isHome) {
       this.bridgeLight.intensity = 0;
     }
 
@@ -6503,10 +7323,36 @@ export class NeighborhoodBuilder {
       b.haloMat.opacity = eveningFactor * 0.68 * twinkle;
     }
     if (this.bridgeLight) {
-      this.bridgeLight.intensity = this.activeHouseId === 'forestCabin' ? 0 : eveningFactor * 1.75;
+      this.bridgeLight.intensity = this.activeHouseId !== 'home' ? 0 : eveningFactor * 1.75;
     }
     for (const win of this.eveningWindows) {
       win.mat.emissiveIntensity = lerp(win.baseIntensity, win.maxIntensity, eveningFactor);
+    }
+
+    // Im Küsten-Villa-Modus: sanftes Meeresglitzern, schaukelnde Segelboote & warmes Leuchtturm-Signal (0 Stadt-CPU!)
+    if (this.activeHouseId === 'coastalVilla') {
+      if (this.coastalWaterTex) {
+        this.coastalWaterTex.offset.x = (t * 0.035) % 1;
+        this.coastalWaterTex.offset.y = -(t * 0.022) % 1;
+      }
+      for (const b of this.coastalBoats) {
+        b.group.position.y = b.baseY + Math.sin(t * 1.45 + b.phase) * 0.055;
+        b.group.rotation.z = Math.sin(t * 1.2 + b.phase) * 0.06;
+        b.group.rotation.x = Math.cos(t * 0.95 + b.phase) * 0.035;
+      }
+      for (const wf of this.coastalWaveFoams) {
+        const wave = Math.sin(t * 1.6 + wf.phase);
+        wf.mesh.material.opacity = 0.44 + (0.5 + 0.5 * wave) * 0.28;
+      }
+      const beaconPulse = 0.92 + Math.sin(t * 2.2) * 0.14;
+      const beaconBoost = 1.0 + eveningFactor * 0.65;
+      if (this.coastalBeaconGlassMat) {
+        this.coastalBeaconGlassMat.emissiveIntensity = 1.35 * beaconBoost * beaconPulse;
+      }
+      if (this.coastalBeaconHaloMat) {
+        this.coastalBeaconHaloMat.opacity = clamp(0.45 + eveningFactor * 0.42, 0.35, 0.92) * beaconPulse;
+      }
+      return;
     }
 
     // Im Wald-Blockhaus-Modus sind Stadt-NPCs, Autos & Saison-Szenen ausgeblendet -> 0 unnötige CPU-Arbeit!
@@ -6949,6 +7795,8 @@ export class NeighborhoodBuilder {
     this.autumnRustleLeaves.length = 0;
     this.autumnLanterns.length = 0;
     this.valleyCottageGroups.length = 0;
+    this.coastalBoats.length = 0;
+    this.coastalWaveFoams.length = 0;
     if (this.umbrellaShared?.canopyMats) {
       this.umbrellaShared.canopyMats.clear();
     }

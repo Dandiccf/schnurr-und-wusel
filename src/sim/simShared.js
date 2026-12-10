@@ -5,6 +5,7 @@ import {
   SHOP_ITEMS,
   INITIAL_FURNITURE,
   FOREST_CABIN_STARTER_FURNITURE,
+  COASTAL_VILLA_STARTER_FURNITURE,
   MOMENT_BADGES,
   MUSIC_TRACKS,
   CARRY_ITEMS,
@@ -20,9 +21,11 @@ import {
   HOUSES,
   WORLD_LOCATIONS,
   SOUVENIRS,
-  DIY_RECIPES
-} from '../data/catalog.js?v=33';
-import { NAV_SURFACE_NODES } from './navGraph.js?v=33';
+  DIY_RECIPES,
+  FRIEND_HOUSES,
+  GUESTBOOK_STICKERS
+} from '../data/catalog.js?v=34';
+import { NAV_SURFACE_NODES } from './navGraph.js?v=34';
 
 export const ROOM_FURNITURE_CAP = {
   living: 9,
@@ -67,6 +70,7 @@ export const WALL_FLUSH_FURNITURE_IDS = new Set([
   'bookshelf',
   'floorLamp',
   'forestLanternStand',
+  'lighthouseLamp',
   'pottedPlant',
   'herbTable'
 ]);
@@ -113,7 +117,11 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'mossTerrarium',
     'cabinHearthRug',
     'pineTreeBed',
-    'forestLanternStand'
+    'forestLanternStand',
+    'coastalStripedRug',
+    'shellCradleBed',
+    'lighthouseLamp',
+    'shellWindChime'
   ]),
   dog: new Set([
     'plushBed',
@@ -133,7 +141,11 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'mossTerrarium',
     'cabinHearthRug',
     'pineTreeBed',
-    'forestLanternStand'
+    'forestLanternStand',
+    'coastalStripedRug',
+    'shellCradleBed',
+    'lighthouseLamp',
+    'shellWindChime'
   ]),
   rabbit: new Set([
     'catPlant',
@@ -152,7 +164,11 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'mossTerrarium',
     'cabinHearthRug',
     'pineTreeBed',
-    'forestLanternStand'
+    'forestLanternStand',
+    'coastalStripedRug',
+    'shellCradleBed',
+    'lighthouseLamp',
+    'shellWindChime'
   ]),
   hamster: new Set([
     'hamsterWheel',
@@ -168,7 +184,11 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'mossTerrarium',
     'cabinHearthRug',
     'pineTreeBed',
-    'forestLanternStand'
+    'forestLanternStand',
+    'coastalStripedRug',
+    'shellCradleBed',
+    'lighthouseLamp',
+    'shellWindChime'
   ]),
   bird: new Set([
     'birdPerch',
@@ -183,7 +203,11 @@ export const SPECIES_FAVORITE_FURNITURE = {
     'mossTerrarium',
     'cabinHearthRug',
     'pineTreeBed',
-    'forestLanternStand'
+    'forestLanternStand',
+    'coastalStripedRug',
+    'shellCradleBed',
+    'lighthouseLamp',
+    'shellWindChime'
   ])
 };
 
@@ -272,7 +296,7 @@ export const TELESCOPE_DISCOVERIES = [
   { icon: '🌕', title: 'Honigmond-Krater', text: 'Durch das Messing-Teleskop sieht der Mond aus wie ein riesiger goldener Käsekuchen!' }
 ];
 
-export const SLEEP_FURNITURE_IDS = new Set(['plushBed', 'royalPillow', 'gardenSwing', 'pineTreeBed']);
+export const SLEEP_FURNITURE_IDS = new Set(['plushBed', 'royalPillow', 'gardenSwing', 'pineTreeBed', 'shellCradleBed']);
 export const MISCHIEF_GLASS_SPOTS = {
   window: {
     spotId: 'window',
@@ -317,7 +341,18 @@ export const HOUSE_MAP = new Map((HOUSES || []).map((h) => [h.id, h]));
 export const WORLD_LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
 export const SOUVENIR_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 export const DIY_RECIPE_MAP = new Map((DIY_RECIPES || []).map((r) => [r.id, r]));
-export { HOUSES, FOREST_CABIN_STARTER_FURNITURE, WORLD_LOCATIONS, SOUVENIRS, DIY_RECIPES };
+export const FRIEND_HOUSE_MAP = new Map((FRIEND_HOUSES || []).map((f) => [f.id, f]));
+export const GUESTBOOK_STICKER_MAP = new Map((GUESTBOOK_STICKERS || []).map((g) => [g.id, g]));
+export {
+  HOUSES,
+  FOREST_CABIN_STARTER_FURNITURE,
+  COASTAL_VILLA_STARTER_FURNITURE,
+  WORLD_LOCATIONS,
+  SOUVENIRS,
+  DIY_RECIPES,
+  FRIEND_HOUSES,
+  GUESTBOOK_STICKERS
+};
 export const STARTER_TRACK_IDS = ['pfoten_morgen', 'kuechen_bossa'];
 
 export function getMusicTrackCatalog() {

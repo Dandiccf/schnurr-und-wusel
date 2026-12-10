@@ -12,9 +12,9 @@ import {
   CARRY_ITEMS,
   STARTER_CHOICES,
   ONBOARDING_STEPS
-} from '../data/catalog.js?v=33';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=33';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=33';
+} from '../data/catalog.js?v=34';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=34';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=34';
 import {
   NAV_SURFACE_NODES,
   LOFT_ATTRACTIONS,
@@ -37,7 +37,7 @@ import {
   findClimbPlan,
   findBestNodeForTarget,
   isCouchSurfaceNode
-} from './navGraph.js?v=33';
+} from './navGraph.js?v=34';
 import {
   LOFT_ATTRACTION_ITEM_MAP,
   SAVE_KEY,
@@ -83,11 +83,11 @@ import {
   WEATHERS,
   UPPER_LIGHT_ROOMS,
   SEASON_META
-} from './simShared.js?v=33';
-import { simPersistenceMethods } from './modules/simPersistence.js?v=33';
-import { simFurnitureMethods } from './modules/simFurniture.js?v=33';
-import { simProgressMethods } from './modules/simProgress.js?v=33';
-import { simActivitiesMethods } from './modules/simActivities.js?v=33';
+} from './simShared.js?v=34';
+import { simPersistenceMethods } from './modules/simPersistence.js?v=34';
+import { simFurnitureMethods } from './modules/simFurniture.js?v=34';
+import { simProgressMethods } from './modules/simProgress.js?v=34';
+import { simActivitiesMethods } from './modules/simActivities.js?v=34';
 
 export {
   LOFT_ATTRACTIONS,
@@ -118,13 +118,18 @@ export {
   HOUSES,
   HOUSE_MAP,
   FOREST_CABIN_STARTER_FURNITURE,
+  COASTAL_VILLA_STARTER_FURNITURE,
   WORLD_LOCATIONS,
   SOUVENIRS,
   DIY_RECIPES,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
-  DIY_RECIPE_MAP
-} from './simShared.js?v=33';
+  DIY_RECIPE_MAP,
+  FRIEND_HOUSES,
+  FRIEND_HOUSE_MAP,
+  GUESTBOOK_STICKERS,
+  GUESTBOOK_STICKER_MAP
+} from './simShared.js?v=34';
 
 export class WorldSim {
   constructor(options = {}) {
@@ -188,6 +193,16 @@ export class WorldSim {
   // ---------------------------------------------------------------------------
   // Initialisierung & Hilfsfunktionen
   // ---------------------------------------------------------------------------
+  _generateHouseCode() {
+    const reserved = new Set(['PFOTE-1024', 'PFOTE-2048', 'PFOTE-3072']);
+    for (let i = 0; i < 20; i++) {
+      const num = 1000 + Math.floor(Math.random() * 9000);
+      const code = `PFOTE-${num}`;
+      if (!reserved.has(code)) return code;
+    }
+    return 'PFOTE-4201';
+  }
+
   _initDefaultState() {
     this.time = 0;
     this.hour = 10.5;
@@ -389,6 +404,15 @@ export class WorldSim {
     this.outingMemories = [];
     this.activeOuting = null;
     this.homeNeedsPaused = false;
+
+    // Freunde-Besuche, Teilbarer Haus-Code, Tier-Freundschaften & Gästebuch
+    this.houseProfile = {
+      houseCode: this._generateHouseCode(),
+      houseName: 'Mein Pfoten-Haus'
+    };
+    this.customFriendHouses = [];
+    this.petFriendships = {};
+    this.guestbookEntries = [];
 
     this._addJournal('🏡', 'Willkommen in deinem neuen Puppenhaus! Wähle deinen ersten Mitbewohner.');
     this._setThought(previewPet, '🏡', 'Bereit für unseren Einzug!', 8.0);

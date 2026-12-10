@@ -1,11 +1,12 @@
 // Save / Load / Offline-Fortschritt („Während du weg warst“) & Reset für WorldSim
 import {
   ROOMS,
+  SPECIES,
   QUEST_TEMPLATES,
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=33';
+} from '../../data/catalog.js?v=34';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -28,11 +29,12 @@ import {
   HOUSE_MAP,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
+  GUESTBOOK_STICKER_MAP,
   STARTER_TRACK_IDS,
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=33';
+} from '../simShared.js?v=34';
 
 export const simPersistenceMethods = {
   // ---------------------------------------------------------------------------
@@ -210,6 +212,80 @@ export const simPersistenceMethods = {
           icon: typeof m.icon === 'string' ? m.icon : '🥐',
           title: typeof m.title === 'string' ? m.title : 'Ausflug',
           timestamp: typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? Math.floor(m.timestamp) : 0
+        })),
+      houseProfile: {
+        houseCode:
+          typeof this.houseProfile?.houseCode === 'string' && /^PFOTE-[A-Z0-9]{4,6}$/i.test(this.houseProfile.houseCode.trim())
+            ? this.houseProfile.houseCode.trim().toUpperCase()
+            : this._generateHouseCode(),
+        houseName:
+          typeof this.houseProfile?.houseName === 'string' && this.houseProfile.houseName.trim()
+            ? this.houseProfile.houseName.trim().slice(0, 32)
+            : 'Mein Pfoten-Haus'
+      },
+      customFriendHouses: (Array.isArray(this.customFriendHouses) ? this.customFriendHouses : [])
+        .slice(0, 24)
+        .filter((fh) => fh && typeof fh === 'object' && typeof fh.id === 'string' && fh.id)
+        .map((fh) => ({
+          id: fh.id,
+          code: typeof fh.code === 'string' && fh.code ? fh.code.trim().toUpperCase().slice(0, 16) : 'PFOTE-0000',
+          ownerName: typeof fh.ownerName === 'string' && fh.ownerName.trim() ? fh.ownerName.trim().slice(0, 24) : 'Freund',
+          houseName: typeof fh.houseName === 'string' && fh.houseName.trim() ? fh.houseName.trim().slice(0, 32) : 'Freundes-Haus',
+          icon: typeof fh.icon === 'string' && fh.icon ? fh.icon : '🏡',
+          houseTheme: typeof fh.houseTheme === 'string' && HOUSE_MAP.has(fh.houseTheme) ? fh.houseTheme : 'home',
+          accent: typeof fh.accent === 'string' && /^#[0-9a-f]{3,8}$/i.test(fh.accent) ? fh.accent : '#6b9be0',
+          isCustom: true,
+          hostPets: (Array.isArray(fh.hostPets) ? fh.hostPets : [])
+            .slice(0, 4)
+            .filter((hp) => hp && typeof hp === 'object')
+            .map((hp, idx) => ({
+              id: typeof hp.id === 'string' && hp.id ? hp.id : `host_${idx + 1}`,
+              name: typeof hp.name === 'string' && hp.name.trim() ? hp.name.trim().slice(0, 18) : 'Flauschi',
+              species: typeof hp.species === 'string' && SPECIES[hp.species] ? hp.species : 'cat',
+              coat: typeof hp.coat === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.coat) ? hp.coat : '#f3a148',
+              coat2: typeof hp.coat2 === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.coat2) ? hp.coat2 : '#ffffff',
+              earInner: typeof hp.earInner === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.earInner) ? hp.earInner : '#f4a4b8',
+              accessory:
+                typeof hp.accessory === 'string' && (PET_ACCESSORY_MAP.has(hp.accessory) || SHOP_ITEM_MAP.has(hp.accessory))
+                  ? hp.accessory
+                  : null
+            }))
+        })),
+      petFriendships: Object.fromEntries(
+        Object.entries(this.petFriendships || {})
+          .filter(([fId, fs]) => typeof fId === 'string' && fId && fs && typeof fs === 'object')
+          .map(([fId, fs]) => [
+            fId,
+            {
+              level: clamp(Math.floor(Number(fs.level) || 1), 1, 3),
+              visits: Math.max(0, Math.floor(Number(fs.visits) || 0)),
+              lastVisitedAt:
+                typeof fs.lastVisitedAt === 'number' && Number.isFinite(fs.lastVisitedAt)
+                  ? Math.max(0, Math.floor(fs.lastVisitedAt))
+                  : 0,
+              hostPetName: typeof fs.hostPetName === 'string' ? fs.hostPetName.slice(0, 24) : null,
+              guestPetName: typeof fs.guestPetName === 'string' ? fs.guestPetName.slice(0, 24) : null
+            }
+          ])
+      ),
+      guestbookEntries: (Array.isArray(this.guestbookEntries) ? this.guestbookEntries : [])
+        .slice(0, 30)
+        .filter((e) => e && typeof e === 'object')
+        .map((e) => ({
+          id: typeof e.id === 'string' && e.id ? e.id : uid('gb'),
+          friendId: typeof e.friendId === 'string' ? e.friendId : '',
+          friendName: typeof e.friendName === 'string' ? e.friendName.slice(0, 24) : 'Freund',
+          ownerName: typeof e.ownerName === 'string' ? e.ownerName.slice(0, 24) : (typeof e.friendName === 'string' ? e.friendName.slice(0, 24) : 'Freund'),
+          houseName: typeof e.houseName === 'string' ? e.houseName.slice(0, 32) : 'Freundes-Haus',
+          petId: typeof e.petId === 'string' ? e.petId : null,
+          petName: typeof e.petName === 'string' ? e.petName.slice(0, 24) : 'Dein Tier',
+          hostPetName: typeof e.hostPetName === 'string' ? e.hostPetName.slice(0, 24) : null,
+          stickerId: typeof e.stickerId === 'string' && GUESTBOOK_STICKER_MAP.has(e.stickerId) ? e.stickerId : null,
+          stickerIcon: typeof e.stickerIcon === 'string' && e.stickerIcon ? e.stickerIcon : '🤝',
+          stickerText: typeof e.stickerText === 'string' && e.stickerText ? e.stickerText.slice(0, 80) : 'Was für ein schöner Besuch!',
+          wateredFlowers: Boolean(e.wateredFlowers),
+          leftTreat: Boolean(e.leftTreat),
+          timestamp: typeof e.timestamp === 'number' && Number.isFinite(e.timestamp) ? Math.floor(e.timestamp) : 0
         })),
       relationships: Object.fromEntries(
         Object.entries(this.relationships || {}).map(([k, v]) => [
@@ -840,6 +916,92 @@ export const simPersistenceMethods = {
           icon: typeof m.icon === 'string' ? m.icon : '🥐',
           title: typeof m.title === 'string' ? m.title : 'Ausflug',
           timestamp: typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? Math.floor(m.timestamp) : 0
+        }));
+    }
+
+    // Freunde-Besuche, Teilbarer Haus-Code, Tier-Freundschaften & Gästebuch wiederherstellen
+    // (Alte Saves ohne houseProfile erhalten automatisch einen frischen PFOTE-XXXX-Haus-Code!)
+    const savedProfile = data.houseProfile && typeof data.houseProfile === 'object' ? data.houseProfile : null;
+    this.houseProfile = {
+      houseCode:
+        typeof savedProfile?.houseCode === 'string' && /^PFOTE-[A-Z0-9]{4,6}$/i.test(savedProfile.houseCode.trim())
+          ? savedProfile.houseCode.trim().toUpperCase()
+          : this._generateHouseCode(),
+      houseName:
+        typeof savedProfile?.houseName === 'string' && savedProfile.houseName.trim()
+          ? savedProfile.houseName.trim().slice(0, 32)
+          : 'Mein Pfoten-Haus'
+    };
+
+    this.customFriendHouses = [];
+    if (Array.isArray(data.customFriendHouses)) {
+      this.customFriendHouses = data.customFriendHouses
+        .filter((fh) => fh && typeof fh === 'object' && typeof fh.id === 'string' && fh.id)
+        .slice(0, 24)
+        .map((fh) => ({
+          id: fh.id,
+          code: typeof fh.code === 'string' && fh.code ? fh.code.trim().toUpperCase().slice(0, 16) : 'PFOTE-0000',
+          ownerName: typeof fh.ownerName === 'string' && fh.ownerName.trim() ? fh.ownerName.trim().slice(0, 24) : 'Freund',
+          houseName: typeof fh.houseName === 'string' && fh.houseName.trim() ? fh.houseName.trim().slice(0, 32) : 'Freundes-Haus',
+          icon: typeof fh.icon === 'string' && fh.icon ? fh.icon : '🏡',
+          houseTheme: typeof fh.houseTheme === 'string' && HOUSE_MAP.has(fh.houseTheme) ? fh.houseTheme : 'home',
+          accent: typeof fh.accent === 'string' && /^#[0-9a-f]{3,8}$/i.test(fh.accent) ? fh.accent : '#6b9be0',
+          isCustom: true,
+          hostPets: (Array.isArray(fh.hostPets) ? fh.hostPets : [])
+            .slice(0, 4)
+            .filter((hp) => hp && typeof hp === 'object')
+            .map((hp, idx) => ({
+              id: typeof hp.id === 'string' && hp.id ? hp.id : `host_${idx + 1}`,
+              name: typeof hp.name === 'string' && hp.name.trim() ? hp.name.trim().slice(0, 18) : 'Flauschi',
+              species: typeof hp.species === 'string' && SPECIES[hp.species] ? hp.species : 'cat',
+              coat: typeof hp.coat === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.coat) ? hp.coat : '#f3a148',
+              coat2: typeof hp.coat2 === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.coat2) ? hp.coat2 : '#ffffff',
+              earInner: typeof hp.earInner === 'string' && /^#[0-9a-f]{3,8}$/i.test(hp.earInner) ? hp.earInner : '#f4a4b8',
+              accessory:
+                typeof hp.accessory === 'string' && (PET_ACCESSORY_MAP.has(hp.accessory) || SHOP_ITEM_MAP.has(hp.accessory))
+                  ? hp.accessory
+                  : null
+            }))
+        }));
+    }
+
+    this.petFriendships = {};
+    if (data.petFriendships && typeof data.petFriendships === 'object') {
+      for (const [fId, fs] of Object.entries(data.petFriendships)) {
+        if (typeof fId !== 'string' || !fId || !fs || typeof fs !== 'object') continue;
+        this.petFriendships[fId] = {
+          level: clamp(Math.floor(Number(fs.level) || 1), 1, 3),
+          visits: Math.max(0, Math.floor(Number(fs.visits) || 0)),
+          lastVisitedAt:
+            typeof fs.lastVisitedAt === 'number' && Number.isFinite(fs.lastVisitedAt)
+              ? Math.max(0, Math.floor(fs.lastVisitedAt))
+              : 0,
+          hostPetName: typeof fs.hostPetName === 'string' ? fs.hostPetName.slice(0, 24) : null,
+          guestPetName: typeof fs.guestPetName === 'string' ? fs.guestPetName.slice(0, 24) : null
+        };
+      }
+    }
+
+    this.guestbookEntries = [];
+    if (Array.isArray(data.guestbookEntries)) {
+      this.guestbookEntries = data.guestbookEntries
+        .filter((e) => e && typeof e === 'object')
+        .slice(0, 30)
+        .map((e) => ({
+          id: typeof e.id === 'string' && e.id ? e.id : uid('gb'),
+          friendId: typeof e.friendId === 'string' ? e.friendId : '',
+          friendName: typeof e.friendName === 'string' ? e.friendName.slice(0, 24) : 'Freund',
+          ownerName: typeof e.ownerName === 'string' ? e.ownerName.slice(0, 24) : (typeof e.friendName === 'string' ? e.friendName.slice(0, 24) : 'Freund'),
+          houseName: typeof e.houseName === 'string' ? e.houseName.slice(0, 32) : 'Freundes-Haus',
+          petId: typeof e.petId === 'string' ? e.petId : null,
+          petName: typeof e.petName === 'string' ? e.petName.slice(0, 24) : 'Dein Tier',
+          hostPetName: typeof e.hostPetName === 'string' ? e.hostPetName.slice(0, 24) : null,
+          stickerId: typeof e.stickerId === 'string' && GUESTBOOK_STICKER_MAP.has(e.stickerId) ? e.stickerId : null,
+          stickerIcon: typeof e.stickerIcon === 'string' && e.stickerIcon ? e.stickerIcon : '🤝',
+          stickerText: typeof e.stickerText === 'string' && e.stickerText ? e.stickerText.slice(0, 80) : 'Was für ein schöner Besuch!',
+          wateredFlowers: Boolean(e.wateredFlowers),
+          leftTreat: Boolean(e.leftTreat),
+          timestamp: typeof e.timestamp === 'number' && Number.isFinite(e.timestamp) ? Math.floor(e.timestamp) : 0
         }));
     }
 

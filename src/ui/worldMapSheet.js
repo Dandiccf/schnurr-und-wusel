@@ -1,17 +1,17 @@
 // Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, illustrierte Orts-Postkarten, Mitbringsel & Bastel-Ecke
 
-import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=33';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=34';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=33';
+} from './hudViewModels.js?v=34';
 import {
   getWorldLocationArtSvg,
   getDiyRecipeArtSvg,
   renderMasterPathHtml
-} from './cardArt.js?v=33';
+} from './cardArt.js?v=34';
 
 const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 
@@ -20,8 +20,10 @@ const COMPACT_LOCATION_PILLS = {
   bakery: '24–38 🪙 · 🥐',
   salon: '28–48 🪙 · 🫧',
   forest: '30–50 🪙 · 🌲',
+  beach: '30–50 🪙 · 🐚',
   forestCabin: '+2 🛋️ · 🔥 Kamin',
-  visitFriend: '🤝 Haus-Code'
+  coastalVilla: '+3 🛋️ · 🗼 Meerblick',
+  visitFriend: '26–44 🪙 · 💕 Freunde'
 };
 
 function getCompactLocationPill(loc) {
@@ -163,6 +165,29 @@ export function renderWorldMapSheet(hud, bodyEl) {
             `;
           }
 
+          if (loc.kind === 'social' && loc.playable) {
+            const friendCount = typeof sim?.getAllFriendHouses === 'function' ? sim.getAllFriendHouses().length : 3;
+            return `
+              <article class="wm-loc-card wm-loc-visual is-playable" style="--wm-accent:${escapeHtml(loc.accent || '#6b9be0')}" title="${escapeHtml(loc.subtitle || loc.name)}">
+                <div class="wm-art-banner" aria-hidden="true">
+                  ${artSvg}
+                  <span class="wm-art-chip is-here">🤝 ${friendCount} Häuser</span>
+                </div>
+                <div class="wm-loc-body">
+                  <div class="wm-loc-meta">
+                    <h4 class="wm-loc-name">${escapeHtml(loc.icon || '🤝')} ${escapeHtml(loc.shortName || loc.name)}</h4>
+                    ${pillText ? `<span class="wm-reward-pill">${escapeHtml(pillText)}</span>` : ''}
+                  </div>
+                  <div class="wm-loc-foot">
+                    <button type="button" class="sheet-btn btn-sage full wm-scroll-friends-btn" data-wm-scroll-friends="1">
+                      🤝 Freunde wählen
+                    </button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }
+
           return `
             <article class="wm-loc-card wm-loc-visual is-coming" aria-label="${escapeHtml(loc.name)} – Bald" title="${escapeHtml((loc.subtitle || '').replace(/\s*\(Phase\s*\d+\)\s*/gi, '').trim())}">
               <div class="wm-art-banner" aria-hidden="true">
@@ -254,6 +279,82 @@ export function renderWorldMapSheet(hud, bodyEl) {
     `
     : '';
 
+  // Abschnitt 2b: Kindersichere 3D-Freunde-Besuche & Teilbarer Haus-Code
+  const friendHouses = typeof sim?.getAllFriendHouses === 'function' ? sim.getAllFriendHouses() : [];
+  const ownHouseCode = sim?.houseProfile?.houseCode || 'PFOTE-1000';
+  const friendsHtml = friendHouses.length
+    ? `
+      <section class="wm-section wm-friends-section" id="wm-friends-section" aria-label="Freunde besuchen und Haus-Code teilen">
+        <div class="wm-section-head">
+          <h3 class="wm-section-title">🤝 Freunde besuchen</h3>
+          <span class="wm-code-pill" title="Dein eigener Pfoten-Haus-Code">🔑 ${escapeHtml(ownHouseCode)}</span>
+        </div>
+
+        <div class="wm-share-bar">
+          <button type="button" class="sheet-btn btn-sage wm-copy-code-btn" id="btn-wm-copy-code" title="Deinen Haus-Code kopieren & an Freunde schicken">
+            📋 Haus-Code teilen
+          </button>
+          <div class="wm-import-row">
+            <input
+              type="text"
+              class="wm-code-input"
+              id="wm-import-code-input"
+              placeholder="PFOTE-XXXX oder Code einfügen"
+              aria-label="Freunde-Haus-Code eingeben"
+              maxlength="220"
+            />
+            <button type="button" class="sheet-btn btn-gold wm-import-code-btn" id="btn-wm-import-code">
+              ➕ Hinzu
+            </button>
+          </div>
+        </div>
+
+        <div class="wm-friends-grid">
+          ${friendHouses.map((fh) => {
+            const fs = fh.friendship || { level: 1, visits: 0, tierLabel: 'Neu' };
+            const hostPets = Array.isArray(fh.hostPets) ? fh.hostPets : [];
+            const themePill =
+              fh.houseTheme === 'coastalVilla' ? '🌊 Küste' :
+              fh.houseTheme === 'forestCabin' ? '🪵 Wald' :
+              '🏡 Stadt';
+            const tierClass = fs.level >= 4 ? 'is-best' : fs.level >= 2 ? 'is-warm' : 'is-new';
+            return `
+              <article class="wm-friend-card" style="--wm-friend-accent:${escapeHtml(fh.accent || '#6b9be0')}" title="${escapeHtml(fh.houseName)} (${escapeHtml(fh.code || '')})">
+                <div class="wm-friend-top">
+                  <div class="wm-friend-avatars" aria-hidden="true">
+                    ${hostPets.slice(0, 2).map((hp) => `
+                      <span class="wm-friend-avatar" style="border-color:${escapeHtml(hp.coat || '#e5cba4')}" title="${escapeHtml(hp.name || '')}">
+                        ${createPetAvatarSvg(hp)}
+                      </span>
+                    `).join('')}
+                  </div>
+                  <div class="wm-friend-meta">
+                    <h4 class="wm-friend-name">${escapeHtml(fh.icon || '🏡')} ${escapeHtml(fh.houseName)}</h4>
+                    <div class="wm-friend-chips">
+                      <span class="wm-friend-chip">${themePill}</span>
+                      <span class="wm-friend-chip is-tier ${tierClass}">${escapeHtml(fs.tierLabel || 'Neu')}${fs.visits > 0 ? ` · ${fs.visits}×` : ''}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="wm-friend-foot">
+                  <span class="wm-friend-pets-line">🐾 ${escapeHtml(hostPets.map((hp) => hp.name).join(' & ') || fh.ownerName)}</span>
+                  <button
+                    type="button"
+                    class="sheet-btn btn-gold wm-visit-friend-btn"
+                    data-wm-visit-friend="${escapeHtml(fh.id)}"
+                    ${!selectedPet ? 'disabled' : ''}
+                  >
+                    🤝 Besuchen!
+                  </button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `
+    : '';
+
   const petAvatarForPath = selectedPet ? createPetAvatarSvg(selectedPet) : '';
   const masterPathHtml = renderMasterPathHtml(sim, {
     houseLevel,
@@ -266,6 +367,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
       ${masterPathHtml}
       ${petPickerHtml}
       ${locationsHtml}
+      ${friendsHtml}
       ${souvenirsHtml}
       ${diyHtml}
     </div>
@@ -332,6 +434,54 @@ export function renderWorldMapSheet(hud, bodyEl) {
     });
   });
 
+  const scrollToFriends = () => {
+    const sec = bodyEl.querySelector('#wm-friends-section');
+    if (sec) {
+      sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      sec.classList.remove('wm-highlight-pulse');
+      void sec.offsetWidth;
+      sec.classList.add('wm-highlight-pulse');
+    }
+  };
+
+  bodyEl.querySelectorAll('[data-wm-scroll-friends]').forEach((btn) => {
+    btn.addEventListener('click', scrollToFriends);
+  });
+
+  bodyEl.querySelectorAll('[data-wm-visit-friend]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const friendId = btn.dataset.wmVisitFriend;
+      if (!friendId) return;
+      const petId = hud._selectedOutingPetId || hud.selectedPetId || sim.pets?.[0]?.id || null;
+      hud.actions?.onStartFriendVisit?.(friendId, petId);
+    });
+  });
+
+  bodyEl.querySelector('#btn-wm-copy-code')?.addEventListener('click', () => {
+    hud.actions?.onCopyHouseCode?.();
+  });
+
+  const submitImportCode = () => {
+    const input = bodyEl.querySelector('#wm-import-code-input');
+    const raw = (input?.value || '').trim();
+    if (!raw) {
+      hud.toast?.('🔑 Gib einen Haus-Code ein (z. B. PFOTE-1024 oder einen geteilten Code)!');
+      return;
+    }
+    const ok = hud.actions?.onImportFriendCode?.(raw);
+    if (ok && input) {
+      input.value = '';
+      renderWorldMapSheet(hud, bodyEl);
+    }
+  };
+  bodyEl.querySelector('#btn-wm-import-code')?.addEventListener('click', submitImportCode);
+  bodyEl.querySelector('#wm-import-code-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitImportCode();
+    }
+  });
+
   // Interaktiver Master-Weg: 1 Tap auf eine Station springt direkt hin!
   bodyEl.querySelectorAll('[data-mp-action]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -349,6 +499,8 @@ export function renderWorldMapSheet(hud, bodyEl) {
         } else {
           hud.actions?.onUnlockHouse?.(target);
         }
+      } else if (kind === 'social') {
+        scrollToFriends();
       } else if (kind === 'rooms') {
         hud.openSheet?.('decorate', 'rooms');
       } else if (kind === 'future') {

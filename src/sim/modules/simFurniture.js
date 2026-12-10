@@ -5,8 +5,8 @@ import {
   STAIR_SPINE,
   STAIR_SPINE_UPPER,
   SPECIES
-} from '../../data/catalog.js?v=33';
-import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=33';
+} from '../../data/catalog.js?v=34';
+import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=34';
 import {
   ROOM_FURNITURE_CAP,
   ROOM_WALKABLE_CAP,
@@ -28,7 +28,7 @@ import {
   randRange,
   distXZ,
   uid
-} from '../simShared.js?v=33';
+} from '../simShared.js?v=34';
 
 export const simFurnitureMethods = {
   // ---------------------------------------------------------------------------
@@ -224,7 +224,7 @@ export const simFurnitureMethods = {
         maxZ: b.maxZ - 0.35
       };
     }
-    if (itemId === 'bookshelf' || itemId === 'floorLamp' || itemId === 'forestLanternStand') {
+    if (itemId === 'bookshelf' || itemId === 'floorLamp' || itemId === 'forestLanternStand' || itemId === 'lighthouseLamp') {
       return {
         minX: b.minX - 0.20,
         maxX: b.maxX - 0.30,
@@ -391,8 +391,8 @@ export const simFurnitureMethods = {
       if (thisNearWall && otherNearWall && (thisWallFlush || otherWallFlush)) {
         gap = (thisWallFlush && otherWallFlush) ? 0.02 : 0.24;
       } else if (
-        ((itemId === 'floorLamp' || itemId === 'forestLanternStand') && thisNearWall) ||
-        ((other.itemId === 'floorLamp' || other.itemId === 'forestLanternStand') && otherNearWall)
+        ((itemId === 'floorLamp' || itemId === 'forestLanternStand' || itemId === 'lighthouseLamp') && thisNearWall) ||
+        ((other.itemId === 'floorLamp' || other.itemId === 'forestLanternStand' || other.itemId === 'lighthouseLamp') && otherNearWall)
       ) {
         gap = 0.35;
       }

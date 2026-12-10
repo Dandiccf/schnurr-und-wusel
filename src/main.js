@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=33';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=33';
-import { WorldSim } from './sim/worldSim.js?v=33';
-import { HouseBuilder } from './render/houseBuilder.js?v=33';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=33';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=33';
-import * as PetMeshMod from './render/petMesh.js?v=33';
-import { PetMesh } from './render/petMesh.js?v=33';
-import { EffectsManager } from './render/effects.js?v=33';
-import { CameraRig } from './render/cameraRig.js?v=33';
-import { SoundEngine } from './audio/soundEngine.js?v=33';
-import { HudController } from './ui/hud.js?v=33';
-import { createIdleManager } from './app/idleManager.js?v=33';
-import { SceneManager } from './app/sceneManager.js?v=33';
+import * as Catalog from './data/catalog.js?v=34';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=34';
+import { WorldSim } from './sim/worldSim.js?v=34';
+import { HouseBuilder } from './render/houseBuilder.js?v=34';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=34';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=34';
+import * as PetMeshMod from './render/petMesh.js?v=34';
+import { PetMesh } from './render/petMesh.js?v=34';
+import { EffectsManager } from './render/effects.js?v=34';
+import { CameraRig } from './render/cameraRig.js?v=34';
+import { SoundEngine } from './audio/soundEngine.js?v=34';
+import { HudController } from './ui/hud.js?v=34';
+import { createIdleManager } from './app/idleManager.js?v=34';
+import { SceneManager } from './app/sceneManager.js?v=34';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -178,9 +178,12 @@ function syncActiveHouseTheme() {
   syncAllRoomStyles();
   const brandBtn = document.getElementById('brand-btn');
   if (brandBtn) {
-    brandBtn.title = activeHouseId === 'forestCabin'
-      ? '🪵 Wald-Blockhaus „Moosbach“ · Ganzes Haus zeigen'
-      : '🏡 Schnurr & Wusel · Gesamtes Haus & Garten zeigen';
+    brandBtn.title =
+      activeHouseId === 'coastalVilla'
+        ? '🌊 Küsten-Villa „Leuchtturm-Blick“ · Ganzes Haus zeigen'
+        : activeHouseId === 'forestCabin'
+          ? '🪵 Wald-Blockhaus „Moosbach“ · Ganzes Haus zeigen'
+          : '🏡 Schnurr & Wusel · Gesamtes Haus & Garten zeigen';
   }
 }
 
@@ -2141,6 +2144,55 @@ const hud = new HudController(sim, {
     hud.closeSheet?.();
     cameraRig.setOverview();
     hud.setActiveViewPill('overview');
+  },
+  onStartFriendVisit(friendId, petId) {
+    sound.unlock();
+    if (sim.carriedPetId) dropCarriedPetInPlace({ skipToolReturn: true });
+    if (placingItemId) {
+      clearPlacementState();
+      hud.showContextBanner(null);
+    }
+    ribbonActive = false;
+    laserActive = false;
+    laserOnSurface = false;
+    sceneManager.startFriendVisit(friendId, petId);
+  },
+  onTriggerVisitEmote(emoji) {
+    sound.unlock();
+    sceneManager.triggerVisitEmote?.(emoji);
+  },
+  onSelectGuestbookSticker(stickerId) {
+    sound.unlock();
+    sceneManager.selectGuestbookSticker?.(stickerId);
+  },
+  onCopyHouseCode() {
+    sound.unlock();
+    const shareCode = sim.exportHouseShareCode?.() || sim.houseProfile?.houseCode || 'PFOTE-1000';
+    const shortCode = sim.houseProfile?.houseCode || shareCode.split('|')[0];
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(shareCode).then(() => {
+        sound.playBell();
+        hud.toast(`📋 Dein Haus-Code (${shortCode}) wurde kopiert! Schick ihn einfach an Freunde.`, 'reward');
+      }).catch(() => {
+        sound.playPop();
+        hud.toast(`🔑 Dein Haus-Code: ${shortCode}`, 'reward');
+      });
+    } else {
+      sound.playPop();
+      hud.toast(`🔑 Dein Haus-Code: ${shortCode}`, 'reward');
+    }
+  },
+  onImportFriendCode(rawCode) {
+    sound.unlock();
+    const res = sim.importFriendShareCode?.(rawCode);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || 'Ungültiger Haus-Code!');
+      return false;
+    }
+    sound.playBell();
+    hud.toast(res.message || '🎉 Freundeshaus hinzugefügt!', 'reward');
+    return true;
   }
 });
 
@@ -3516,6 +3568,12 @@ sim.on('outingCompleted', (ev = {}) => {
     accent = 'mint';
     subtitle = `${petName} hat im ${locName} (${'★'.repeat(stars)}) geheimnisvolle Spuren & Schätze entdeckt${mischiefCount > 0 ? ` und ${mischiefCount}× Wald-Freunde gegrüßt` : ''}!`;
     primaryLabel = souvenirId ? '🌲 Wald-Schatz daheim schnüffeln!' : '🏡 Willkommen daheim!';
+  } else if (locId === 'beach') {
+    eyebrow = '🏖️ Strand-Abenteuer abgeschlossen!';
+    revealTitle = 'Muschel-Schatz vom Eis-Steg!';
+    accent = 'gold';
+    subtitle = `${petName} hat am ${locName} (${'★'.repeat(stars)}) eine prächtige Sandburg gebaut & schimmernde Muscheln gesammelt${mischiefCount > 0 ? ` (${mischiefCount}× Strand-Spaß!)` : ''}!`;
+    primaryLabel = souvenirId ? '🐚 Muschel-Box daheim öffnen!' : '🏡 Willkommen daheim!';
   }
 
   const petObj = ev.petId ? sim.getPetById?.(ev.petId) : sim.pets[0];
@@ -3571,8 +3629,32 @@ sim.on('houseSwitched', (ev = {}) => {
   syncPetMeshes();
   const h = ev.house || null;
   const isCabin = ev.houseId === 'forestCabin';
-  effects.spawnConfetti?.([-5.5, 2.2, 0.2], isCabin && ev.isFirstMoveIn ? 34 : 16);
-  if (ev.isFirstMoveIn && isCabin) {
+  const isCoastal = ev.houseId === 'coastalVilla';
+  effects.spawnConfetti?.([-5.5, 2.2, 0.2], (isCabin || isCoastal) && ev.isFirstMoveIn ? 34 : 16);
+  if (ev.isFirstMoveIn && isCoastal) {
+    const revealed = hud.showCelebrationReveal?.({
+      eyebrow: '🌊 Willkommen in deiner Traum-Villa am Meer!',
+      icon: '🌊',
+      title: h?.name || 'Küsten-Villa „Leuchtturm-Blick“',
+      subtitle:
+        'Alle deine Tiere und dein 📦 Möbel-Lager sind ans Meer gezogen! Bewundere den rot-weißen Leuchtturm, die schaukelnden Segelboote, das Kapitäns-Regal und +3 extra Möbelplätze in jedem Raum!',
+      rewardPill: '+3 Möbelplätze/Raum · 🗼 Leuchtturm · ⛵ Kapitäns-Regal',
+      accent: 'mint',
+      primaryLabel: '⛵ Wohnzimmer & Kapitäns-Regal ansehen!',
+      onPrimary: () => {
+        cameraRig.focusRoom('living');
+        sim.notifyPlayerRoomChange?.('living');
+        hud.setActiveViewPill('living');
+      },
+      secondaryLabel: '🌊 Meer & Leuchtturm bewundern',
+      soundKind: 'fanfare',
+      confettiPos: [-5.5, 2.0, 0.2]
+    });
+    if (!revealed) {
+      sound.playBell();
+      hud.toast('🌊 Willkommen in der Küsten-Villa „Leuchtturm-Blick“!', 'reward');
+    }
+  } else if (ev.isFirstMoveIn && isCabin) {
     const revealed = hud.showCelebrationReveal?.({
       eyebrow: '🚚 Willkommen im neuen Traumhaus!',
       icon: '🪵',
@@ -3598,6 +3680,45 @@ sim.on('houseSwitched', (ev = {}) => {
   } else {
     sound.playPop();
     hud.toast(`${h?.icon || '🏡'} Willkommen in ${h?.name || 'deinem Zuhause'}!`, 'reward');
+  }
+  hud.refreshAll();
+});
+
+sim.on('friendVisitCompleted', (ev = {}) => {
+  if (!ev) return;
+  const coins = Math.max(0, Math.floor(Number(ev.coins) || 0));
+  const bells = Math.max(0, Math.floor(Number(ev.bells) || 0));
+  if (coins > 0) hud.bumpCurrency?.('coins');
+  if (bells > 0) hud.bumpCurrency?.('bells');
+
+  const petName = ev.petName || 'Dein Liebling';
+  const friendName = ev.friend?.ownerName || 'deinen Freunden';
+  const hostPetName = ev.friendship?.hostPetName || ev.friend?.hostPets?.[0]?.name || friendName;
+  const tierLabel = ev.friendship?.tierLabel || 'Freunde';
+  const rewardParts = [];
+  if (coins > 0) rewardParts.push(`+${coins} 🪙`);
+  if (bells > 0) rewardParts.push(`+${bells} 🔔`);
+  rewardParts.push(`💕 ${tierLabel}`);
+
+  const petObj = ev.petId ? sim.getPetById?.(ev.petId) : sim.pets[0];
+  const confettiPos = petObj ? [petObj.x, (petObj.y ?? 0) + 0.85, petObj.z] : null;
+
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🤝 Wunderbarer Freunde-Besuch!',
+    icon: ev.guestbookEntry?.stickerIcon || '💕',
+    title: `${petName} & ${hostPetName}`,
+    subtitle: `${petName} hat bei ${ev.friend?.houseName || friendName} gespielt, Blumen gegossen und einen lieben Gästebuch-Gruß hinterlassen!`,
+    rewardPill: rewardParts.join(' · '),
+    accent: 'rose',
+    primaryLabel: '📖 In der Chronik ansehen',
+    onPrimary: () => hud.openSheet?.('album', 'photos'),
+    secondaryLabel: '🏡 Weiter spielen',
+    soundKind: 'fanfare',
+    confettiPos
+  });
+  if (!revealed) {
+    sound.playBell();
+    hud.toast(`🤝 Toller Besuch bei ${friendName}! ${rewardParts.join(' · ')}`, 'reward');
   }
   hud.refreshAll();
 });

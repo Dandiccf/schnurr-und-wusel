@@ -5,8 +5,9 @@ import {
   TOOLS,
   QUEST_TEMPLATES,
   HOUSE_EVENTS,
-  STARTER_CHOICES
-} from '../data/catalog.js?v=33';
+  STARTER_CHOICES,
+  GUESTBOOK_STICKERS
+} from '../data/catalog.js?v=34';
 import {
   getOnboardingData,
   coinIcon,
@@ -27,8 +28,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=33';
-import { hudSheetMethods } from './hudSheets.js?v=33';
+} from './hudViewModels.js?v=34';
+import { hudSheetMethods } from './hudSheets.js?v=34';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -129,6 +130,8 @@ export class HudController {
       outingMischiefPet: document.getElementById('outing-mischief-pet'),
       outingMischiefText: document.getElementById('outing-mischief-text'),
       outingMischiefBtn: document.getElementById('outing-mischief-btn'),
+      outingStickerBar: document.getElementById('outing-sticker-bar'),
+      outingEmoteBar: document.getElementById('outing-emote-bar'),
       outingCtaBtn: document.getElementById('outing-cta-btn'),
       progressPill: document.getElementById('progress-pill'),
       progressPillIcon: document.getElementById('progress-pill-icon'),
@@ -839,6 +842,21 @@ export class HudController {
       e.stopPropagation();
       this.actions.onAdvanceOutingAction?.();
     });
+    this.el.outingEmoteBar?.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('[data-visit-emote]');
+      if (!btn) return;
+      e.stopPropagation();
+      btn.classList.remove('emote-pop');
+      void btn.offsetWidth;
+      btn.classList.add('emote-pop');
+      this.actions.onTriggerVisitEmote?.(btn.dataset.visitEmote);
+    });
+    this.el.outingStickerBar?.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('[data-visit-sticker]');
+      if (!btn) return;
+      e.stopPropagation();
+      this.actions.onSelectGuestbookSticker?.(btn.dataset.visitSticker);
+    });
 
     window.addEventListener('keydown', (e) => {
       if (this._trickTrainer) {
@@ -908,8 +926,10 @@ export class HudController {
     if (this.el.outingHud) {
       this.el.outingHud.hidden = !show;
     }
-    if (!show && this.el.outingMischiefBanner) {
-      this.el.outingMischiefBanner.hidden = true;
+    if (!show) {
+      if (this.el.outingMischiefBanner) this.el.outingMischiefBanner.hidden = true;
+      if (this.el.outingEmoteBar) this.el.outingEmoteBar.hidden = true;
+      if (this.el.outingStickerBar) this.el.outingStickerBar.hidden = true;
     }
   }
 
@@ -920,9 +940,10 @@ export class HudController {
     const maxSteps = Math.max(1, Number(state.maxSteps) || 3);
     const step = Math.max(0, Math.min(maxSteps, Number(state.step) || 0));
     const isDone = Boolean(state.done || step >= maxSteps);
+    const isFriendVisit = Boolean(state.isFriendVisit || meta?.isFriendVisit);
 
     if (this.el.outingLocLabel) {
-      this.el.outingLocLabel.textContent = `${locIcon} ${locName}`;
+      this.el.outingLocLabel.textContent = state.locationTitle || `${locIcon} ${locName}`;
     }
     if (this.el.outingStepLabel) {
       this.el.outingStepLabel.textContent = isDone
@@ -950,6 +971,26 @@ export class HudController {
         if (this.el.outingMischiefBtn) {
           this.el.outingMischiefBtn.textContent = mischief.actionLabel || '✨ Mehl abstauben! (+6 🪙)';
         }
+      }
+    }
+
+    // Sicheres Emote-Rad (nur bei 3D-Freunde-Besuchen)
+    if (this.el.outingEmoteBar) {
+      this.el.outingEmoteBar.hidden = !isFriendVisit;
+    }
+
+    // Kindersichere Gästebuch-Sticker-Auswahl (in Besuchs-Schritt 2 vor dem Anpinnen)
+    if (this.el.outingStickerBar) {
+      const showStickers = isFriendVisit && step === 2 && !isDone;
+      this.el.outingStickerBar.hidden = !showStickers;
+      if (showStickers && !this.el.outingStickerBar.dataset.rendered) {
+        this.el.outingStickerBar.innerHTML = (GUESTBOOK_STICKERS || []).map((st) => `
+          <button type="button" class="outing-sticker-chip" data-visit-sticker="${escapeHtml(st.id)}" title="${escapeHtml(st.text)}">
+            <span aria-hidden="true">${escapeHtml(st.icon)}</span>
+            <span>${escapeHtml(st.text)}</span>
+          </button>
+        `).join('');
+        this.el.outingStickerBar.dataset.rendered = '1';
       }
     }
 

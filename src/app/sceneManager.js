@@ -2,24 +2,36 @@
 // Isoliert Beleuchtung, Kamera & Draw-Calls beim Ausflug (z. B. 🥐 Bäckerei Krümel) vollständig.
 
 import * as THREE from '../../vendor/three.module.min.js';
-import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=33';
-import { SalonOutingScene } from '../render/outings/salonOuting.js?v=33';
-import { ForestOutingScene } from '../render/outings/forestOuting.js?v=33';
-import { WORLD_LOCATIONS } from '../data/catalog.js?v=33';
+import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=34';
+import { SalonOutingScene } from '../render/outings/salonOuting.js?v=34';
+import { ForestOutingScene } from '../render/outings/forestOuting.js?v=34';
+import { BeachOutingScene } from '../render/outings/beachOuting.js?v=34';
+import { FriendVisitScene } from '../render/outings/friendVisitOuting.js?v=34';
+import { WORLD_LOCATIONS } from '../data/catalog.js?v=34';
 
 const LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
 
 function createOutingSceneByLocation(locationId, callbacks) {
   if (locationId === 'salon') return new SalonOutingScene(callbacks);
   if (locationId === 'forest') return new ForestOutingScene(callbacks);
+  if (locationId === 'beach') return new BeachOutingScene(callbacks);
+  if (locationId === 'visitFriend') return new FriendVisitScene(callbacks);
   return new BakeryOutingScene(callbacks);
 }
 
-function getOutingBackdropHex(locationId, hour = 14) {
+function getOutingBackdropHex(locationId, hour = 14, houseTheme = 'home') {
+  const isEvening = typeof hour === 'number' && (hour >= 18 || hour < 6);
   if (locationId === 'salon') return '#f3e9f2';
   if (locationId === 'forest') {
-    const isEvening = typeof hour === 'number' && (hour >= 18 || hour < 6);
     return isEvening ? '#243248' : '#d6ecf4';
+  }
+  if (locationId === 'beach') {
+    return isEvening ? '#f2c5a6' : '#cdecf7';
+  }
+  if (locationId === 'visitFriend') {
+    if (houseTheme === 'coastalVilla') return '#d8eef8';
+    if (houseTheme === 'forestCabin') return '#efe4d2';
+    return '#f6ead8';
   }
   return '#f6ead8';
 }
@@ -184,17 +196,7 @@ export class SceneManager {
     this.onOutingStateChange?.(state, this.activeOutingMeta, meta);
   }
 
-  startOuting(locationId = 'bakery', petId = null) {
-    if (this.isOutingActive()) {
-      return { ok: false, reason: 'outing_already_active', message: 'Du bist bereits auf einem Ausflug!' };
-    }
-
-    const res = this.sim?.startOuting?.(locationId, petId);
-    if (!res || !res.ok) {
-      this.hud?.toast?.(res?.message || 'Dieser Ausflug ist gerade nicht verfügbar.');
-      return res || { ok: false, reason: 'start_failed' };
-    }
-
+  _prepareEnterOutingScene(backdropHex) {
     // Offene Home-Sheets, Kreis-Menüs & Overlays sauber schließen
     this.hud?.closeSheet?.();
     this.hud?.closeRadialMenu?.();
@@ -221,11 +223,25 @@ export class SceneManager {
     // Hintergrund & Nebel sichern und passendes Ausflugs-Ambiente setzen
     this._savedBg = this.scene ? this.scene.background : null;
     this._savedFog = this.scene ? this.scene.fog : null;
-    const simHour = Number.isFinite(this.sim?.hour) ? this.sim.hour : 14;
     if (this.scene) {
-      this.scene.background = new THREE.Color(getOutingBackdropHex(locationId, simHour));
+      this.scene.background = new THREE.Color(backdropHex);
       this.scene.fog = null;
     }
+  }
+
+  startOuting(locationId = 'bakery', petId = null) {
+    if (this.isOutingActive()) {
+      return { ok: false, reason: 'outing_already_active', message: 'Du bist bereits auf einem Ausflug!' };
+    }
+
+    const res = this.sim?.startOuting?.(locationId, petId);
+    if (!res || !res.ok) {
+      this.hud?.toast?.(res?.message || 'Dieser Ausflug ist gerade nicht verfügbar.');
+      return res || { ok: false, reason: 'start_failed' };
+    }
+
+    const simHour = Number.isFinite(this.sim?.hour) ? this.sim.hour : 14;
+    this._prepareEnterOutingScene(getOutingBackdropHex(locationId, simHour));
 
     const location = res.location || LOCATION_MAP.get(locationId) || {
       id: locationId,
@@ -239,11 +255,12 @@ export class SceneManager {
       locationId: location.id,
       petId: pet?.id || null,
       pet,
-      location
+      location,
+      isFriendVisit: false
     };
     this._outingElapsed = 0;
 
-    // Passende 3D-Ausflugs-Szene (Bäckerei, Pfoten-Salon oder Flüsterwald) erstellen & einhängen
+    // Passende 3D-Ausflugs-Szene (Bäckerei, Pfoten-Salon, Flüsterwald oder Sonnen-Strand) erstellen & einhängen
     const outingScene = createOutingSceneByLocation(location.id, {
       onStateChange: (state, meta) => this._handleOutingStateChange(state, meta),
       onSound: (soundKind, payload) => this._handleOutingSound(soundKind, payload)
@@ -256,7 +273,7 @@ export class SceneManager {
       this.scene.add(outingScene.root);
     }
 
-    // Kamera auf das Bäckerei-Preset ausrichten
+    // Kamera auf das Ausflugs-Preset ausrichten
     this._applyOutingCameraPreset(outingScene.getCameraPreset());
 
     // App-Klasse & minimales #outing-hud aktivieren
@@ -271,6 +288,91 @@ export class SceneManager {
     this.sound?.unlock?.();
     this.sound?.playBell?.();
 
+    return res;
+  }
+
+  startFriendVisit(friendId, petId = null) {
+    if (this.isOutingActive()) {
+      return { ok: false, reason: 'outing_already_active', message: 'Du bist bereits unterwegs!' };
+    }
+
+    const res = this.sim?.startFriendVisit?.(friendId, petId);
+    if (!res || !res.ok) {
+      this.hud?.toast?.(res?.message || 'Dieses Freundeshaus ist gerade nicht erreichbar.');
+      return res || { ok: false, reason: 'visit_start_failed' };
+    }
+
+    const friend = res.friend;
+    const pet = res.pet || (petId ? this.sim?.getPetById?.(petId) : this.sim?.pets?.[0]) || null;
+    const simHour = Number.isFinite(this.sim?.hour) ? this.sim.hour : 14;
+    this._prepareEnterOutingScene(getOutingBackdropHex('visitFriend', simHour, friend?.houseTheme || 'home'));
+
+    const location = {
+      id: 'visitFriend',
+      name: friend?.houseName || `Besuch bei ${friend?.ownerName || 'Freunden'}`,
+      shortName: friend?.ownerName || 'Besuch',
+      icon: friend?.icon || '🤝'
+    };
+
+    this.activeOutingMeta = {
+      locationId: 'visitFriend',
+      isFriendVisit: true,
+      friendId: friend?.id || friendId,
+      friend,
+      petId: pet?.id || null,
+      pet,
+      location
+    };
+    this._outingElapsed = 0;
+
+    const visitScene = new FriendVisitScene({
+      onStateChange: (state, meta) => this._handleOutingStateChange(state, meta),
+      onSound: (soundKind, payload) => this._handleOutingSound(soundKind, payload)
+    });
+    this.activeOutingScene = visitScene;
+    this.mode = 'outing';
+
+    visitScene.init(pet, { friend, hour: simHour });
+    if (this.scene && visitScene.root) {
+      this.scene.add(visitScene.root);
+    }
+
+    this._applyOutingCameraPreset(visitScene.getCameraPreset());
+
+    if (typeof document !== 'undefined') {
+      document.getElementById('app')?.classList.add('outing-active');
+    }
+    this.hud?.setOutingHudVisible?.(true);
+    const initialState = visitScene.getState();
+    this._lastState = initialState;
+    this.hud?.updateOutingHud?.(initialState, this.activeOutingMeta);
+
+    this.sound?.unlock?.();
+    this.sound?.playBell?.();
+
+    return res;
+  }
+
+  triggerVisitEmote(emoji = '❤️') {
+    if (!this.isOutingActive() || typeof this.activeOutingScene?.triggerEmote !== 'function') {
+      return null;
+    }
+    const res = this.activeOutingScene.triggerEmote(emoji);
+    if (res?.ok && res.replyText) {
+      this.hud?.toast?.(`${res.emoji} ${res.replyText}`, 'reward');
+    }
+    return res;
+  }
+
+  selectGuestbookSticker(stickerId) {
+    if (!this.isOutingActive() || typeof this.activeOutingScene?.selectGuestbookSticker !== 'function') {
+      return null;
+    }
+    const res = this.activeOutingScene.selectGuestbookSticker(stickerId);
+    if (res?.state) {
+      this._lastState = res.state;
+      this.hud?.updateOutingHud?.(res.state, this.activeOutingMeta);
+    }
     return res;
   }
 
@@ -312,7 +414,7 @@ export class SceneManager {
       this._lastState = state;
       this.hud?.updateOutingHud?.(state, this.activeOutingMeta);
       if (res.kind === 'mischief' && res.bonusCoins > 0) {
-        this.hud?.toast?.(`✨ Süßer Mehl-Schabernack gelöst! +${res.bonusCoins} 🪙 Bonus`, 'reward');
+        this.hud?.toast?.(`✨ Süße Überraschung gelöst! +${res.bonusCoins} 🪙 Bonus`, 'reward');
       }
     }
     return res || { handled: false, kind: null };
@@ -434,6 +536,24 @@ export class SceneManager {
 
     // 5. Simulation abschließen oder abbrechen
     if (complete && finalState?.done) {
+      if (meta?.isFriendVisit) {
+        const pickedSticker =
+          typeof finalState.selectedStickerId === 'string' && finalState.selectedStickerId.startsWith('gb_')
+            ? finalState.selectedStickerId
+            : (finalState.stickerLeft ? 'gb_pretty' : null);
+        const visitRes = this.sim?.completeFriendVisit?.({
+          friendId: meta.friendId || finalState.friendId || null,
+          petId: meta.petId || null,
+          wateredFlowers: Boolean(finalState.wateredFlowers),
+          leftTreat: Boolean(finalState.leftTreat),
+          stickerId: pickedSticker,
+          bonusCoins: finalState.bonusCoins || 0
+        });
+        this.onOutingComplete?.(visitRes, finalState, meta);
+        this.hud?.refreshAll?.();
+        return visitRes || { ok: true };
+      }
+
       const completionRes = this.sim?.completeOuting?.({
         locationId: meta?.locationId || 'bakery',
         petId: meta?.petId || null,

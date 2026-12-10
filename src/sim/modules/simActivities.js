@@ -6,9 +6,9 @@ import {
   HOUSE_EVENTS,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../../data/catalog.js?v=33';
-import { VET_CONDITIONS } from '../petMind.js?v=33';
-import { getFloorHeightAt } from '../navGraph.js?v=33';
+} from '../../data/catalog.js?v=34';
+import { VET_CONDITIONS } from '../petMind.js?v=34';
+import { getFloorHeightAt } from '../navGraph.js?v=34';
 import {
   SEASONS,
   WEATHERS,
@@ -18,19 +18,25 @@ import {
   LIVING_RUG_POS,
   TRICK_MAP,
   SHOP_ITEM_MAP,
+  PET_ACCESSORY_MAP,
   HOUSES,
   HOUSE_MAP,
   FOREST_CABIN_STARTER_FURNITURE,
+  COASTAL_VILLA_STARTER_FURNITURE,
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
   DIY_RECIPE_MAP,
+  FRIEND_HOUSES,
+  FRIEND_HOUSE_MAP,
+  GUESTBOOK_STICKERS,
+  GUESTBOOK_STICKER_MAP,
   clamp,
   randRange,
   pickRandom,
   formatGameTime,
   distXZ,
   uid
-} from '../simShared.js?v=33';
+} from '../simShared.js?v=34';
 
 export const simActivitiesMethods = {
   // ---------------------------------------------------------------------------
@@ -1930,6 +1936,8 @@ export const simActivitiesMethods = {
     let locationId = 'bakery';
     if (hasQ('foodie') || hasQ('gourmet')) {
       locationId = 'bakery';
+    } else if (hasQ('sunSeeker') || hasQ('earlyBird')) {
+      locationId = 'beach';
     } else if (hasQ('treasureDigger') || hasQ('explorer') || hasQ('butterflyHunter') || hasQ('nightOwl')) {
       locationId = 'forest';
     } else if (hasQ('cuddleBug') || hasQ('peacekeeper')) {
@@ -1946,12 +1954,14 @@ export const simActivitiesMethods = {
     const fallbackLabels = {
       bakery: 'Bäckerei Krümel',
       salon: 'Pfoten-Salon „Locke & Glanz“',
-      forest: 'Flüsterwald & Bachlauf'
+      forest: 'Flüsterwald & Bachlauf',
+      beach: 'Sonnen-Strand & Eis-Steg'
     };
     const fallbackIcons = {
       bakery: '🥐',
       salon: '✂️',
-      forest: '🌲'
+      forest: '🌲',
+      beach: '🏖️'
     };
     return {
       locationId,
@@ -2067,7 +2077,7 @@ export const simActivitiesMethods = {
     const safeMischief = Math.max(0, Math.floor(Number.isFinite(mischiefCount) ? mischiefCount : 0));
     const safeBonus = clamp(Math.floor(Number.isFinite(bonusCoins) ? bonusCoins : 0), 0, 12);
 
-    const baseCoins = loc.id === 'forest' ? 28 : loc.id === 'salon' ? 26 : 22;
+    const baseCoins = loc.id === 'beach' ? 30 : loc.id === 'forest' ? 28 : loc.id === 'salon' ? 26 : 22;
     const coins = baseCoins + safeStars * 4 + safeBonus;
 
     const favoriteOuting = pet ? this.getPetFavoriteOuting(pet) : null;
@@ -2137,6 +2147,22 @@ export const simActivitiesMethods = {
           '🌲',
           `Erkundete den ${loc.name} (${'★'.repeat(safeStars)})${favoriteBonus ? ' – absoluter Lieblingsort! (+2 💕)' : '!'}`
         );
+      } else if (loc.id === 'beach') {
+        pet.mind.happiness = clamp(pet.mind.happiness + 0.24, 0.16, 1.0);
+        pet.mind.play = clamp(pet.mind.play + 0.20, 0.08, 1.0);
+        pet.actionLabel = 'Kommt sonnengeküsst vom Sonnen-Strand zurück!';
+        pet.reason = 'Hat Sandburgen gebaut, Muscheln gesammelt & Eis bei Bella genascht!';
+        this._setThought(
+          pet,
+          '🏖️',
+          '🏖️ „Ich hab Muscheln gesammelt & Eis bei Bella genascht!!“',
+          6.4
+        );
+        this._addPetLog(
+          pet,
+          '🏖️',
+          `Erlebte einen sonnigen Tag am ${loc.name} (${'★'.repeat(safeStars)})${favoriteBonus ? ' – absoluter Lieblingsort! (+2 💕)' : '!'}`
+        );
       } else {
         pet.mind.happiness = clamp(pet.mind.happiness + 0.20, 0.16, 1.0);
         pet.mind.play = clamp(pet.mind.play + 0.12, 0.08, 1.0);
@@ -2188,6 +2214,9 @@ export const simActivitiesMethods = {
       } else if (loc.id === 'forest') {
         other.reason = 'Schnuppert neugierig den geheimnisvollen Wald- & Moosduft';
         this._setThought(other, '🌿', '🌿 „Du riechst nach Abenteuer & Moos!!“', 5.6);
+      } else if (loc.id === 'beach') {
+        other.reason = 'Schnuppert begeistert nach Meeresbrise & Vanille-Eis';
+        this._setThought(other, '🐚', '🐚 „Du riechst nach Strand, Meer & Eis!!“', 5.6);
       } else {
         other.reason = loc.id === 'bakery'
           ? 'Schnuppert begeistert den Duft ofenfrischer Kekse'
@@ -2264,6 +2293,8 @@ export const simActivitiesMethods = {
       this.unlockSticker('salon_star');
     } else if (loc.id === 'forest') {
       this.unlockSticker('forest_explorer');
+    } else if (loc.id === 'beach') {
+      this.unlockSticker('beach_buddy');
     }
 
     this.emit('coinGain', {
@@ -2382,6 +2413,11 @@ export const simActivitiesMethods = {
         pet.reason = `Entdeckt Moos, Eicheln & Waldblumen (${souvenir.name})!`;
         this._setThought(pet, '🌲', '🌲 „Mmmh, das riecht nach Flüsterwald!!“', 5.8);
         this._addPetLog(pet, '🌲', `Schnüffelte voller Spiellust im ${souvenir.name}!`);
+      } else if (souvenir.id === 'beachShellBox') {
+        pet.actionLabel = 'Lauscht begeistert dem Meeresrauschen der Muscheln!';
+        pet.reason = `Entdeckt glitzernde Strand-Muscheln (${souvenir.name})!`;
+        this._setThought(pet, '🐚', '🐚 „Hör mal, die Muscheln rauschen wie das Meer!!“', 5.8);
+        this._addPetLog(pet, '🐚', `Lauschte voller Freude den glitzernden Muscheln aus der ${souvenir.name}!`);
       } else {
         pet.actionLabel = `Nascht begeistert ${souvenir.name}!`;
         pet.reason = `Liebt das frische Mitbringsel (${souvenir.name})!`;
@@ -2412,7 +2448,9 @@ export const simActivitiesMethods = {
       ? `${souvenir.name} gestartet! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier tanzt' : 'Tiere tanzen'} fröhlich in duftenden Seifenblasen!` : 'Schillernde Seifenblasen schweben durch das ganze Haus!'}`
       : souvenir.id === 'forestTreasurePouch'
         ? `${souvenir.name} ausgepackt! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier schnüffelt' : 'Tiere schnüffeln'} begeistert nach Wald-Schätzen!` : 'Der frische Duft des Flüsterwalds erfüllt das Haus!'}`
-        : `${souvenir.name} aufgetischt! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier schwebt' : 'Tiere schweben'} im Knusper-Himmel!` : 'Der leckere Duft zieht durch das ganze Haus!'}`;
+        : souvenir.id === 'beachShellBox'
+          ? `${souvenir.name} geöffnet! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier lauscht' : 'Tiere lauschen'} verzaubert der Meeresbrise!` : 'Frische Meeresbrise & Muschel-Glanz erfüllen das Haus!'}`
+          : `${souvenir.name} aufgetischt! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier schwebt' : 'Tiere schweben'} im Knusper-Himmel!` : 'Der leckere Duft zieht durch das ganze Haus!'}`;
 
     this._addJournal(souvenir.icon || '🥐', journalText);
 
@@ -2598,6 +2636,8 @@ export const simActivitiesMethods = {
 
     if (houseId === 'forestCabin') {
       this.unlockSticker('cabin_mover');
+    } else if (houseId === 'coastalVilla') {
+      this.unlockSticker('coastal_dreamer');
     }
 
     this.switchHouse(houseId, { isFirstMoveIn: true });
@@ -2703,6 +2743,19 @@ export const simActivitiesMethods = {
           occupant: null
         }));
       this.roomStyles = { ...(house.defaultRoomStyles || {}) };
+    } else if (houseId === 'coastalVilla') {
+      this.furniture = (COASTAL_VILLA_STARTER_FURNITURE || [])
+        .filter((f) => f && SHOP_ITEM_MAP.has(f.itemId) && this.unlockedRooms.has(f.room))
+        .map((f) => ({
+          uid: f.uid,
+          itemId: f.itemId,
+          room: f.room,
+          x: f.x,
+          z: f.z,
+          rot: Number.isFinite(f.rot) ? f.rot : 0,
+          occupant: null
+        }));
+      this.roomStyles = { ...(house.defaultRoomStyles || {}) };
     } else {
       this.furniture = [];
       this.roomStyles = { ...(house.defaultRoomStyles || {}) };
@@ -2714,8 +2767,12 @@ export const simActivitiesMethods = {
     // 5. Alle Tiere sicher auf freien Boden im Zielhaus setzen + fröhliche Reaktion & Hüpf-Animation!
     const thoughtIcon = isFirstMoveIn ? (house.icon || '🪵') : (house.icon || '🏡');
     const thoughtText = isFirstMoveIn
-      ? '🪵 Ooh! Unser neues Wald-Blockhaus duftet nach Tannen!!'
-      : '🏡 Schön, wieder hier zu sein!';
+      ? houseId === 'coastalVilla'
+        ? '🌊 Ooh! Unsere neue Küsten-Villa duftet nach Meeresbrise!!'
+        : houseId === 'forestCabin'
+          ? '🪵 Ooh! Unser neues Wald-Blockhaus duftet nach Tannen!!'
+          : `${house.icon || '🏡'} Ooh! Unser neues Zuhause ist wunderschön!!`
+      : `${house.icon || '🏡'} Schön, wieder hier zu sein!`;
 
     for (let i = 0; i < this.pets.length; i++) {
       const pet = this.pets[i];
@@ -2778,5 +2835,500 @@ export const simActivitiesMethods = {
     this.emit('stateChanged', { reason: 'houseSwitched', houseId, prevHouseId, isFirstMoveIn });
 
     return { ok: true, houseId, prevHouseId, house, isFirstMoveIn };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Freunde-Besuche, Tier-Freundschaften, Gästebuch & Teilbarer Haus-Code
+  // ---------------------------------------------------------------------------
+
+  _getFriendshipTier(visits = 0) {
+    const v = Math.max(0, Math.floor(Number(visits) || 0));
+    if (v <= 0) return { level: 1, tierLabel: 'Neu' };
+    if (v === 1) return { level: 1, tierLabel: 'Bekannt' };
+    if (v <= 3) return { level: 2, tierLabel: 'Spiel-Freunde' };
+    return { level: 3, tierLabel: 'Beste Freunde 💕' };
+  },
+
+  _findFriendHouseById(friendId) {
+    if (!friendId || typeof friendId !== 'string') return null;
+    if (FRIEND_HOUSE_MAP.has(friendId)) {
+      return FRIEND_HOUSE_MAP.get(friendId);
+    }
+    const customList = Array.isArray(this.customFriendHouses) ? this.customFriendHouses : [];
+    return customList.find((h) => h && h.id === friendId) || null;
+  },
+
+  getAllFriendHouses() {
+    const baseList = [
+      ...(FRIEND_HOUSES || []),
+      ...(Array.isArray(this.customFriendHouses) ? this.customFriendHouses : [])
+    ];
+    const fsMap = this.petFriendships && typeof this.petFriendships === 'object' ? this.petFriendships : {};
+    return baseList.map((house) => {
+      const saved = fsMap[house.id] || null;
+      const visits = Math.max(0, Math.floor(Number(saved?.visits) || 0));
+      const tier = this._getFriendshipTier(visits);
+      return {
+        ...house,
+        hostPets: Array.isArray(house.hostPets) ? house.hostPets.map((hp) => ({ ...hp })) : [],
+        friendship: {
+          level: tier.level,
+          visits,
+          tierLabel: tier.tierLabel,
+          lastVisitedAt: typeof saved?.lastVisitedAt === 'number' && Number.isFinite(saved.lastVisitedAt) ? saved.lastVisitedAt : 0,
+          hostPetName: saved?.hostPetName || house.hostPets?.[0]?.name || null,
+          guestPetName: saved?.guestPetName || null
+        }
+      };
+    });
+  },
+
+  exportHouseShareCode() {
+    if (!this.houseProfile || typeof this.houseProfile !== 'object') {
+      this.houseProfile = {
+        houseCode: this._generateHouseCode(),
+        houseName: 'Mein Pfoten-Haus'
+      };
+    }
+    if (!this.houseProfile.houseCode || !/^PFOTE-[A-Z0-9]{4,6}$/i.test(this.houseProfile.houseCode)) {
+      this.houseProfile.houseCode = this._generateHouseCode();
+    }
+    const cleanPipe = (val, fallback, maxLen = 28) => {
+      const s = typeof val === 'string' ? val.replace(/[|:\r\n<>]/g, '').trim() : '';
+      return (s || fallback).slice(0, maxLen);
+    };
+
+    const code = this.houseProfile.houseCode.trim().toUpperCase();
+    const houseName = cleanPipe(this.houseProfile.houseName, 'Mein Pfoten-Haus', 32);
+    const theme = typeof this.currentHouseId === 'string' && HOUSE_MAP.has(this.currentHouseId) ? this.currentHouseId : 'home';
+
+    const serializePet = (p, fallbackName = 'Momo') => {
+      const pName = cleanPipe(p?.name, fallbackName, 18);
+      const pSpecies = typeof p?.species === 'string' && SPECIES[p.species] ? p.species : 'cat';
+      const pCoat = typeof p?.coat === 'string' && /^#[0-9a-f]{3,8}$/i.test(p.coat) ? p.coat : '#f3a148';
+      const pAcc =
+        typeof p?.accessory === 'string' && (PET_ACCESSORY_MAP.has(p.accessory) || SHOP_ITEM_MAP.has(p.accessory))
+          ? p.accessory
+          : 'none';
+      return `${pName}:${pSpecies}:${pCoat}:${pAcc}`;
+    };
+
+    const primaryPet = this.pets?.[0] || null;
+    const secondaryPet = this.pets?.[1] || null;
+    const parts = [code, houseName, theme, serializePet(primaryPet, 'Momo')];
+    if (secondaryPet) {
+      parts.push(serializePet(secondaryPet, 'Fiete'));
+    }
+    return parts.join('|');
+  },
+
+  importFriendShareCode(rawCode) {
+    if (typeof rawCode !== 'string' || !rawCode.trim()) {
+      return {
+        ok: false,
+        reason: 'empty_code',
+        message: 'Bitte gib einen Haus-Code (z. B. PFOTE-1024 oder einen geteilten Code) ein!'
+      };
+    }
+
+    const trimmed = rawCode.trim();
+    const parts = trimmed.split('|').map((s) => s.trim());
+    const rawPrefix = (parts[0] || '').toUpperCase();
+
+    if (!/^PFOTE-[A-Z0-9]{4,6}$/.test(rawPrefix)) {
+      return {
+        ok: false,
+        reason: 'invalid_format',
+        message: 'Ungültiger Haus-Code – ein Pfoten-Code startet immer mit „PFOTE-“ (z. B. PFOTE-1024)!'
+      };
+    }
+
+    // Eingebaute Nachbar-Codes (PFOTE-1024, PFOTE-2048, PFOTE-3072) direkt erkennen!
+    const builtin = (FRIEND_HOUSES || []).find((fh) => fh.code.toUpperCase() === rawPrefix);
+    if (builtin) {
+      return {
+        ok: true,
+        alreadyBuiltin: true,
+        friend: builtin,
+        message: `✨ ${builtin.houseName} (${builtin.code}) ist bereits in deiner Freundesliste – tippe gleich auf Besuchen!`
+      };
+    }
+
+    // Echter Export-Code: PFOTE-XXXX|houseName|theme|pet1Name:species:coat:acc[|pet2...]
+    if (parts.length < 4) {
+      return {
+        ok: false,
+        reason: 'incomplete_code',
+        message: 'Bitte kopiere den vollständigen Haus-Code deines Freundes (PFOTE-XXXX|Hausname|Haus|Tier)!'
+      };
+    }
+
+    const sanitizeText = (val, fallback, maxLen = 28) => {
+      const cleaned = typeof val === 'string' ? val.replace(/[<>|:\r\n]/g, '').trim() : '';
+      return (cleaned || fallback).slice(0, maxLen);
+    };
+
+    const houseName = sanitizeText(parts[1], 'Freundes-Haus', 32);
+    const rawTheme = parts[2] || 'home';
+    const houseTheme = HOUSE_MAP.has(rawTheme) ? rawTheme : 'home';
+    const themeDef = HOUSE_MAP.get(houseTheme) || HOUSE_MAP.get('home');
+
+    const parsePetSpec = (spec, idx) => {
+      if (!spec || typeof spec !== 'string') return null;
+      const segs = spec.split(':').map((s) => s.trim());
+      if (segs.length < 2) return null;
+      const name = sanitizeText(segs[0], idx === 0 ? 'Flauschi' : 'Wusel', 18);
+      const species = SPECIES[segs[1]] ? segs[1] : 'cat';
+      const coat = /^#[0-9a-f]{3,8}$/i.test(segs[2] || '') ? segs[2] : '#f3a148';
+      const rawAcc = segs[3] || '';
+      const accessory =
+        rawAcc && rawAcc !== 'none' && rawAcc !== 'null' && (PET_ACCESSORY_MAP.has(rawAcc) || SHOP_ITEM_MAP.has(rawAcc))
+          ? rawAcc
+          : null;
+      return {
+        id: `host_${rawPrefix.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${idx + 1}`,
+        name,
+        species,
+        coat,
+        coat2: '#ffffff',
+        earInner: '#f4a4b8',
+        accessory
+      };
+    };
+
+    const rawPetSpecs = parts.slice(3).flatMap((p) => p.split(',').map((s) => s.trim())).filter(Boolean);
+    const hostPets = rawPetSpecs
+      .slice(0, 2)
+      .map((spec, idx) => parsePetSpec(spec, idx))
+      .filter(Boolean);
+
+    if (hostPets.length === 0) {
+      return {
+        ok: false,
+        reason: 'invalid_pet_data',
+        message: 'Im Haus-Code fehlt ein gültiges Gastgeber-Tier – kopiere den Code bitte noch einmal komplett!'
+      };
+    }
+
+    // Gastgeber-Namen charmant ableiten
+    const possessiveMatch = houseName.match(/^([A-Za-zÄÖÜäöüß\-]{2,16})s\s+/);
+    const ownerName = possessiveMatch
+      ? possessiveMatch[1]
+      : houseName === 'Mein Pfoten-Haus'
+        ? hostPets[0].name
+        : houseName.split(/\s+/)[0].slice(0, 18) || 'Freund';
+
+    const friendId = `custom_${rawPrefix.toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+    const friendHouse = {
+      id: friendId,
+      code: rawPrefix,
+      ownerName,
+      houseName,
+      icon: themeDef?.icon || '🏡',
+      houseTheme,
+      accent: themeDef?.accent || '#6b9be0',
+      isCustom: true,
+      hostPets
+    };
+
+    if (!Array.isArray(this.customFriendHouses)) {
+      this.customFriendHouses = [];
+    }
+    const existingIdx = this.customFriendHouses.findIndex(
+      (fh) => fh && (fh.id === friendId || (fh.code && fh.code.toUpperCase() === rawPrefix))
+    );
+    const updated = existingIdx !== -1;
+    if (updated) {
+      this.customFriendHouses[existingIdx] = friendHouse;
+    } else {
+      this.customFriendHouses.unshift(friendHouse);
+      if (this.customFriendHouses.length > 24) {
+        this.customFriendHouses.length = 24;
+      }
+    }
+
+    this._addJournal(
+      '🤝',
+      updated
+        ? `Freundeshaus aktualisiert: ${friendHouse.icon} ${friendHouse.houseName} (${friendHouse.code})!`
+        : `Neues Freundeshaus hinzugefügt: ${friendHouse.icon} ${friendHouse.houseName} (${friendHouse.code})!`
+    );
+
+    this.save();
+    this.emit('friendHouseImported', { friend: friendHouse, updated });
+    this.emit('stateChanged', { reason: 'friendHouseImported', friendId: friendHouse.id, updated });
+
+    return {
+      ok: true,
+      friend: friendHouse,
+      updated,
+      message: updated
+        ? `✨ ${friendHouse.houseName} wurde aktualisiert und ist bereit für deinen Besuch!`
+        : `🎉 ${friendHouse.houseName} (${friendHouse.code}) wurde zu deinen Freunden hinzugefügt!`
+    };
+  },
+
+  startFriendVisit(friendId, petId = null) {
+    const friend = this._findFriendHouseById(friendId);
+    if (!friend) {
+      return { ok: false, reason: 'unknown_friend', message: 'Dieses Freundeshaus wurde nicht gefunden.' };
+    }
+    const pet = (petId ? this.getPetById(petId) : null) || this.pets[0] || null;
+    if (!pet) {
+      return { ok: false, reason: 'no_pet_available', message: 'Kein Haustier für den Besuch verfügbar.' };
+    }
+
+    const location = WORLD_LOCATION_MAP.get('visitFriend') || {
+      id: 'visitFriend',
+      kind: 'social',
+      name: 'Freunde besuchen',
+      shortName: 'Besuche',
+      icon: '🤝'
+    };
+
+    this.activeOuting = {
+      locationId: 'visitFriend',
+      friendId: friend.id,
+      friend,
+      petId: pet.id,
+      petName: pet.name,
+      startedAt: Date.now()
+    };
+    this.homeNeedsPaused = true;
+
+    this.emit('outingStarted', {
+      outing: { ...this.activeOuting },
+      pet,
+      friend,
+      location
+    });
+    this.emit('stateChanged', {
+      reason: 'outingStarted',
+      locationId: 'visitFriend',
+      friendId: friend.id,
+      petId: pet.id
+    });
+
+    return {
+      ok: true,
+      outing: this.activeOuting,
+      pet,
+      friend
+    };
+  },
+
+  completeFriendVisit({
+    friendId,
+    petId,
+    wateredFlowers = false,
+    leftTreat = false,
+    stickerId = null,
+    bonusCoins = 0
+  } = {}) {
+    const resolvedFriendId = friendId || this.activeOuting?.friendId || null;
+    const resolvedPetId = petId || this.activeOuting?.petId || this.pets[0]?.id || null;
+
+    this.activeOuting = null;
+    this.homeNeedsPaused = false;
+
+    const friend = this._findFriendHouseById(resolvedFriendId);
+    if (!friend) {
+      this.emit('outingEnded', { cancelled: true, locationId: 'visitFriend', friendId: resolvedFriendId, petId: resolvedPetId });
+      this.emit('stateChanged', { reason: 'outingEnded', cancelled: true, locationId: 'visitFriend' });
+      return { ok: false, reason: 'unknown_friend', message: 'Unbekanntes Freundeshaus.' };
+    }
+
+    const pet = (resolvedPetId ? this.getPetById(resolvedPetId) : null) || this.pets[0] || null;
+    const hostPetName = friend.hostPets?.[0]?.name || friend.ownerName;
+
+    // Tier-Freundschaft erhöhen & Stufe berechnen
+    if (!this.petFriendships || typeof this.petFriendships !== 'object') {
+      this.petFriendships = {};
+    }
+    const prevFs = this.petFriendships[friend.id] || { level: 1, visits: 0, lastVisitedAt: 0 };
+    const nextVisits = Math.max(0, Math.floor(Number(prevFs.visits) || 0)) + 1;
+    const tier = this._getFriendshipTier(nextVisits);
+    const nowTs = Date.now();
+    this.petFriendships[friend.id] = {
+      level: tier.level,
+      visits: nextVisits,
+      lastVisitedAt: nowTs,
+      hostPetName,
+      guestPetName: pet?.name || 'Dein Tier'
+    };
+    const friendship = {
+      ...this.petFriendships[friend.id],
+      tierLabel: tier.tierLabel
+    };
+
+    // Besuchs-Statistiken aktualisieren
+    if (!this.outingStats || typeof this.outingStats !== 'object') {
+      this.outingStats = { totalOutings: 0, byLocation: {}, lastOutingAt: 0 };
+    }
+    if (!this.outingStats.byLocation || typeof this.outingStats.byLocation !== 'object') {
+      this.outingStats.byLocation = {};
+    }
+    this.outingStats.totalOutings = Math.max(0, Math.floor(this.outingStats.totalOutings || 0)) + 1;
+    this.outingStats.byLocation.visitFriend = Math.max(0, Math.floor(this.outingStats.byLocation.visitFriend || 0)) + 1;
+    this.outingStats.lastOutingAt = nowTs;
+    const totalFriendVisits = this.outingStats.byLocation.visitFriend;
+
+    // Belohnung: 26–44 🪙 (+1 🔔 alle 3 Besuche!)
+    const sticker = stickerId && GUESTBOOK_STICKER_MAP.has(stickerId) ? GUESTBOOK_STICKER_MAP.get(stickerId) : null;
+    const safeBonus = clamp(Math.floor(Number.isFinite(bonusCoins) ? bonusCoins : 0), 0, 8);
+    const coins = clamp(
+      26 + (wateredFlowers ? 4 : 0) + (leftTreat ? 4 : 0) + (sticker ? 2 : 0) + safeBonus,
+      26,
+      44
+    );
+    const bells = totalFriendVisits % 3 === 0 ? 1 : 0;
+    this.coins += coins;
+    if (bells > 0) this.bells += bells;
+
+    // Gästebuch-Eintrag speichern (max 30)
+    if (!Array.isArray(this.guestbookEntries)) {
+      this.guestbookEntries = [];
+    }
+    const guestbookEntry = {
+      id: uid('gb'),
+      friendId: friend.id,
+      friendName: friend.ownerName,
+      ownerName: friend.ownerName,
+      houseName: friend.houseName,
+      petId: pet?.id || null,
+      petName: pet?.name || 'Dein Tier',
+      hostPetName,
+      stickerId: sticker?.id || null,
+      stickerIcon: sticker?.icon || '🤝',
+      stickerText: sticker?.text || 'Was für ein schöner Besuch!',
+      wateredFlowers: Boolean(wateredFlowers),
+      leftTreat: Boolean(leftTreat),
+      timestamp: nowTs
+    };
+    this.guestbookEntries.unshift(guestbookEntry);
+    if (this.guestbookEntries.length > 30) {
+      this.guestbookEntries.length = 30;
+    }
+
+    // Erinnerungs-Chronik (outingMemories) aktualisieren
+    if (!Array.isArray(this.outingMemories)) {
+      this.outingMemories = [];
+    }
+    const memory = {
+      id: uid('outing'),
+      locationId: 'visitFriend',
+      petId: pet?.id || null,
+      petName: pet?.name || 'Dein Tier',
+      icon: friend.icon || '🤝',
+      title: `${pet ? pet.name : 'Dein Tier'} zu Besuch bei ${friend.ownerName} (${friend.houseName})`,
+      timestamp: nowTs
+    };
+    this.outingMemories.unshift(memory);
+    if (this.outingMemories.length > 30) {
+      this.outingMemories.length = 30;
+    }
+
+    // Begleit-Tier freut sich riesig (+6 Bond & fröhliche Gedankenblase!)
+    const bondGain = 6;
+    if (pet) {
+      const bondRes = pet.mind.addBond(bondGain);
+      if (bondRes?.leveledUp) this._onBondLevelUp(pet, bondRes.level);
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.24, 0.16, 1.0);
+      pet.mind.play = clamp(pet.mind.play + 0.18, 0.08, 1.0);
+      pet.squash = 1.2;
+      pet.actionLabel = `Kommt strahlend vom Besuch bei ${friend.ownerName} zurück!`;
+      pet.reason = `Hat bei ${friend.houseName} mit ${hostPetName} gespielt!`;
+      this._setThought(
+        pet,
+        '💕',
+        `💕 „Ich hab bei ${friend.ownerName} neue Freunde gefunden!!“`,
+        6.4
+      );
+      this._addPetLog(
+        pet,
+        '🤝',
+        `Besuchte ${friend.houseName} bei ${friend.ownerName} & spielte mit ${hostPetName} (${friendship.tierLabel})!`
+      );
+      this._syncPetExpression(pet);
+      this.emit('particles', { kind: 'confetti', x: pet.x, y: pet.y + 0.55, z: pet.z, count: 14 });
+      this.emit('particles', { kind: 'heart', x: pet.x, y: pet.y + 0.72, z: pet.z, count: 8 });
+    }
+
+    // Alle anderen wachen Tiere daheim begrüßen den Besucher neugierig
+    for (const other of this.pets) {
+      if (!other || other.id === pet?.id) continue;
+      if (
+        other.state === 'sleep' ||
+        other.state === 'carried' ||
+        other.state === 'stairs' ||
+        other.state === 'jump'
+      ) {
+        continue;
+      }
+      other.mind.happiness = clamp(other.mind.happiness + 0.08, 0.16, 1.0);
+      other.squash = 1.12;
+      other.actionLabel = `Schnuppert neugierig an ${pet ? pet.name : 'dem Heimkehrer'}!`;
+      other.reason = `Hört begeistert von den neuen Freunden bei ${friend.ownerName}`;
+      this._setThought(other, '🤝', `🤝 „Ooh, wie war's bei ${friend.ownerName}?!“`, 5.4);
+      if (pet && typeof this.addRelationship === 'function') {
+        this.addRelationship(pet.id, other.id, 2.5, 'Heimkehr vom Freundesbesuch');
+      }
+      this._syncPetExpression(other);
+      this.emit('particles', { kind: 'heart', x: other.x, y: other.y + 0.6, z: other.z, count: 4 });
+    }
+
+    // Sticker „Herzens-Gast“ freischalten
+    this.unlockSticker('friendly_guest');
+
+    const bellTxt = bells > 0 ? ` +${bells} 🔔` : '';
+    const extraNotes = [];
+    if (wateredFlowers) extraNotes.push('🌷 Blumen gegossen');
+    if (leftTreat) extraNotes.push('🍤 Leckerli dagelassen');
+    if (sticker) extraNotes.push(`${sticker.icon} Gästebuch`);
+    const extraTxt = extraNotes.length > 0 ? ` · ${extraNotes.join(', ')}` : '';
+    this._addJournal(
+      '🤝',
+      `Besuch bei ${friend.ownerName} (${friend.houseName}) mit ${pet ? pet.name : 'deinem Tier'}: +${coins} 🪙${bellTxt} · ${friendship.tierLabel}${extraTxt}!`
+    );
+
+    this.emit('coinGain', {
+      amount: coins,
+      bells,
+      reason: `Freundesbesuch: ${friend.houseName}`,
+      x: pet ? pet.x : 0,
+      y: pet ? pet.y + 0.65 : 1.0,
+      z: pet ? pet.z : 0
+    });
+
+    const payload = {
+      ok: true,
+      friendId: friend.id,
+      friend,
+      petId: pet?.id || null,
+      petName: pet?.name || null,
+      coins,
+      bells,
+      bondGain,
+      friendship,
+      guestbookEntry,
+      memory,
+      wateredFlowers: Boolean(wateredFlowers),
+      leftTreat: Boolean(leftTreat),
+      stickerId: sticker?.id || null,
+      totalFriendVisits
+    };
+
+    this.emit('friendVisitCompleted', payload);
+    this.emit('outingEnded', { cancelled: false, locationId: 'visitFriend', friendId: friend.id, petId: pet?.id || null });
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', {
+      reason: 'friendVisitCompleted',
+      friendId: friend.id,
+      petId: pet?.id || null,
+      totalFriendVisits
+    });
+    this.save();
+
+    return payload;
   }
 };

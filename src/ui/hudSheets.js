@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=31';
+} from '../data/catalog.js?v=32';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,8 +40,76 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=31';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=31';
+} from './hudViewModels.js?v=32';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=32';
+import {
+  getVetBadgeArtSvg,
+  getCompactConditionLabel,
+  getRoomPictogramsHtml
+} from './cardArt.js?v=32';
+
+const SHORT_ACCESSORY_NAMES = {
+  bow: 'Schleife',
+  scarf: 'Schal',
+  flowerCrown: 'Blüten',
+  sunglasses: 'Brille',
+  partyHat: 'Party',
+  crown: 'Krone',
+  wizardHat: 'Zauber',
+  wings: 'Flügel',
+  bandanaRed: 'Halstuch',
+  bandanaMint: 'Minztuch',
+  miniCrown: 'Krone'
+};
+
+const SHORT_TREAT_ACTION = {
+  tummyAche: { icon: '💊', label: 'Beruhigen' },
+  sniffles: { icon: '🍵', label: 'Kräuter-Kur' },
+  pawSplinter: { icon: '🩹', label: 'Versorgen' }
+};
+
+const SHORT_MACHINE_PERKS = {
+  autoFeeder: 'Füllt Näpfe automatisch',
+  selfCleanLitter: 'Reinigt Kistl automatisch',
+  roboVac: 'Saugt & fährt Katzen',
+  groomingArch: 'Bürstet Fell automatisch',
+  autoBallLauncher: 'Wirft Garten-Bälle',
+  wellnessStation: 'Stärkt die Gesundheit'
+};
+
+const ROOM_ICON_HIGHLIGHTS = {
+  kitchen: '🍲 💧 🧹',
+  garden: '🦋 🌼 🌳',
+  loft: '🪵 ⛺ 🧶',
+  bedroom: '🛏️ 🌙 🧦',
+  atelier: '🫧 🔭 🌿',
+  treehouse: '🏮 🌳 ✨'
+};
+
+function getShortAccessoryLabel(acc) {
+  if (!acc) return 'Extra';
+  if (SHORT_ACCESSORY_NAMES[acc.id]) return SHORT_ACCESSORY_NAMES[acc.id];
+  const raw = String(acc.name || '').trim();
+  const words = raw.split(/[\s-]+/).filter(Boolean);
+  return words[words.length - 1] || raw || 'Extra';
+}
+
+function getShortMachinePerk(def, tier) {
+  if (def?.id && SHORT_MACHINE_PERKS[def.id]) return SHORT_MACHINE_PERKS[def.id];
+  const raw = String(tier?.perk || def?.desc || '').trim();
+  const short = raw.split(/[–—.!]/)[0].trim();
+  return short.length <= 28 ? short : `${short.slice(0, 26).trim()}…`;
+}
+
+function renderLevelPipsHtml(level, maxLevel = 3) {
+  const max = Math.max(1, Number(maxLevel) || 3);
+  const cur = Math.max(0, Math.min(max, Number(level) || 0));
+  return `
+    <span class="level-pips" aria-label="Stufe ${cur} von ${max}">
+      ${Array.from({ length: max }, (_, idx) => `<span class="level-pip${idx < cur ? ' filled' : ''}" aria-hidden="true"></span>`).join('')}
+    </span>
+  `;
+}
 
 export const hudSheetMethods = {
   _getPetCardTab(pet) {
@@ -147,36 +215,52 @@ export const hudSheetMethods = {
 
     const condMeta = healthSum.conditionMeta;
     const treatCost = condMeta?.treatCost ?? 20;
-    const treatLabel = condMeta?.treatLabel || 'Behandeln';
+    const treatAction = SHORT_TREAT_ACTION[healthSum.condition] || {
+      icon: '💊',
+      label: (condMeta?.treatLabel || 'Behandeln').split(/\s+/).slice(-1)[0] || 'Behandeln'
+    };
     const checkupDue = healthSum.condition === 'checkupDue';
     const coinsNow = Math.floor(this.sim.coins || 0);
+    const vetTone = healthSum.isAilment
+      ? 'urgent'
+      : (!healthSum.vaccinated || checkupDue || healthSum.healthPct < 70)
+        ? 'warn'
+        : 'ok';
+    const condBadgeLabel = getCompactConditionLabel(healthSum);
     const careDot = healthSum.isAilment
       ? '<span class="pdp-dot urgent" aria-hidden="true"></span>'
       : (!healthSum.vaccinated || checkupDue ? '<span class="pdp-dot warn" aria-hidden="true"></span>' : '');
 
     let panelHtml = '';
     if (activeTab === 'care') {
-      const statusText = condMeta
-        ? `${condMeta.icon} ${condMeta.label}${condMeta.desc ? ` – ${condMeta.desc}` : ''}`
-        : !healthSum.vaccinated
-          ? `💉 ${pet.name} freut sich auf die Schutzimpfung bei Dr. Sonnenschein.`
-          : `💚 Pudelwohl! ${pet.name} ist topfit und gesund.`;
-      const ownedAccs = getPetAccessoriesCatalog().filter((i) => this.sim.ownedAccessories?.has?.(i.id));
+      const allAccs = getPetAccessoriesCatalog();
+      const ownedAccSet = this.sim.ownedAccessories instanceof Set ? this.sim.ownedAccessories : new Set();
 
       panelHtml = `
-        <section class="detail-flat-card">
-          <div class="dfc-head">
-            <h4>🩺 Dr. Sonnenschein</h4>
-            <div class="dfc-pills">
-              <span class="dfc-pill ${healthSum.healthPct < 60 ? 'warn' : 'good'}">💚 ${healthSum.healthPct}%</span>
-              <span class="dfc-pill ${healthSum.vaccinated ? 'good' : 'warn'}">${healthSum.vaccinated ? '🛡️ Geimpft' : '💉 Offen'}</span>
+        <section class="detail-flat-card pet-vet-card tone-${vetTone}">
+          <div class="pet-vet-visual-row">
+            <div class="pet-vet-art" aria-hidden="true">${getVetBadgeArtSvg(vetTone)}</div>
+            <div class="pet-vet-info">
+              <div class="dfc-head">
+                <h4>🩺 Dr. Sonnenschein</h4>
+                <span class="dfc-pill ${healthSum.vaccinated ? 'good' : 'warn'}">${healthSum.vaccinated ? '🛡️ Geimpft' : '💉 Offen'}</span>
+              </div>
+              <div class="pet-vet-badges">
+                <span class="pet-cond-badge tone-${vetTone}">${escapeHtml(condBadgeLabel)}</span>
+                <span class="dfc-pill ${vetTone === 'ok' ? 'good' : 'warn'}">${vetTone === 'urgent' ? '❤️‍🩹' : '💚'} ${healthSum.healthPct}%</span>
+              </div>
+              <div class="pet-health-meter" role="meter" aria-label="Gesundheit ${healthSum.healthPct} Prozent" aria-valuenow="${healthSum.healthPct}" aria-valuemin="0" aria-valuemax="100">
+                <span class="phm-icon" aria-hidden="true">${vetTone === 'urgent' ? '❤️‍🩹' : '💚'}</span>
+                <div class="phm-track">
+                  <div class="phm-fill tone-${vetTone}" style="width:${healthSum.healthPct}%"></div>
+                </div>
+              </div>
             </div>
           </div>
-          <p class="dfc-note">${escapeHtml(statusText)}</p>
           <div class="dfc-btn-stack">
             ${healthSum.isAilment ? `
               <button type="button" class="sheet-btn btn-coral full" data-vet-pet="${escapeHtml(pet.id)}" data-vet-service="treat" ${coinsNow < treatCost ? 'disabled' : ''}>
-                🩹 ${escapeHtml(treatLabel)} · ${treatCost} ${coinIcon()}
+                ${escapeHtml(treatAction.icon)} ${escapeHtml(treatAction.label)} · ${treatCost} ${coinIcon()}
               </button>
             ` : ''}
             ${!healthSum.vaccinated ? `
@@ -194,19 +278,75 @@ export const hudSheetMethods = {
           <div class="dfc-head">
             <h4>✨ Pflege &amp; Nähe</h4>
           </div>
-          <div class="dfc-btn-grid">
-            <button type="button" class="sheet-btn btn-soft" data-detail-brush="${escapeHtml(pet.id)}">🪮 Fell bürsten</button>
-            <button type="button" class="sheet-btn btn-soft" data-detail-pickup="${escapeHtml(pet.id)}">🫳 Tragen</button>
-            <button type="button" class="sheet-btn btn-soft" data-detail-style="${escapeHtml(pet.id)}">👑 Stylen</button>
-            <button type="button" class="sheet-btn btn-soft" data-detail-show="${escapeHtml(pet.id)}">👁️ Zeigen</button>
+          <div class="pet-action-tiles">
+            <button type="button" class="pet-action-tile" data-detail-brush="${escapeHtml(pet.id)}">
+              <span class="pat-icon" aria-hidden="true">🪮</span>
+              <span class="pat-label">Bürsten</span>
+            </button>
+            <button type="button" class="pet-action-tile" data-detail-pickup="${escapeHtml(pet.id)}">
+              <span class="pat-icon" aria-hidden="true">🫳</span>
+              <span class="pat-label">Tragen</span>
+            </button>
+            <button type="button" class="pet-action-tile" data-detail-style="${escapeHtml(pet.id)}">
+              <span class="pat-icon" aria-hidden="true">👑</span>
+              <span class="pat-label">Stylen</span>
+            </button>
+            <button type="button" class="pet-action-tile" data-detail-show="${escapeHtml(pet.id)}">
+              <span class="pat-icon" aria-hidden="true">👁️</span>
+              <span class="pat-label">Zeigen</span>
+            </button>
           </div>
-          ${ownedAccs.length ? `
-            <div class="dfc-acc-row">
-              <label for="detail-acc-select">🎀 Accessoire</label>
-              <select id="detail-acc-select" class="dfc-select" data-acc-pet="${escapeHtml(pet.id)}">
-                <option value="">Keines</option>
-                ${ownedAccs.map((a) => `<option value="${escapeHtml(a.id)}" ${pet.accessory === a.id ? 'selected' : ''}>${a.icon} ${escapeHtml(a.name)}</option>`).join('')}
-              </select>
+          ${allAccs.length ? `
+            <div class="pet-acc-block">
+              <div class="dfc-head pet-acc-head">
+                <h4>🎀 Accessoire</h4>
+                ${accMeta ? `<span class="dfc-pill warm">${escapeHtml(accMeta.icon)} ${escapeHtml(getShortAccessoryLabel(accMeta))}</span>` : '<span class="dfc-pill soft">✨ Ohne</span>'}
+              </div>
+              <div class="pet-acc-strip" role="listbox" aria-label="Accessoire für ${escapeHtml(pet.name)}">
+                <button
+                  type="button"
+                  class="pet-acc-tile${!pet.accessory ? ' active' : ''}"
+                  data-acc-tile-pet="${escapeHtml(pet.id)}"
+                  data-acc-tile-id=""
+                  aria-selected="${!pet.accessory ? 'true' : 'false'}"
+                >
+                  <span class="pet-acc-icon" aria-hidden="true">✨</span>
+                  <span class="pet-acc-name">Ohne</span>
+                </button>
+                ${allAccs.map((a) => {
+                  const isOwned = ownedAccSet.has(a.id);
+                  const isActive = isOwned && pet.accessory === a.id;
+                  const shortName = getShortAccessoryLabel(a);
+                  if (isOwned) {
+                    return `
+                      <button
+                        type="button"
+                        class="pet-acc-tile${isActive ? ' active' : ''}"
+                        data-acc-tile-pet="${escapeHtml(pet.id)}"
+                        data-acc-tile-id="${escapeHtml(a.id)}"
+                        aria-selected="${isActive ? 'true' : 'false'}"
+                        title="${escapeHtml(a.name)}"
+                      >
+                        <span class="pet-acc-icon" aria-hidden="true">${escapeHtml(a.icon || '🎀')}</span>
+                        <span class="pet-acc-name">${escapeHtml(shortName)}</span>
+                      </button>
+                    `;
+                  }
+                  return `
+                    <button
+                      type="button"
+                      class="pet-acc-tile locked"
+                      data-acc-shop-pet="${escapeHtml(pet.id)}"
+                      data-acc-shop-id="${escapeHtml(a.id)}"
+                      title="${escapeHtml(a.name)} im Shop ansehen"
+                    >
+                      <span class="pet-acc-lock" aria-hidden="true">🔒</span>
+                      <span class="pet-acc-icon" aria-hidden="true">${escapeHtml(a.icon || '🎀')}</span>
+                      <span class="pet-acc-name">${escapeHtml(shortName)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
             </div>
           ` : ''}
         </section>
@@ -219,14 +359,13 @@ export const hudSheetMethods = {
       const uniqueTraits = getUniquePetTraits(pet, 3);
       const mannersInfo = getPetMannersInfo(pet);
       const activeMischief = getActivePetMischief(pet, this.sim.time);
-      const nowSentence = pet.actionLabel
-        ? `${pet.name}: ${pet.actionLabel}.`
-        : `${pet.name} erkundet entspannt das ${roomName}.`;
+      const nowShort = pet.actionLabel || roomName;
 
       panelHtml = `
         <section class="detail-flat-card">
           <div class="dfc-head">
-            <h4>🎓 Tricks (${learnedTricks.length}/${catalog.length || 6})</h4>
+            <h4>🎓 Tricks</h4>
+            <span class="dfc-pill warm">⭐ ${learnedTricks.length}/${catalog.length || 6}</span>
           </div>
           ${learnedTricks.length ? `
             <div class="detail-trick-chips">
@@ -237,17 +376,21 @@ export const hudSheetMethods = {
                 </span>
               `).join('')}
             </div>
-          ` : `<p class="dfc-note">${escapeHtml(pet.name)} hat noch keinen Trick gelernt – probiert den ersten aus!</p>`}
+          ` : `
+            <div class="detail-traits-row">
+              <span class="detail-trait-chip">✨ Bereit für Trick #1</span>
+            </div>
+          `}
           <button type="button" class="sheet-btn btn-gold full" data-detail-tricks="${escapeHtml(pet.id)}">
-            🎓 Trick üben &amp; Talent-Show
+            🎓 Üben &amp; Talent-Show
           </button>
         </section>
 
         <section class="detail-flat-card">
           <div class="dfc-head">
-            <h4>💭 Was macht ${escapeHtml(pet.name)} gerade?</h4>
+            <h4>💭 Art &amp; Stimmung</h4>
+            <span class="dfc-pill soft">🐾 ${escapeHtml(nowShort)}</span>
           </div>
-          <p class="dfc-note">${escapeHtml(nowSentence)}</p>
           ${uniqueTraits.length ? `
             <div class="detail-traits-row" aria-label="Eigenheiten">
               ${uniqueTraits.map((tr) => `
@@ -257,13 +400,13 @@ export const hudSheetMethods = {
           ` : ''}
           <div class="detail-manners-row">
             <div class="dmr-top">
-              <span>✨ Manieren: <strong>${escapeHtml(mannersInfo.mannersLabel)}</strong></span>
+              <span>✨ ${escapeHtml(mannersInfo.mannersLabel)}</span>
               <span class="dmr-pct">${mannersInfo.mannersPct}%</span>
             </div>
             <div class="dmr-track"><div class="dmr-fill ${mannersInfo.tone}" style="width:${mannersInfo.mannersPct}%"></div></div>
             ${activeMischief ? `
               <button type="button" class="sheet-btn btn-coral full" style="margin-top:8px" data-scold-pet="${escapeHtml(pet.id)}">
-                ☝️ Sanft ermahnen
+                ☝️ Ermahnen
               </button>
             ` : ''}
           </div>
@@ -273,7 +416,6 @@ export const hudSheetMethods = {
       const logs = (pet.personalLog || []).slice(0, 6);
       panelHtml = `
         <section class="detail-flat-card">
-          ${pet.bio ? `<p class="dfc-bio">${escapeHtml(pet.bio)}</p>` : ''}
           ${logs.length ? `
             <ul class="detail-moments-list">
               ${logs.map((l) => {
@@ -289,7 +431,11 @@ export const hudSheetMethods = {
                 `;
               }).join('')}
             </ul>
-          ` : `<p class="dfc-note">Noch keine Einträge – beobachte ${escapeHtml(pet.name)} im Alltag!</p>`}
+          ` : `
+            <div class="detail-traits-row">
+              <span class="detail-trait-chip">📖 Noch keine Momente</span>
+            </div>
+          `}
         </section>
       `;
     }
@@ -513,6 +659,23 @@ export const hudSheetMethods = {
       });
     });
 
+    container.querySelectorAll('[data-acc-tile-pet]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const accId = btn.dataset.accTileId || null;
+        this.sim.equipAccessory?.(pet.id, accId);
+        const meta = getPetAccessoryMeta(accId);
+        this.toast(`${pet.name} trägt jetzt ${meta ? meta.name : 'kein Accessoire'}!`);
+        this.refreshAll();
+      });
+    });
+
+    container.querySelectorAll('[data-acc-shop-pet]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedPetId = pet.id;
+        this.openSheet('decorate', 'accessories');
+      });
+    });
+
     container.querySelectorAll('[data-acc-pet]').forEach((sel) => {
       sel.addEventListener('change', () => {
         const accId = sel.value || null;
@@ -725,12 +888,12 @@ export const hudSheetMethods = {
       const capPillHtml = capInfo
         ? `
           <div class="room-capacity-pill${capInfo.isFull ? ' is-full' : ''}" aria-live="polite">
-            <span>🛋️ Platz im <strong>${escapeHtml(capInfo.roomName || ROOMS[capRoomId]?.name || 'Raum')}</strong>: <strong>${capInfo.used} / ${capInfo.max}</strong> Möbel</span>
-            ${totalStored > 0 ? `<span class="rcp-sep" aria-hidden="true">·</span><span class="rcp-stored">📦 ${totalStored} im Lager</span>` : ''}
+            <span>🛋️ <strong>${escapeHtml(capInfo.roomName || ROOMS[capRoomId]?.name || 'Raum')}</strong>: <strong>${capInfo.used}/${capInfo.max}</strong></span>
+            ${totalStored > 0 ? `<span class="rcp-sep" aria-hidden="true">·</span><span class="rcp-stored">📦 ${totalStored}</span>` : ''}
           </div>
         `
         : (totalStored > 0
-          ? `<div class="room-capacity-pill"><span class="rcp-stored">📦 ${totalStored} Möbel kostenlos im Lager bereit</span></div>`
+          ? `<div class="room-capacity-pill"><span class="rcp-stored">📦 ${totalStored} im Lager</span></div>`
           : '');
       const expanded = this.placedFurnitureExpanded === true;
       const placedRowsHtml = placedList.length
@@ -745,7 +908,7 @@ export const hudSheetMethods = {
               const refundAmt = item
                 ? (isBells ? Math.max(1, Math.floor(item.price * 0.5)) : Math.max(10, Math.floor(item.price * 0.5)))
                 : 0;
-              const refundHint = refundAmt > 0 ? ` (+${refundAmt} ${isBells ? '🔔' : '🪙'} zurück)` : '';
+              const refundHint = refundAmt > 0 ? ` (+${refundAmt} ${isBells ? '🔔' : '🪙'})` : '';
               return `
                 <div class="placed-furn-row">
                   <div class="placed-furn-info">
@@ -756,23 +919,23 @@ export const hudSheetMethods = {
                     </div>
                   </div>
                   <div class="placed-furn-actions">
-                    <button type="button" class="sheet-btn btn-soft placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Im 3D-Haus an einen neuen Platz verschieben">
+                    <button type="button" class="sheet-btn btn-soft placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Verschieben">
                       📍 Schieben
                     </button>
                     ${typeof this.sim.storeFurniture === 'function' ? `
-                      <button type="button" class="sheet-btn btn-sage-soft placed-furn-btn store" data-store-furn="${escapeHtml(furn.uid)}" title="Kostenlos einlagern – jederzeit gratis wieder aufstellbar">
+                      <button type="button" class="sheet-btn btn-sage-soft placed-furn-btn store" data-store-furn="${escapeHtml(furn.uid)}" title="Einlagern">
                         📦 Lager
                       </button>
                     ` : ''}
-                    <button type="button" class="sheet-btn btn-coral-soft placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück verkaufen${refundHint}">
-                      🗑️ Verkaufen
+                    <button type="button" class="sheet-btn btn-coral-soft placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Verkaufen${refundHint}">
+                      🗑️ Weg
                     </button>
                   </div>
                 </div>
               `;
             }).join('')}
           </div>`
-        : `<div class="placed-furn-empty">Noch keine Möbel aufgestellt – wähle unten dein erstes Stück aus!</div>`;
+        : `<div class="placed-furn-empty">🛋️ Noch keine Möbel aufgestellt</div>`;
 
       this.el.modalBody.innerHTML = `
         ${capPillHtml}
@@ -781,7 +944,7 @@ export const hudSheetMethods = {
             <button type="button" class="placed-furn-header" id="toggle-placed-furn" aria-expanded="${expanded ? 'true' : 'false'}">
               <span class="placed-furn-title">🏡 Aufgestellt <span class="placed-furn-count">(${placedList.length})</span></span>
               <span class="placed-furn-header-right">
-                <span class="placed-furn-hint">Umstellen &amp; Lager</span>
+                <span class="placed-furn-hint">📍 📦</span>
                 <span class="placed-furn-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
               </span>
             </button>
@@ -797,15 +960,20 @@ export const hudSheetMethods = {
             const isBells = item.currency === 'bells';
             const canAfford = isStored || (isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price);
             const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
-            const shortTag = getShortShopTag(item);
+            const roomChipsHtml = getRoomPictogramsHtml(item.allowedRooms || item.rooms || []);
             return `
-              <article class="shop-tile${isStored ? ' has-stored' : ''}">
-                ${isStored ? `<span class="shop-stored-badge">📦 ${storedCount} im Lager</span>` : ''}
-                <div class="shop-tile-visual">${escapeHtml(item.icon || '🛋️')}</div>
+              <article class="shop-tile${isStored ? ' has-stored' : ''}" title="${escapeHtml(item.desc || item.name)}">
+                ${isStored ? `<span class="shop-stored-badge">📦 Im Lager ×${storedCount}</span>` : (item.walkable ? '<span class="shop-walk-badge">✓ Begehbar</span>' : '')}
+                <div class="shop-icon-stage shop-tile-visual" aria-hidden="true">
+                  <span class="shop-icon-float">${escapeHtml(item.icon || '🛋️')}</span>
+                </div>
                 <h3 class="shop-tile-title">${escapeHtml(item.name)}</h3>
-                <div class="shop-tile-sub">${escapeHtml(shortTag)}</div>
+                <div class="shop-tile-sub">
+                  ${roomChipsHtml ? `<span class="room-picto-row">${roomChipsHtml}</span>` : ''}
+                  ${item.walkable ? ' <span class="dfc-pill good">✓ Begehbar</span>' : ''}
+                </div>
                 <button type="button" class="sheet-btn ${isStored ? 'btn-sage' : 'btn-gold'} full" data-place-item="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>
-                  ${isStored ? '📦 Kostenlos aufstellen' : priceLabel}
+                  ${isStored ? '📦 Aufstellen' : priceLabel}
                 </button>
               </article>
             `;
@@ -885,26 +1053,30 @@ export const hudSheetMethods = {
             const canAfford = isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price;
             const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
             const isWornBySelected = Boolean(owned && targetPet && targetPet.accessory === item.id);
-            const subText = isWornBySelected
-              ? `Trägt ${targetPet.name}`
+            const badgeHtml = isWornBySelected
+              ? `<span class="dfc-pill good">✓ ${escapeHtml(targetPet.name)}</span>`
               : owned
-                ? 'Im Besitz'
-                : getShortShopTag(item);
+                ? '<span class="dfc-pill soft">✓ Besitz</span>'
+                : levelLocked
+                  ? `<span class="dfc-pill soft">🔒 St. ${minLvl}</span>`
+                  : '';
             let actionBtnHtml = '';
             if (owned && targetPet) {
               actionBtnHtml = isWornBySelected
                 ? `<button type="button" class="sheet-btn btn-sage-soft full" data-unequip-acc="${escapeHtml(item.id)}">✓ Aktiv · Ab</button>`
-                : `<button type="button" class="sheet-btn btn-sage full" data-equip-acc="${escapeHtml(item.id)}">Aufsetzen</button>`;
+                : `<button type="button" class="sheet-btn btn-sage full" data-equip-acc="${escapeHtml(item.id)}">Anziehen</button>`;
             } else if (levelLocked) {
               actionBtnHtml = `<button type="button" class="sheet-btn btn-soft full" disabled>🔒 St. ${minLvl}</button>`;
             } else {
               actionBtnHtml = `<button type="button" class="sheet-btn btn-gold full" data-buy-acc="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>${priceLabel}</button>`;
             }
             return `
-              <article class="shop-tile${isWornBySelected ? ' is-equipped' : ''}${levelLocked ? ' is-locked' : ''}">
-                <div class="shop-tile-visual acc-swatch-icon" style="--acc-color:${escapeHtml(item.color || '#e2953d')}">${escapeHtml(item.icon || '🎀')}</div>
+              <article class="shop-tile${isWornBySelected ? ' is-equipped' : ''}${levelLocked ? ' is-locked' : ''}" title="${escapeHtml(item.desc || item.name)}">
+                <div class="shop-icon-stage shop-tile-visual acc-swatch-icon" style="--acc-color:${escapeHtml(item.color || '#e2953d')}" aria-hidden="true">
+                  <span class="shop-icon-float">${escapeHtml(item.icon || '🎀')}</span>
+                </div>
                 <h3 class="shop-tile-title">${escapeHtml(item.name)}</h3>
-                <div class="shop-tile-sub">${escapeHtml(subText)}</div>
+                ${badgeHtml ? `<div class="shop-tile-sub">${badgeHtml}</div>` : ''}
                 ${actionBtnHtml}
               </article>
             `;
@@ -985,20 +1157,21 @@ export const hudSheetMethods = {
       const unlocked = this.sim.unlockedRooms;
       const gardenUp = this.sim.gardenUpgraded;
       const expandableRooms = [
-        { id: 'kitchen', floorTag: 'Erdgeschoss · Rechts' },
-        { id: 'garden', floorTag: 'Außenbereich' },
-        { id: 'loft', floorTag: '1. Obergeschoss' },
-        { id: 'bedroom', floorTag: '2. Stock · Links' },
-        { id: 'atelier', floorTag: '2. Stock · Rechts' }
+        { id: 'kitchen', floorTag: 'EG' },
+        { id: 'garden', floorTag: 'Draußen' },
+        { id: 'loft', floorTag: '1. OG' },
+        { id: 'bedroom', floorTag: '2. OG' },
+        { id: 'atelier', floorTag: '2. OG' }
       ];
       this.el.modalBody.innerHTML = `
-        <div class="helper-list-grid">
+        <div class="shop-grid-2col">
           ${expandableRooms.map(({ id, floorTag }) => {
             const room = ROOMS[id];
             if (!room) return '';
             const isOpen = unlocked.has(id);
             const reqId = room.requiresRoom;
             const reqMet = !reqId || unlocked.has(reqId);
+            const reqIcon = reqId ? (ROOMS[reqId]?.icon || '🔒') : '';
             const reqName = reqId ? (ROOMS[reqId]?.name || reqId) : '';
             const minHouseLevel = Number.isFinite(room.minHouseLevel) ? room.minHouseLevel : 1;
             const curHouseLevel = getHouseProgressData(this.sim).level || 1;
@@ -1006,30 +1179,29 @@ export const hudSheetMethods = {
             const canAfford = coinsNow >= room.unlockCost;
             const disabled = !isOpen && (!reqMet || !levelMet || !canAfford);
             const badgeHtml = isOpen
-              ? '<span class="hc-badge good">Freigeschaltet ✓</span>'
+              ? '<span class="hc-badge good">✓ Offen</span>'
               : !reqMet
-                ? `<span class="hc-badge lock">🔒 Zuerst ${escapeHtml(reqName)}</span>`
+                ? `<span class="hc-badge lock">🔒 ${escapeHtml(reqIcon)}</span>`
                 : !levelMet
-                  ? `<span class="hc-badge lock">🔒 Ab St. ${minHouseLevel}</span>`
+                  ? `<span class="hc-badge lock">🔒 St. ${minHouseLevel}</span>`
                   : `<span class="hc-badge warm">${escapeHtml(floorTag)}</span>`;
             const btnLabel = isOpen
               ? `${room.icon} Ansehen`
               : !reqMet
-                ? `🔒 Benötigt ${escapeHtml(reqName)}`
+                ? `🔒 Erst ${escapeHtml(reqName)}`
                 : !levelMet
-                  ? `🔒 Ab St. ${minHouseLevel}`
-                  : `Ausbauen · ${room.unlockCost} ${coinIcon()}`;
+                  ? `🔒 St. ${minHouseLevel}`
+                  : `${room.unlockCost} ${coinIcon()}`;
+            const iconsLine = ROOM_ICON_HIGHLIGHTS[id] || room.icon;
             return `
-              <article class="helper-card${isOpen ? ' is-active' : (!reqMet || !levelMet) ? ' is-locked' : ''}">
-                <div class="hc-top">
-                  <div class="hc-icon">${room.icon}</div>
-                  <div class="hc-info">
-                    <div class="hc-title-row">
-                      <h4>${escapeHtml(room.name)}</h4>
-                      ${badgeHtml}
-                    </div>
-                    <p class="hc-desc">${escapeHtml(room.description)}</p>
-                  </div>
+              <article class="shop-tile room-visual-tile${isOpen ? ' is-equipped' : (!reqMet || !levelMet) ? ' is-locked' : ''}" title="${escapeHtml(room.description || room.name)}">
+                <div class="shop-icon-stage shop-tile-visual" aria-hidden="true">
+                  <span class="shop-icon-float">${room.icon}</span>
+                </div>
+                <h3 class="shop-tile-title">${escapeHtml(room.name)}</h3>
+                <div class="shop-tile-sub">
+                  ${badgeHtml}
+                  <span class="room-picto-row" aria-hidden="true">${iconsLine}</span>
                 </div>
                 <button type="button" class="sheet-btn ${isOpen ? 'btn-sage' : (!reqMet || !levelMet) ? 'btn-soft' : 'btn-gold'} full" data-room-unlock-btn="${id}" ${disabled ? 'disabled' : ''}>
                   ${btnLabel}
@@ -1037,19 +1209,17 @@ export const hudSheetMethods = {
               </article>
             `;
           }).join('')}
-          <article class="helper-card${gardenUp ? ' is-active' : ''}">
-            <div class="hc-top">
-              <div class="hc-icon">🏮</div>
-              <div class="hc-info">
-                <div class="hc-title-row">
-                  <h4>${escapeHtml(GARDEN_UPGRADE.name)}</h4>
-                  <span class="hc-badge ${gardenUp ? 'good' : 'warm'}">${gardenUp ? 'Freigeschaltet ✓' : 'Sonnengarten'}</span>
-                </div>
-                <p class="hc-desc">${escapeHtml(GARDEN_UPGRADE.description)}</p>
-              </div>
+          <article class="shop-tile room-visual-tile${gardenUp ? ' is-equipped' : ''}" title="${escapeHtml(GARDEN_UPGRADE.description || GARDEN_UPGRADE.name)}">
+            <div class="shop-icon-stage shop-tile-visual" aria-hidden="true">
+              <span class="shop-icon-float">🏮</span>
+            </div>
+            <h3 class="shop-tile-title">${escapeHtml(GARDEN_UPGRADE.name)}</h3>
+            <div class="shop-tile-sub">
+              <span class="hc-badge ${gardenUp ? 'good' : 'warm'}">${gardenUp ? '✓ Offen' : '🌿 Garten'}</span>
+              <span class="room-picto-row" aria-hidden="true">${ROOM_ICON_HIGHLIGHTS.treehouse}</span>
             </div>
             <button type="button" class="sheet-btn ${gardenUp ? 'btn-sage' : 'btn-gold'} full" id="btn-unlock-garden" ${!gardenUp && coinsNow < GARDEN_UPGRADE.cost ? 'disabled' : ''}>
-              ${gardenUp ? '🌿 Garten ansehen' : `Ausbauen · ${GARDEN_UPGRADE.cost} ${coinIcon()}`}
+              ${gardenUp ? '🌿 Ansehen' : `${GARDEN_UPGRADE.cost} ${coinIcon()}`}
             </button>
           </article>
         </div>
@@ -1095,21 +1265,17 @@ export const hudSheetMethods = {
 
   renderBellsSheet() {
     this.el.modalBody.innerHTML = `
-      <section class="detail-flat-card" style="margin-bottom:12px">
-        <div class="dfc-head"><h4>🔔 Fair-Play Glöckchen</h4></div>
-        <p class="dfc-note">Pfoten-Taler (${coinIcon()}) erspielst du komplett frei. Goldene Glöckchen (🔔) sind Belohnungen für besondere Meilensteine &amp; Deko.</p>
-      </section>
       <div class="shop-grid-2col">
         <article class="shop-tile is-equipped">
-          <div class="shop-tile-visual">🎁</div>
+          <div class="shop-icon-stage shop-tile-visual" aria-hidden="true"><span class="shop-icon-float">🎁</span></div>
           <h3 class="shop-tile-title">Gratis-Test</h3>
-          <div class="shop-tile-sub">5 Glöckchen geschenkt</div>
+          <div class="shop-tile-sub"><span class="dfc-pill good">+5 🔔 Gratis</span></div>
           <button type="button" class="sheet-btn btn-sage full" id="btn-free-bells">+5 🔔 holen</button>
         </article>
         <article class="shop-tile is-locked">
-          <div class="shop-tile-visual">✨</div>
+          <div class="shop-icon-stage shop-tile-visual" aria-hidden="true"><span class="shop-icon-float">🔔</span></div>
           <h3 class="shop-tile-title">20 Glöckchen</h3>
-          <div class="shop-tile-sub">Vorschau · 1,99 €</div>
+          <div class="shop-tile-sub"><span class="dfc-pill soft">✨ Bald</span></div>
           <button type="button" class="sheet-btn btn-soft full" disabled>Bald im Store</button>
         </article>
       </div>
@@ -1167,14 +1333,13 @@ export const hudSheetMethods = {
       if (comm && (Number(comm.rewardBells) || 0) > 0) commRewardParts.push(`+${comm.rewardBells} 🔔`);
       const commissionCardHtml = comm
         ? `
-          <section class="photo-commission-card" aria-label="Nachbarschafts-Foto-Auftrag">
+          <section class="photo-commission-card" aria-label="Foto-Auftrag" title="${escapeHtml(comm.hint || '')}">
             <div class="pcc-top">
-              <span class="pcc-badge">${escapeHtml(comm.icon || '📸')} Foto-Auftrag von ${escapeHtml(comm.from || 'Nachbarn')}</span>
+              <span class="pcc-badge">${escapeHtml(comm.icon || '📸')} ${escapeHtml(comm.from || 'Nachbarn')}</span>
               ${commRewardParts.length ? `<span class="pcc-reward">${commRewardParts.join(' · ')}</span>` : ''}
             </div>
-            <h4 class="pcc-title">${escapeHtml(comm.title || 'Besonderer Schnappschuss')}</h4>
-            ${comm.hint ? `<p class="pcc-hint">${escapeHtml(comm.hint)}</p>` : ''}
-            <button type="button" class="sheet-btn btn-gold pcc-cta" id="btn-commission-snap">📸 Jetzt knipsen</button>
+            <h4 class="pcc-title">${escapeHtml(comm.title || 'Schnappschuss')}</h4>
+            <button type="button" class="sheet-btn btn-gold pcc-cta" id="btn-commission-snap">📸 Knipsen</button>
           </section>
         `
         : '';
@@ -1182,9 +1347,8 @@ export const hudSheetMethods = {
         ? `
           <section class="detail-flat-card gallery-empty-card">
             <div class="gec-icon">📸</div>
-            <h4>Noch keine Fotos</h4>
-            <p class="dfc-note">Knipse süße Momente deiner Tiere für dein Polaroid-Album!</p>
-            <button type="button" class="sheet-btn btn-gold" id="btn-snap-now">📸 Erstes Foto knipsen</button>
+            <h4>Dein Foto-Album</h4>
+            <button type="button" class="sheet-btn btn-gold" id="btn-snap-now">📸 Foto knipsen</button>
           </section>
         `
         : `
@@ -1240,25 +1404,20 @@ export const hudSheetMethods = {
     const seasonMode = this.sim.seasonMode === 'auto' ? 'auto' : 'manual';
     const weatherMode = this.sim.weatherMode || 'auto';
     const activeWeather = this.sim.weather || 'sunny';
-    const breezeLabel = seasonKey === 'winter'
-      ? '🌬️ Winterbrise'
-      : seasonKey === 'autumn'
-        ? '🍂 Herbstbrise'
-        : seasonKey === 'summer'
-          ? '🍃 Sommerbrise'
-          : '🍃 Frühlingsbrise';
-    const rainLabel = seasonKey === 'winter' ? '❄️ Schneefall' : '🌧️ Regen';
+    const breezeIcon = seasonKey === 'winter' ? '🌬️' : seasonKey === 'autumn' ? '🍂' : '🍃';
+    const rainIcon = seasonKey === 'winter' ? '❄️' : '🌧️';
+    const rainName = seasonKey === 'winter' ? 'Schnee' : 'Regen';
     const currentWeatherLabel = activeWeather === 'storm'
       ? '⛈️ Gewitter'
       : activeWeather === 'rain'
-        ? rainLabel
+        ? `${rainIcon} ${rainName}`
         : activeWeather === 'breeze'
-          ? breezeLabel
-          : '☀️ Sonnenschein';
+          ? `${breezeIcon} Brise`
+          : '☀️ Sonne';
     const upperLightRooms = [
-      { id: 'loft', name: 'Dachboden' },
-      { id: 'bedroom', name: 'Schlafzimmer' },
-      { id: 'atelier', name: 'Atelier' }
+      { id: 'loft', icon: '✨', name: 'Dachboden' },
+      { id: 'bedroom', icon: '🛏️', name: 'Schlafzimmer' },
+      { id: 'atelier', icon: '🫧', name: 'Atelier' }
     ].filter((r) => this.sim.unlockedRooms?.has(r.id));
 
     this.el.modalBody.innerHTML = `
@@ -1266,17 +1425,20 @@ export const hudSheetMethods = {
         <section class="detail-flat-card atmo-card">
           <div class="dfc-head">
             <h4>🕰️ Tageszeit</h4>
-            <span class="dfc-pill warm">${clock} Uhr${this.sim.timeMode === 'auto' ? ' · Auto' : ''}</span>
+            <span class="dfc-pill warm">${clock}${this.sim.timeMode === 'auto' ? ' · Auto' : ''}</span>
           </div>
-          <div class="atmo-pills-row">
+          <div class="atmo-tile-grid">
             ${[
-              ['auto', '🔄 Auto'],
-              ['morning', '🌅 Morgen'],
-              ['noon', '☀️ Mittag'],
-              ['dusk', '🌇 Abend'],
-              ['night', '🌙 Nacht']
-            ].map(([id, label]) => `
-              <button type="button" class="atmo-pill${this.sim.timeMode === id ? ' active' : ''}" data-time-mode="${id}">${label}</button>
+              ['auto', '🔄', 'Auto'],
+              ['morning', '🌅', 'Morgen'],
+              ['noon', '☀️', 'Mittag'],
+              ['dusk', '🌇', 'Abend'],
+              ['night', '🌙', 'Nacht']
+            ].map(([id, icon, label]) => `
+              <button type="button" class="atmo-tile${this.sim.timeMode === id ? ' active' : ''}" data-time-mode="${id}">
+                <span class="atmo-tile-icon" aria-hidden="true">${icon}</span>
+                <span class="atmo-tile-label">${label}</span>
+              </button>
             `).join('')}
           </div>
         </section>
@@ -1286,20 +1448,23 @@ export const hudSheetMethods = {
             <h4>🌦️ Wetter</h4>
             <span class="dfc-pill warm">${currentWeatherLabel}${weatherMode === 'auto' ? ' · Auto' : ''}</span>
           </div>
-          <div class="atmo-pills-row">
+          <div class="atmo-tile-grid">
             ${[
-              ['auto', '🔄 Auto'],
-              ['sunny', '☀️ Sonne'],
-              ['breeze', breezeLabel],
-              ['rain', rainLabel],
-              ['storm', '⛈️ Gewitter']
-            ].map(([id, label]) => {
+              ['auto', '🔄', 'Auto'],
+              ['sunny', '☀️', 'Sonne'],
+              ['breeze', breezeIcon, 'Brise'],
+              ['rain', rainIcon, rainName],
+              ['storm', '⛈️', 'Gewitter']
+            ].map(([id, icon, label]) => {
               const isSelected = id === 'auto'
                 ? weatherMode === 'auto'
                 : (weatherMode !== 'auto' && activeWeather === id);
               const isAutoCurrent = id !== 'auto' && weatherMode === 'auto' && activeWeather === id;
               return `
-                <button type="button" class="atmo-pill${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-weather="${id}">${label}</button>
+                <button type="button" class="atmo-tile${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-weather="${id}">
+                  <span class="atmo-tile-icon" aria-hidden="true">${icon}</span>
+                  <span class="atmo-tile-label">${label}</span>
+                </button>
               `;
             }).join('')}
           </div>
@@ -1310,20 +1475,23 @@ export const hudSheetMethods = {
             <h4>🌸 Jahreszeit</h4>
             <span class="dfc-pill good">${seasonMeta.icon} ${seasonMeta.label}${seasonMode === 'auto' ? ' · Auto' : ''}</span>
           </div>
-          <div class="atmo-pills-row">
+          <div class="atmo-tile-grid">
             ${[
-              ['auto', '🔄 Auto'],
-              ['spring', '🌸 Frühling'],
-              ['summer', '☀️ Sommer'],
-              ['autumn', '🍂 Herbst'],
-              ['winter', '❄️ Winter']
-            ].map(([id, label]) => {
+              ['auto', '🔄', 'Auto'],
+              ['spring', '🌸', 'Frühling'],
+              ['summer', '☀️', 'Sommer'],
+              ['autumn', '🍂', 'Herbst'],
+              ['winter', '❄️', 'Winter']
+            ].map(([id, icon, label]) => {
               const isSelected = id === 'auto'
                 ? seasonMode === 'auto'
                 : (seasonMode !== 'auto' && seasonKey === id);
               const isAutoCurrent = id !== 'auto' && seasonMode === 'auto' && seasonKey === id;
               return `
-                <button type="button" class="atmo-pill${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-season-option="${id}">${label}</button>
+                <button type="button" class="atmo-tile${isSelected ? ' active' : ''}${isAutoCurrent ? ' atmo-current' : ''}" data-season-option="${id}">
+                  <span class="atmo-tile-icon" aria-hidden="true">${icon}</span>
+                  <span class="atmo-tile-label">${label}</span>
+                </button>
               `;
             }).join('')}
           </div>
@@ -1332,15 +1500,15 @@ export const hudSheetMethods = {
         ${upperLightRooms.length ? `
           <section class="detail-flat-card atmo-card">
             <div class="dfc-head">
-              <h4>💡 Zimmerlampen oben</h4>
+              <h4>💡 Lampen</h4>
             </div>
-            <div class="atmo-pills-row">
+            <div class="atmo-tile-grid atmo-lights-grid">
               ${upperLightRooms.map((r) => {
                 const isOn = this.sim.roomLights ? this.sim.roomLights[r.id] !== false : true;
                 return `
-                  <button type="button" class="atmo-pill${isOn ? ' active-soft' : ''}" data-room-light="${r.id}" aria-pressed="${isOn ? 'true' : 'false'}">
-                    <span>${isOn ? '💡' : '🌙'} ${r.name}</span>
-                    <span class="atmo-pill-state">${isOn ? 'An' : 'Aus'}</span>
+                  <button type="button" class="atmo-tile${isOn ? ' active-soft' : ''}" data-room-light="${r.id}" aria-pressed="${isOn ? 'true' : 'false'}">
+                    <span class="atmo-tile-icon" aria-hidden="true">${isOn ? '💡' : '🌙'}</span>
+                    <span class="atmo-tile-label">${r.name}</span>
                   </button>
                 `;
               }).join('')}
@@ -1353,9 +1521,9 @@ export const hudSheetMethods = {
             <h4>✨ Extras</h4>
           </div>
           <div class="atmo-extras-grid">
-            <button type="button" class="sheet-btn btn-gold" id="btn-open-jukebox">🎵 Jukebox öffnen</button>
-            <button type="button" class="sheet-btn ${this.sim.tvOn ? 'btn-sage-soft' : 'btn-soft'}" id="btn-toggle-tv">${this.sim.tvOn ? '📺 Aquarium-TV: An' : '📺 Aquarium-TV: Aus'}</button>
-            <button type="button" class="sheet-btn btn-coral-soft full atmo-reset-btn" id="btn-reset-fresh-story">✨ Neues Spiel starten</button>
+            <button type="button" class="sheet-btn btn-gold" id="btn-open-jukebox">🎵 Jukebox</button>
+            <button type="button" class="sheet-btn ${this.sim.tvOn ? 'btn-sage-soft' : 'btn-soft'}" id="btn-toggle-tv">${this.sim.tvOn ? '📺 TV: An' : '📺 TV: Aus'}</button>
+            <button type="button" class="sheet-btn btn-coral-soft full atmo-reset-btn" id="btn-reset-fresh-story">✨ Neues Spiel</button>
           </div>
         </section>
       </div>
@@ -1428,7 +1596,7 @@ export const hudSheetMethods = {
 
   _renderAdoptContent(available) {
     if (!available || !available.length) {
-      this.el.modalBody.innerHTML = `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">🎉</div><h4>Alle Tiere eingezogen!</h4><p class="dfc-note">Alle Freunde aus dem Tierheim wohnen bereits glücklich bei dir.</p></section>`;
+      this.el.modalBody.innerHTML = `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">🎉</div><h4>Alle Tiere eingezogen!</h4></section>`;
       return;
     }
     const prog = getHouseProgressData(this.sim);
@@ -1442,15 +1610,17 @@ export const hudSheetMethods = {
           const levelLocked = houseLevel < minLvl;
           const canAfford = this.sim.coins >= petCost;
           const firstQuirkId = Array.isArray(pet.quirks) ? pet.quirks[0] : null;
-          const quirkName = firstQuirkId ? getQuirkMeta(firstQuirkId).name : '';
-          const subLine = quirkName ? `${quirkName} · ${sp.label}` : sp.label;
+          const qMeta = firstQuirkId ? getQuirkMeta(firstQuirkId) : null;
           return `
-            <article class="shop-tile${levelLocked ? ' is-locked' : ''}">
+            <article class="shop-tile${levelLocked ? ' is-locked' : ''}" title="${escapeHtml(pet.bio || pet.name)}">
               <div class="shop-tile-avatar" style="border-color:${escapeHtml(pet.coat || '#e8d8c3')}">
                 ${createPetAvatarSvg(pet)}
               </div>
               <h3 class="shop-tile-title">${escapeHtml(pet.name)}</h3>
-              <div class="shop-tile-sub">${escapeHtml(subLine)}</div>
+              <div class="shop-tile-sub">
+                <span class="dfc-pill soft">${escapeHtml(sp.icon || '🐾')} ${escapeHtml(sp.label)}</span>
+                ${qMeta ? ` <span class="dfc-pill warm" title="${escapeHtml(qMeta.name)}">${escapeHtml(qMeta.icon || '✨')}</span>` : ''}
+              </div>
               <button type="button" class="sheet-btn ${levelLocked ? 'btn-soft' : 'btn-gold'} full" data-adopt-id="${escapeHtml(pet.id)}" ${(!levelLocked && canAfford) ? '' : 'disabled'}>
                 ${levelLocked ? `🔒 St. ${minLvl}` : `${petCost} ${coinIcon()}`}
               </button>
@@ -1513,12 +1683,7 @@ export const hudSheetMethods = {
           const isActive = activeStyleId === st.id;
           const isBells = st.currency === 'bells';
           const canAfford = isBells ? this.sim.bells >= st.price : this.sim.coins >= st.price;
-          const priceLabel = isFree ? 'Standard' : (isBells ? `${st.price} 🔔` : `${st.price} ${coinIcon()}`);
-          const subText = isActive
-            ? `Aktiv in ${targetRoom.name}`
-            : owned
-              ? 'Freigeschaltet'
-              : getShortShopTag(st);
+          const priceLabel = isFree ? 'Gratis' : (isBells ? `${st.price} 🔔` : `${st.price} ${coinIcon()}`);
           let btnHtml = '';
           if (owned) {
             btnHtml = isActive
@@ -1528,15 +1693,14 @@ export const hudSheetMethods = {
             btnHtml = `<button type="button" class="sheet-btn btn-gold full" data-buy-style="${escapeHtml(st.id)}" ${canAfford ? '' : 'disabled'}>${priceLabel}</button>`;
           }
           return `
-            <article class="shop-tile${isActive ? ' is-equipped' : ''}">
-              <div class="shop-tile-swatch" aria-hidden="true">
+            <article class="shop-tile room-style-tile${isActive ? ' is-equipped' : ''}" title="${escapeHtml(st.desc || st.name)}">
+              <div class="shop-tile-swatch room-style-stage" aria-hidden="true">
                 <span class="rss-wall" style="background:${escapeHtml(st.wallHex || '#f4ead8')}"></span>
                 <span class="rss-accent" style="background:${escapeHtml(st.accentHex || '#d6b084')}"></span>
                 <span class="rss-floor" style="background:${escapeHtml(st.floorHex || '#c99b6d')}"></span>
                 <span class="rss-icon">${escapeHtml(st.icon || '🎨')}</span>
               </div>
               <h3 class="shop-tile-title">${escapeHtml(st.name)}</h3>
-              <div class="shop-tile-sub">${escapeHtml(subText)}</div>
               ${btnHtml}
             </article>
           `;
@@ -1621,7 +1785,7 @@ export const hudSheetMethods = {
         <div class="blb-left">
           <span class="blb-icon">${escapeHtml(prog.icon || '🏡')}</span>
           <div class="blb-copy">
-            <strong>Haus-Stufe ${prog.level} · ${escapeHtml(prog.title)}</strong>
+            <strong>Stufe ${prog.level} · ${escapeHtml(prog.title)}</strong>
             <div class="blb-bar-row">
               <div class="bqc-track"><div class="bqc-fill" style="width:${prog.levelPct}%"></div></div>
               <span class="bqc-count">${prog.levelPct}%</span>
@@ -1657,7 +1821,7 @@ export const hudSheetMethods = {
             : `+${q.rewardCoins} ${coinIcon()}`;
           const canClaim = Boolean(q.completed && !q.claimed);
           return `
-            <article class="book-quest-lite${canClaim ? ' is-ready' : ''}">
+            <article class="book-quest-lite${canClaim ? ' is-ready' : ''}" title="${escapeHtml(q.hint || q.title || '')}">
               <div class="bql-top">
                 <span class="bql-icon">${escapeHtml(q.icon || '🎯')}</span>
                 <strong class="bql-title">${escapeHtml(q.title || 'Wunsch')}</strong>
@@ -1665,7 +1829,7 @@ export const hudSheetMethods = {
               </div>
               ${canClaim ? `
                 <button type="button" class="sheet-btn btn-gold full bql-claim-btn" data-claim-quest="${escapeHtml(q.id)}">
-                  ✨ Belohnung abholen (${reward})
+                  ✨ Abholen (${reward})
                 </button>
               ` : `
                 <div class="bqc-bar-row">
@@ -1675,7 +1839,7 @@ export const hudSheetMethods = {
               `}
             </article>
           `;
-        }).join('') : `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">✨</div><h4>Alle Ziele geschafft!</h4><p class="dfc-note">Genieße die gemeinsame Zeit mit deinen Tieren.</p></section>`}
+        }).join('') : `<section class="detail-flat-card gallery-empty-card"><div class="gec-icon">✨</div><h4>Alle Ziele geschafft!</h4></section>`}
       </div>
     `;
 
@@ -1722,13 +1886,21 @@ export const hudSheetMethods = {
               ? `+${s.rewardCoins} ${coinIcon()}`
               : '';
           return `
-            <button type="button" class="sticker-album-tile ${s.unlocked ? 'unlocked' : 'locked'}" data-sticker-hint="${escapeHtml(s.hint || s.title || '')}" data-sticker-title="${escapeHtml(s.title || '')}" data-sticker-unlocked="${s.unlocked ? '1' : '0'}">
-              <span class="sat-medal">
-                <span class="sat-icon">${escapeHtml(s.icon || '🏅')}</span>
+            <button
+              type="button"
+              class="sticker-visual-card ${s.unlocked ? 'unlocked' : 'locked'}"
+              data-sticker-hint="${escapeHtml(s.hint || s.title || '')}"
+              data-sticker-title="${escapeHtml(s.title || '')}"
+              data-sticker-unlocked="${s.unlocked ? '1' : '0'}"
+              title="${escapeHtml(s.hint || s.title || '')}"
+            >
+              ${s.unlocked ? '<span class="sticker-visual-sparkle" aria-hidden="true">✨</span>' : ''}
+              <span class="sticker-visual-icon">
+                <span>${escapeHtml(s.icon || '🏅')}</span>
                 ${s.unlocked ? '<span class="sat-badge ok" aria-hidden="true">✓</span>' : '<span class="sat-badge lock" aria-hidden="true">🔒</span>'}
               </span>
-              <span class="sat-title">${escapeHtml(s.title || 'Sticker')}</span>
-              <span class="sat-meta">${s.unlocked ? 'Gesammelt' : (rewardText || 'Tipp ansehen')}</span>
+              <span class="sticker-visual-title">${escapeHtml(s.title || 'Sticker')}</span>
+              <span class="sticker-visual-meta">${s.unlocked ? '✓ Gesammelt' : (rewardText || '❓')}</span>
             </button>
           `;
         }).join('')}
@@ -1823,16 +1995,20 @@ export const hudSheetMethods = {
           const prog = getPetTrickProgress(pet, trick.id);
           const learned = prog.level >= 1;
           const isMastered = prog.level >= 3;
-          const shortDesc = getShortTrickTag(trick);
+          const rewardCoins = Number(trick.rewardCoins) || 8;
           return `
-            <article class="shop-tile trick-tile-v16${isMastered ? ' is-equipped' : ''}">
-              <div class="shop-tile-visual">${escapeHtml(trick.icon)}</div>
+            <article class="shop-tile trick-tile-v16${isMastered ? ' is-equipped' : ''}" title="${escapeHtml(trick.desc || trick.name)}">
+              <div class="shop-icon-stage shop-tile-visual" aria-hidden="true">
+                <span class="shop-icon-float">${escapeHtml(trick.icon)}</span>
+              </div>
               <h3 class="shop-tile-title">${escapeHtml(trick.name)}</h3>
               <div class="trick-tile-stars" aria-label="Stufe ${prog.level} von 3">${formatMasteryStars(prog.level, 3)}</div>
-              <div class="shop-tile-sub">${escapeHtml(shortDesc)}</div>
+              <div class="shop-tile-sub">
+                <span class="dfc-pill warm">+${rewardCoins} ${coinIcon()}</span>
+              </div>
               <div class="trick-tile-actions">
                 ${isMastered ? `
-                  <button type="button" class="sheet-btn btn-sage full" data-perform-trick="${escapeHtml(trick.id)}">✨ Vorführen</button>
+                  <button type="button" class="sheet-btn btn-sage full" data-perform-trick="${escapeHtml(trick.id)}">✨ Show</button>
                   <button type="button" class="sheet-btn btn-soft trick-tile-sub-btn" data-train-trick="${escapeHtml(trick.id)}" title="Weiter üben" aria-label="${escapeHtml(trick.name)} weiter üben">🎓</button>
                 ` : learned ? `
                   <button type="button" class="sheet-btn btn-gold full" data-train-trick="${escapeHtml(trick.id)}">🎓 Üben</button>
@@ -2146,40 +2322,38 @@ export const hudSheetMethods = {
           const isMax = level >= maxLevel || !nextTier;
           const isLocked = !unlockedByHouseLevel && level === 0;
           const costHtml = nextTier ? formatMachineCostHtml(nextTier) : '';
-          const badgeHtml = isMax
-            ? '<span class="hc-badge good">MAX ★</span>'
-            : level >= 1
-              ? `<span class="hc-badge good">Stufe ${level}/${maxLevel}</span>`
-              : isLocked
-                ? `<span class="hc-badge lock">🔒 Ab St. ${def.minHouseLevel}</span>`
-                : '<span class="hc-badge warm">Neu</span>';
-          const perkLine = isMax
-            ? (currentTier?.perk || def.desc)
-            : (nextTier?.perk || def.desc);
+          const shortPerk = getShortMachinePerk(def, isMax ? currentTier : nextTier);
+          const roomPictoHtml = getRoomPictogramsHtml(def.room ? [def.room] : []);
 
           let btnHtml = '';
           if (isMax) {
-            btnHtml = `<button type="button" class="sheet-btn btn-sage-soft full" disabled>🌟 Maximal ausgebaut</button>`;
+            btnHtml = `<button type="button" class="sheet-btn btn-sage-soft full" disabled>🌟 MAX</button>`;
           } else if (!unlockedByHouseLevel) {
-            btnHtml = `<button type="button" class="sheet-btn btn-soft full" disabled>🔒 Ab Haus-Stufe ${def.minHouseLevel}</button>`;
+            btnHtml = `<button type="button" class="sheet-btn btn-soft full" disabled>🔒 St. ${def.minHouseLevel}</button>`;
           } else {
             btnHtml = `
               <button type="button" class="sheet-btn ${level >= 1 ? 'btn-sage' : 'btn-gold'} full" data-upgrade-machine="${escapeHtml(def.id)}" ${canAfford ? '' : 'disabled'}>
-                ${level === 0 ? `Freischalten · ${costHtml}` : `Stufe ${nextTier.level} · ${costHtml}`}
+                ${level === 0 ? `Bauen · ${costHtml}` : `St. ${nextTier.level} · ${costHtml}`}
               </button>
             `;
           }
 
           return `
-            <article class="helper-card${level >= 1 ? ' is-active' : ''}${isLocked ? ' is-locked' : ''}" data-machine-card="${escapeHtml(def.id)}">
+            <article class="helper-card helper-visual-card${level >= 1 ? ' is-active' : ''}${isLocked ? ' is-locked' : ''}" data-machine-card="${escapeHtml(def.id)}" title="${escapeHtml(def.desc || def.name)}">
               <div class="hc-top">
-                <div class="hc-icon">${escapeHtml(def.icon || '🤖')}</div>
+                <div class="shop-icon-stage hc-icon" aria-hidden="true">
+                  <span class="shop-icon-float">${escapeHtml(def.icon || '🤖')}</span>
+                </div>
                 <div class="hc-info">
                   <div class="hc-title-row">
-                    <h4>${escapeHtml(def.name)}</h4>
-                    ${badgeHtml}
+                    <h4>${escapeHtml(def.shortName || def.name)}</h4>
+                    ${roomPictoHtml ? `<span class="room-picto-row">${roomPictoHtml}</span>` : ''}
                   </div>
-                  <p class="hc-desc">${formatWithCoins(perkLine)}</p>
+                  <div class="hc-title-row">
+                    ${renderLevelPipsHtml(level, maxLevel)}
+                    ${isMax ? '<span class="hc-badge good">MAX ★</span>' : (isLocked ? `<span class="hc-badge lock">🔒 St. ${def.minHouseLevel}</span>` : '')}
+                  </div>
+                  <p class="hc-desc">${escapeHtml(shortPerk)}</p>
                 </div>
               </div>
               ${btnHtml}
@@ -2294,7 +2468,7 @@ export const hudSheetMethods = {
                               </li>
                             `).join('')}
                           </ul>
-                        ` : (ch.goalSummary ? `<p class="dfc-note" style="margin:0">${escapeHtml(ch.goalSummary)}</p>` : '')}
+                        ` : `<span class="dfc-pill good">✨ Geschafft</span>`}
                       </div>
                     ` : ''}
                   </div>
@@ -2384,11 +2558,13 @@ export const hudSheetMethods = {
     this.el.modalBody.innerHTML = `
       <section class="detail-flat-card unlock-room-v16">
         <div class="urv-hero">
-          <div class="hc-icon urv-icon">${room.icon}</div>
+          <div class="shop-icon-stage hc-icon urv-icon" aria-hidden="true">
+            <span class="shop-icon-float">${room.icon}</span>
+          </div>
           <div class="urv-copy">
             <span class="dfc-pill warm">${escapeHtml(floorLabel)}</span>
             <h3 class="urv-title">${escapeHtml(room.name)}</h3>
-            <p class="urv-desc">${escapeHtml(room.description)}</p>
+            <div class="room-picto-row" aria-hidden="true">${ROOM_ICON_HIGHLIGHTS[roomId] || room.icon}</div>
           </div>
         </div>
 
@@ -2504,8 +2680,8 @@ export const hudSheetMethods = {
     const heroTitle = currentTrack?.title || currentTrack?.name || currentTrackId;
     const heroIcon = currentTrack?.icon || '🎵';
     const heroStyle = getShortMusicStyle(currentTrack);
-    const eqClass = isPlaying ? 'playing' : 'paused';
-    const statusLabel = isPlaying ? 'Läuft' : muted ? 'Stumm' : 'Pausiert';
+    const eqClass = isPlaying ? 'playing is-playing' : 'paused';
+    const statusLabel = isPlaying ? '▶ Läuft' : muted ? '🔇 Stumm' : '⏸ Pause';
 
     this.el.modalBody.innerHTML = `
       <div class="jukebox-stack-v16">
@@ -2532,14 +2708,14 @@ export const hudSheetMethods = {
           <div class="jbh-transport">
             <button type="button" class="sheet-btn btn-soft jbh-skip" id="jb-prev" title="Vorheriges Stück" aria-label="Vorheriges Stück">⏮</button>
             <button type="button" class="sheet-btn btn-gold jbh-play" id="jb-play-toggle" title="${isPlaying ? 'Musik pausieren' : 'Musik abspielen'}">
-              ${isPlaying ? '⏸ Pause' : '▶ Abspielen'}
+              ${isPlaying ? '⏸ Pause' : '▶ Play'}
             </button>
             <button type="button" class="sheet-btn btn-soft jbh-skip" id="jb-next" title="Nächstes Stück" aria-label="Nächstes Stück">⏭</button>
           </div>
 
           <div class="jbh-volume">
             <label for="jb-volume">
-              <span>🔊 Lautstärke</span>
+              <span>🔊</span>
               <strong id="jb-vol-label">${volPct} %</strong>
             </label>
             <input type="range" id="jb-volume" min="0" max="100" step="1" value="${volPct}" aria-label="Musik-Lautstärke">
@@ -2547,17 +2723,17 @@ export const hudSheetMethods = {
 
           <div class="jbh-toggles">
             <button type="button" class="atmo-pill${playlistMode === 'auto' ? ' active-soft' : ''}" id="jb-mode-toggle">
-              ${playlistMode === 'auto' ? '📻 Auto-Mix' : '🔁 Wiederholen'}
+              ${playlistMode === 'auto' ? '📻 Mix' : '🔁 Loop'}
             </button>
             <button type="button" class="atmo-pill${sfxEnabled ? ' active-soft' : ''}" id="jb-sfx-toggle">
-              ${sfxEnabled ? '🔔 Effekte: An' : '🔕 Effekte: Aus'}
+              ${sfxEnabled ? '🔔 Effekte' : '🔕 Stumm'}
             </button>
           </div>
         </section>
 
         <section class="detail-flat-card sticker-summary-strip jb-coll-strip" aria-label="Musik-Sammlung">
           <div class="sss-top">
-            <span>🎶 <strong>Schallplatten</strong></span>
+            <span>🎶 <strong>Platten</strong></span>
             <span class="sss-count">${unlockedCount} / ${totalCount}</span>
           </div>
           <div class="bqc-track"><div class="bqc-fill" style="width:${progressPct}%"></div></div>
@@ -2574,12 +2750,12 @@ export const hudSheetMethods = {
               ? this.sim.getTrackProgress(track)
               : null;
             const unlockHint = track.unlockHint || track.hint || 'Spiele weiter, um dieses Stück freizuschalten.';
-            const lockBadge = prog?.label ? `🔒 ${prog.label}` : '🔒 Gesperrt';
+            const lockBadge = prog?.label ? `🔒 ${prog.label}` : '🔒';
 
             if (unlocked) {
               return `
-                <div class="jb-track-row${isActive ? ' active' : ''}" style="--track-accent:${escapeHtml(accent)}">
-                  <span class="jb-tr-icon" aria-hidden="true">${escapeHtml(track.icon || '🎵')}</span>
+                <div class="jb-track-row${isActive ? ' active' : ''}${isActive && isPlaying ? ' is-playing' : ''}" style="--track-accent:${escapeHtml(accent)}">
+                  <span class="jb-tr-icon${isActive && isPlaying ? ' is-playing' : ''}" aria-hidden="true">${escapeHtml(track.icon || '🎵')}</span>
                   <div class="jb-tr-meta">
                     <strong class="jb-tr-title">${escapeHtml(title)}</strong>
                     <span class="jb-tr-style">${escapeHtml(styleLabel)}</span>
@@ -2595,7 +2771,7 @@ export const hudSheetMethods = {
             }
 
             return `
-              <button type="button" class="jb-track-row locked" data-locked-hint="${escapeHtml(unlockHint)}" style="--track-accent:${escapeHtml(accent)}">
+              <button type="button" class="jb-track-row locked" data-locked-hint="${escapeHtml(unlockHint)}" title="${escapeHtml(unlockHint)}" style="--track-accent:${escapeHtml(accent)}">
                 <span class="jb-tr-icon locked" aria-hidden="true">🔒</span>
                 <div class="jb-tr-meta">
                   <strong class="jb-tr-title">${escapeHtml(title)}</strong>
@@ -2606,7 +2782,7 @@ export const hudSheetMethods = {
             `;
           }).join('') : `
             <section class="detail-flat-card gallery-empty-card">
-              <p class="dfc-note" style="margin:0">Die Schallplatten werden gerade gestimmt…</p>
+              <div class="gec-icon">🎵</div>
             </section>
           `}
         </div>

@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.min.js';
-import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=31';
+import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=32';
 import {
   createFeltTexture,
   createWoodFloorTexture,
@@ -21,12 +21,12 @@ import {
   createNeutralWoodFloorTexture,
   createNeutralTileFloorTexture,
   parseRoomStyleColor
-} from './house/houseHelpers.js?v=31';
-import { furnitureModelsMethods } from './house/furnitureModels.js?v=31';
-import { groundFloorMethods } from './house/groundFloorBuilder.js?v=31';
-import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=31';
-import { gardenMethods } from './house/gardenBuilder.js?v=31';
-import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=31';
+} from './house/houseHelpers.js?v=32';
+import { furnitureModelsMethods } from './house/furnitureModels.js?v=32';
+import { groundFloorMethods } from './house/groundFloorBuilder.js?v=32';
+import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=32';
+import { gardenMethods } from './house/gardenBuilder.js?v=32';
+import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=32';
 
 export class HouseBuilder {
   constructor(scene) {

@@ -5,7 +5,7 @@ import {
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=31';
+} from '../../data/catalog.js?v=32';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -32,7 +32,7 @@ import {
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=31';
+} from '../simShared.js?v=32';
 
 export const simPersistenceMethods = {
   // ---------------------------------------------------------------------------

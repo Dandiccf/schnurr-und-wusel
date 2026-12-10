@@ -1,14 +1,33 @@
-// Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, Orte & Ausflüge sowie Souvenir-Korb
+// Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, illustrierte Orts-Postkarten, Mitbringsel & Bastel-Ecke
 
-import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=31';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=32';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=31';
+} from './hudViewModels.js?v=32';
+import {
+  getWorldLocationArtSvg,
+  getDiyRecipeArtSvg
+} from './cardArt.js?v=32';
 
 const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
+
+const COMPACT_LOCATION_PILLS = {
+  home: '🏡 3 Etagen · 🌿',
+  bakery: '24–38 🪙 · 🥐',
+  salon: '28–48 🪙 · 🫧',
+  forest: '30–50 🪙 · 🌲',
+  forestCabin: '+2 🛋️ · 🔥 Kamin',
+  visitFriend: '🤝 Haus-Code'
+};
+
+function getCompactLocationPill(loc) {
+  if (!loc) return '';
+  if (COMPACT_LOCATION_PILLS[loc.id]) return COMPACT_LOCATION_PILLS[loc.id];
+  return loc.rewardHint || '';
+}
 
 export function renderWorldMapSheet(hud, bodyEl) {
   if (!hud || !bodyEl) return;
@@ -30,13 +49,13 @@ export function renderWorldMapSheet(hud, bodyEl) {
   const houseList = typeof sim?.getHouseList === 'function' ? sim.getHouseList() : [];
   const houseStateMap = new Map(houseList.map((h) => [h.id, h]));
 
-  // Abschnitt 1: Wer kommt heute mit?
+  // Abschnitt 1: Begleit-Tier-Auswahl
   const petPickerHtml = pets.length
     ? `
       <section class="wm-section wm-pet-card" aria-label="Begleit-Tier wählen">
         <div class="wm-section-head">
-          <h3 class="wm-section-title">🐾 Wer kommt heute mit?</h3>
-          ${selectedPet ? `<span class="wm-selected-pill">✨ ${escapeHtml(selectedPet.name)} ist bereit!</span>` : ''}
+          <h3 class="wm-section-title">🐾 Wer kommt mit?</h3>
+          ${selectedPet ? `<span class="wm-selected-pill">✨ ${escapeHtml(selectedPet.name)}</span>` : ''}
         </div>
         <div class="wm-pet-picker" role="radiogroup" aria-label="Tier für den Ausflug auswählen">
           ${pets.map((pet) => {
@@ -50,7 +69,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
                 aria-checked="${isSelected ? 'true' : 'false'}"
                 class="wm-pet-option${isSelected ? ' selected' : ''}"
                 data-wm-pet="${escapeHtml(pet.id)}"
-                title="${escapeHtml(pet.name)} mitnehmen${fav ? ` (Liebt ${fav.label})` : ''}"
+                title="${escapeHtml(pet.name)}${fav ? ` · ♥ ${fav.label}` : ''}"
               >
                 <span class="wm-pet-avatar" style="border-color:${escapeHtml(pet.coat || '#e5cba4')}">
                   ${createPetAvatarSvg(pet)}
@@ -67,13 +86,13 @@ export function renderWorldMapSheet(hud, bodyEl) {
     `
     : '';
 
-  // Abschnitt 2: Orte & Ausflüge
+  // Abschnitt 2: Illustrierte Orts-Postkarten
   const locations = Array.isArray(WORLD_LOCATIONS) ? WORLD_LOCATIONS : [];
   const locationsHtml = `
     <section class="wm-section" aria-label="Orte und Ausflüge">
       <div class="wm-section-head">
         <h3 class="wm-section-title">🗺️ Orte &amp; Ausflüge</h3>
-        ${totalOutings > 0 ? `<span class="wm-count-pill">🥐 ${totalOutings} ${totalOutings === 1 ? 'Ausflug' : 'Ausflüge'}</span>` : ''}
+        ${totalOutings > 0 ? `<span class="wm-count-pill">🥐 ${totalOutings}</span>` : ''}
       </div>
       <div class="wm-locations-grid">
         ${locations.map((loc) => {
@@ -81,6 +100,8 @@ export function renderWorldMapSheet(hud, bodyEl) {
           const isPlayableOuting = Boolean(loc.playable && loc.kind === 'outing');
           const minLvl = Number.isFinite(loc.minHouseLevel) ? loc.minHouseLevel : 1;
           const levelLocked = (isPlayableOuting || isPlayableHouse) && houseLevel < minLvl;
+          const artSvg = getWorldLocationArtSvg(loc.id);
+          const pillText = getCompactLocationPill(loc);
 
           if (isPlayableHouse) {
             const hInfo = houseStateMap.get(loc.id);
@@ -89,64 +110,70 @@ export function renderWorldMapSheet(hud, bodyEl) {
             const cost = Number.isFinite(loc.unlockCost) ? loc.unlockCost : (hInfo?.unlockCost || 0);
             const canAfford = coinsNow >= cost;
             return `
-              <article class="wm-loc-card ${isCurrent ? 'is-home' : 'is-playable'}" style="--wm-accent:${escapeHtml(loc.accent || '#8c6239')}">
-                <div class="wm-loc-top">
-                  <span class="wm-loc-icon" aria-hidden="true">${escapeHtml(loc.icon || '🏡')}</span>
-                  <div class="wm-loc-meta">
-                    <h4 class="wm-loc-name">${escapeHtml(loc.name)}</h4>
-                    ${isCurrent
-                      ? '<span class="wm-badge is-here">✓ Hier wohnst du gerade</span>'
-                      : (loc.rewardHint ? `<span class="wm-reward-pill">${escapeHtml(loc.rewardHint)}</span>` : '<span class="wm-badge is-here">🏡 Freigeschaltet</span>')}
-                  </div>
+              <article class="wm-loc-card wm-loc-visual ${isCurrent ? 'is-home' : 'is-playable'}" style="--wm-accent:${escapeHtml(loc.accent || '#8c6239')}" title="${escapeHtml(loc.subtitle || loc.name)}">
+                <div class="wm-art-banner" aria-hidden="true">
+                  ${artSvg}
+                  ${isCurrent ? '<span class="wm-art-chip is-here">✓ Hier</span>' : ''}
                 </div>
-                <p class="wm-loc-desc">${escapeHtml(loc.subtitle || '')}</p>
-                ${isCurrent ? '' : `
-                  <div class="wm-loc-foot">
-                    ${isUnlocked
-                      ? `<button type="button" class="sheet-btn btn-sage full wm-switch-house-btn" data-wm-switch-house="${escapeHtml(loc.id)}">${escapeHtml(loc.icon || '🏡')} Hierhin wechseln</button>`
-                      : (levelLocked
-                        ? `<span class="wm-badge is-soon">🔒 Ab Hausstufe ${minLvl}</span>`
-                        : (canAfford
-                          ? `<button type="button" class="sheet-btn btn-gold full wm-unlock-house-btn" data-wm-unlock-house="${escapeHtml(loc.id)}">🚚 Einziehen · ${cost} 🪙</button>`
-                          : `<span class="wm-badge is-soon">🪙 Noch ${cost - coinsNow} Taler (${cost} 🪙)</span>`))}
+                <div class="wm-loc-body">
+                  <div class="wm-loc-meta">
+                    <h4 class="wm-loc-name">${escapeHtml(loc.icon || '🏡')} ${escapeHtml(loc.shortName || loc.name)}</h4>
+                    ${isCurrent
+                      ? '<span class="wm-badge is-here">✓ Zuhause</span>'
+                      : (pillText ? `<span class="wm-reward-pill">${escapeHtml(pillText)}</span>` : '<span class="wm-badge is-here">🏡 Bereit</span>')}
                   </div>
-                `}
+                  ${isCurrent ? '' : `
+                    <div class="wm-loc-foot">
+                      ${isUnlocked
+                        ? `<button type="button" class="sheet-btn btn-sage full wm-switch-house-btn" data-wm-switch-house="${escapeHtml(loc.id)}">${escapeHtml(loc.icon || '🏡')} Wechseln</button>`
+                        : (levelLocked
+                          ? `<span class="wm-badge is-soon">🔒 St. ${minLvl}</span>`
+                          : (canAfford
+                            ? `<button type="button" class="sheet-btn btn-gold full wm-unlock-house-btn" data-wm-unlock-house="${escapeHtml(loc.id)}">🚚 ${cost} 🪙</button>`
+                            : `<span class="wm-badge is-soon">🔒 ${cost} 🪙</span>`))}
+                    </div>
+                  `}
+                </div>
               </article>
             `;
           }
 
           if (isPlayableOuting) {
             return `
-              <article class="wm-loc-card is-playable" style="--wm-accent:${escapeHtml(loc.accent || '#df8c3a')}">
-                <div class="wm-loc-top">
-                  <span class="wm-loc-icon" aria-hidden="true">${escapeHtml(loc.icon || '🥐')}</span>
-                  <div class="wm-loc-meta">
-                    <h4 class="wm-loc-name">${escapeHtml(loc.name)}</h4>
-                    ${loc.rewardHint ? `<span class="wm-reward-pill">${escapeHtml(loc.rewardHint)}</span>` : ''}
-                  </div>
+              <article class="wm-loc-card wm-loc-visual is-playable${levelLocked ? ' is-locked' : ''}" style="--wm-accent:${escapeHtml(loc.accent || '#df8c3a')}" title="${escapeHtml(loc.subtitle || loc.name)}">
+                <div class="wm-art-banner" aria-hidden="true">
+                  ${artSvg}
+                  ${levelLocked ? `<span class="wm-art-chip is-lock">🔒 St. ${minLvl}</span>` : ''}
                 </div>
-                <p class="wm-loc-desc">${escapeHtml(loc.subtitle || '')}</p>
-                <div class="wm-loc-foot">
-                  ${levelLocked
-                    ? `<span class="wm-badge is-soon">🔒 Ab Hausstufe ${minLvl}</span>`
-                    : `<button type="button" class="sheet-btn btn-gold full wm-start-btn" data-wm-start="${escapeHtml(loc.id)}" ${!selectedPet ? 'disabled' : ''}>
-                        ${escapeHtml(loc.icon || '🥐')} Los geht's!
-                      </button>`}
+                <div class="wm-loc-body">
+                  <div class="wm-loc-meta">
+                    <h4 class="wm-loc-name">${escapeHtml(loc.icon || '🥐')} ${escapeHtml(loc.shortName || loc.name)}</h4>
+                    ${pillText ? `<span class="wm-reward-pill">${escapeHtml(pillText)}</span>` : ''}
+                  </div>
+                  <div class="wm-loc-foot">
+                    ${levelLocked
+                      ? `<span class="wm-badge is-soon">🔒 Ab St. ${minLvl}</span>`
+                      : `<button type="button" class="sheet-btn btn-gold full wm-start-btn" data-wm-start="${escapeHtml(loc.id)}" ${!selectedPet ? 'disabled' : ''}>
+                          ${escapeHtml(loc.icon || '🥐')} Los geht's!
+                        </button>`}
+                  </div>
                 </div>
               </article>
             `;
           }
 
           return `
-            <article class="wm-loc-card is-coming" aria-label="${escapeHtml(loc.name)} – Bald entdecken">
-              <div class="wm-loc-top">
-                <span class="wm-loc-icon" aria-hidden="true">${escapeHtml(loc.icon || '✨')}</span>
+            <article class="wm-loc-card wm-loc-visual is-coming" aria-label="${escapeHtml(loc.name)} – Bald" title="${escapeHtml((loc.subtitle || '').replace(/\s*\(Phase\s*\d+\)\s*/gi, '').trim())}">
+              <div class="wm-art-banner" aria-hidden="true">
+                ${artSvg}
+                <span class="wm-art-chip is-soon">✨ Bald</span>
+              </div>
+              <div class="wm-loc-body">
                 <div class="wm-loc-meta">
-                  <h4 class="wm-loc-name">${escapeHtml(loc.name)}</h4>
-                  <span class="wm-badge is-soon">✨ Bald entdecken</span>
+                  <h4 class="wm-loc-name">${escapeHtml(loc.icon || '✨')} ${escapeHtml(loc.shortName || loc.name)}</h4>
+                  <span class="wm-badge is-soon">✨ Bald da</span>
                 </div>
               </div>
-              <p class="wm-loc-desc">${escapeHtml((loc.subtitle || '').replace(/\s*\(Phase\s*\d+\)\s*/gi, '').trim())}</p>
             </article>
           `;
         }).join('')}
@@ -154,25 +181,22 @@ export function renderWorldMapSheet(hud, bodyEl) {
     </section>
   `;
 
-  // Abschnitt 3: Deine Mitbringsel (nur sichtbar wenn mindestens 1 Souvenir vorhanden)
+  // Abschnitt 3: Mitbringsel (kompakte Ein-Zeilen-Karten ohne Fließtext)
   const souvenirsHtml = ownedSouvenirs.length
     ? `
       <section class="wm-section wm-souvenirs-card" aria-label="Deine Mitbringsel">
         <div class="wm-section-head">
-          <h3 class="wm-section-title">🎁 Deine Mitbringsel</h3>
+          <h3 class="wm-section-title">🎁 Mitbringsel</h3>
         </div>
         <div class="wm-souvenirs-list">
           ${ownedSouvenirs.map((s) => `
-            <div class="wm-souvenir-row">
+            <div class="wm-souvenir-row" title="${escapeHtml(s.desc || '')}">
               <div class="wm-souvenir-info">
                 <span class="wm-souvenir-icon" aria-hidden="true">${escapeHtml(s.icon || '🥐')}</span>
-                <div class="wm-souvenir-copy">
-                  <strong class="wm-souvenir-name">${escapeHtml(s.name)} <span class="wm-souvenir-qty">· ×${s.count}</span></strong>
-                  <span class="wm-souvenir-desc">${escapeHtml(s.desc || '')}</span>
-                </div>
+                <strong class="wm-souvenir-name">${escapeHtml(s.name)} <span class="wm-souvenir-qty">×${s.count}</span></strong>
               </div>
               <button type="button" class="sheet-btn btn-sage wm-use-souvenir-btn" data-wm-souvenir="${escapeHtml(s.id)}">
-                🐾 Daheim verteilen
+                🐾 Verteilen
               </button>
             </div>
           `).join('')}
@@ -181,14 +205,14 @@ export function renderWorldMapSheet(hud, bodyEl) {
     `
     : '';
 
-  // Abschnitt 4: Mini-Bastel-Ecke (DIY-Deko aus Ausflugs-Souvenirs)
+  // Abschnitt 4: Mini-Bastel-Ecke (DIY-Medaillon + visuelle Rezept-Gleichung)
   const recipes = Array.isArray(DIY_RECIPES) ? DIY_RECIPES : [];
   const diyHtml = recipes.length
     ? `
       <section class="wm-section wm-diy-card" aria-label="Mini-Bastel-Ecke">
         <div class="wm-section-head">
           <h3 class="wm-section-title">🎨 Mini-Bastel-Ecke</h3>
-          <span class="wm-count-pill">Souvenir → 3D-Deko</span>
+          <span class="wm-count-pill">🎁 → 🛋️</span>
         </div>
         <div class="wm-diy-grid">
           ${recipes.map((r) => {
@@ -197,25 +221,29 @@ export function renderWorldMapSheet(hud, bodyEl) {
             const needSouvenir = r.souvenirCount || 1;
             const costCoins = r.coins || 0;
             const storedCount = typeof sim?.getStoredFurnitureCount === 'function' ? sim.getStoredFurnitureCount(r.itemId) : 0;
-            const canCraft = haveSouvenir >= needSouvenir && coinsNow >= costCoins;
+            const hasSouvenir = haveSouvenir >= needSouvenir;
+            const hasCoins = coinsNow >= costCoins;
+            const canCraft = hasSouvenir && hasCoins;
+            const reqIcon = reqSouvenir?.icon || '🎁';
             return `
-              <article class="wm-diy-item${canCraft ? ' is-ready' : ''}">
+              <article class="wm-diy-item${canCraft ? ' is-ready' : ''}" title="${escapeHtml(r.desc || r.name)}">
                 <div class="wm-diy-top">
-                  <span class="wm-diy-icon" aria-hidden="true">${escapeHtml(r.icon || '🎨')}</span>
+                  <div class="wm-diy-art" aria-hidden="true">${getDiyRecipeArtSvg(r.id)}</div>
                   <div class="wm-diy-meta">
                     <strong class="wm-diy-name">${escapeHtml(r.name)}</strong>
-                    <span class="wm-diy-req">
-                      ${escapeHtml(reqSouvenir?.icon || '🎁')} ${haveSouvenir}/${needSouvenir} ${escapeHtml(reqSouvenir?.name || 'Souvenir')} · ${costCoins} 🪙
-                    </span>
+                    <div class="wm-diy-formula${canCraft ? ' is-ready' : ' is-missing'}" aria-label="${needSouvenir}× ${escapeHtml(reqSouvenir?.name || 'Souvenir')} plus ${costCoins} Taler">
+                      <span class="wm-formula-pill${hasSouvenir ? ' ok' : ''}">${needSouvenir}× ${escapeHtml(reqIcon)}</span>
+                      <span class="wm-formula-op" aria-hidden="true">+</span>
+                      <span class="wm-formula-pill${hasCoins ? ' ok' : ''}">${costCoins} 🪙</span>
+                    </div>
                   </div>
                 </div>
-                <p class="wm-diy-desc">${escapeHtml(r.desc || '')}</p>
                 <div class="wm-diy-actions">
                   ${canCraft
-                    ? `<button type="button" class="sheet-btn btn-gold full wm-craft-btn" data-wm-craft="${escapeHtml(r.id)}">🎨 Jetzt basteln!</button>`
+                    ? `<button type="button" class="sheet-btn btn-gold full wm-craft-btn" data-wm-craft="${escapeHtml(r.id)}">🎨 Basteln!</button>`
                     : (storedCount > 0
-                      ? `<button type="button" class="sheet-btn btn-sage full wm-place-diy-btn" data-wm-place="${escapeHtml(r.itemId)}">📦 Im Lager (${storedCount}) · Aufstellen</button>`
-                      : `<span class="wm-badge is-soon">${haveSouvenir < needSouvenir ? `Hole ${escapeHtml(reqSouvenir?.icon || '🎁')} beim Ausflug` : `Noch ${costCoins - coinsNow} 🪙`}</span>`)}
+                      ? `<button type="button" class="sheet-btn btn-sage full wm-place-diy-btn" data-wm-place="${escapeHtml(r.itemId)}">📦 Aufstellen (${storedCount})</button>`
+                      : `<span class="wm-badge is-soon">${!hasSouvenir ? `🔒 ${haveSouvenir}/${needSouvenir} ${escapeHtml(reqIcon)}` : `🔒 −${costCoins - coinsNow} 🪙`}</span>`)}
                 </div>
               </article>
             `;
@@ -234,7 +262,7 @@ export function renderWorldMapSheet(hud, bodyEl) {
     </div>
   `;
 
-  // Events binden
+  // Events binden (100 % abwärtskompatibel)
   bodyEl.querySelectorAll('[data-wm-pet]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const nextPetId = btn.dataset.wmPet;

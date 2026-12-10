@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=23';
+import * as Catalog from '../data/catalog.js?v=24';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=23';
+} from '../data/catalog.js?v=24';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -81,6 +81,7 @@ function formatFriendlyLockReason(res, fallback = 'Gerade noch nicht möglich.')
     return `🔒 Schalte zuerst ${reqName} frei!`;
   }
   if (r === 'already_owned') return '✓ Gehört dir bereits!';
+  if (r === 'room_full') return '🏡 In diesem Raum ist schon kuschelig voll! Lagere ein Möbelstück kostenlos ein (📦) oder wähle einen anderen Raum.';
   if (r === 'max_pets') return '🐾 Dein Haus ist schon voller kuscheliger Mitbewohner!';
   return fallback;
 }
@@ -1299,40 +1300,40 @@ function getHouseProgressData(sim) {
       actionTarget: sickPet.id
     };
   } else if (!hasKitchen) {
-    const cost = ROOMS.kitchen?.unlockCost ?? 45;
+    const cost = Number(ROOMS.kitchen?.unlockCost || 0);
     fallbackNext = {
       id: 'unlock_kitchen',
       icon: '🍲',
       title: 'Küche & Futterbar öffnen',
       desc: 'Öffnet Näpfe, Leckerli-Ecke, Katzenklo und die Tür Richtung Sonnengarten!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: coins >= cost ? 'Küche öffnen' : 'Zur Küche',
       actionType: 'unlockRoom',
       actionTarget: 'kitchen'
     };
   } else if (!hasGarden) {
-    const cost = ROOMS.garden?.unlockCost ?? 95;
+    const cost = Number(ROOMS.garden?.unlockCost || 0);
     fallbackNext = {
       id: 'unlock_garden',
       icon: '🌿',
       title: 'Tür zum Sonnengarten öffnen',
       desc: 'Draußen warten Schmetterlinge, Teich, Apfelbaum, 4 Jahreszeiten & Garten-Schätze!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: coins >= cost ? 'Garten öffnen' : 'Zum Garten',
       actionType: 'unlockRoom',
       actionTarget: 'garden'
     };
   } else if (!hasLoft) {
-    const cost = ROOMS.loft?.unlockCost ?? 140;
+    const cost = Number(ROOMS.loft?.unlockCost || 0);
     fallbackNext = {
       id: 'unlock_loft',
       icon: '✨',
       title: 'Kuschel-Dachboden freischalten',
       desc: 'Öffnet den 1. Stock mit Kuschel-Tipi, Spieluhr, Feder-Spielbogen & Weg zum 2. Stock!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: coins >= cost ? 'Jetzt freischalten' : 'Zum Dachboden',
       actionType: 'unlockRoom',
       actionTarget: 'loft'
@@ -1350,40 +1351,40 @@ function getHouseProgressData(sim) {
       actionTarget: null
     };
   } else if (!hasBedroom) {
-    const cost = ROOMS.bedroom?.unlockCost ?? 220;
+    const cost = Number(ROOMS.bedroom?.unlockCost || 0);
     fallbackNext = {
       id: 'unlock_bedroom',
       icon: '🛏️',
       title: '2. Stock: Traum-Schlafzimmer ausbauen',
       desc: 'Himmelbett, Mond-Nachtlicht & der geheimnisvolle Socken-Schrank warten oben!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: coins >= cost ? 'Schlafzimmer öffnen' : 'Zum 2. Stock',
       actionType: 'unlockRoom',
       actionTarget: 'bedroom'
     };
   } else if (!hasAtelier) {
-    const cost = ROOMS.atelier?.unlockCost ?? 280;
+    const cost = Number(ROOMS.atelier?.unlockCost || 0);
     fallbackNext = {
       id: 'unlock_atelier',
       icon: '🫧',
       title: '2. Stock: Seifenblasen-Atelier freischalten',
       desc: 'Glas-Wintergarten mit Seifenblasen-Maschine, Kletterbrücke & Sternen-Teleskop!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: coins >= cost ? 'Atelier öffnen' : 'Zum 2. Stock',
       actionType: 'unlockRoom',
       actionTarget: 'atelier'
     };
   } else if (!gardenUp) {
-    const cost = GARDEN_UPGRADE?.cost ?? 260;
+    const cost = Number(GARDEN_UPGRADE?.cost || 0);
     fallbackNext = {
       id: 'unlock_garden_pavilion',
       icon: '🏮',
       title: 'Baumhaus & Teich-Pavillon bauen',
       desc: 'Verwandelt den Sonnengarten mit Laternen, Pavillon und extra Schätzen!',
       progressText: coins >= cost ? `Bereit! (${cost} 🪙)` : `${coins} / ${cost} 🪙`,
-      pct: clampPct((coins / cost) * 100),
+      pct: clampPct((coins / Math.max(1, cost)) * 100),
       actionLabel: 'Räume & Ausbau',
       actionType: 'openRooms',
       actionTarget: null
@@ -1794,7 +1795,7 @@ function getHouseholdAlertsData(sim) {
       severity: 'warn',
       icon: '🧹',
       label: 'Katzenklo säubern',
-      detail: 'In der Küche wartet das Katzenklo auf Reinigung (+15 🪙).',
+      detail: 'In der Küche wartet das Katzenklo auf Reinigung (+8 🪙).',
       action: 'focusLitter',
       target: 'kitchen'
     });
@@ -2062,7 +2063,7 @@ export class HudController {
     this._celebrationCloseTimer = null;
     this._celebrationNextTimer = null;
     this._lastKnownHouseLevel = getHouseProgressData(sim).level || 1;
-    this.activeTool = 'pet';
+    this.activeTool = 'camera';
     this.activeTab = 'play';
     this.selectedPetId = sim.pets[0]?.id || null;
     this.petDetailId = null;
@@ -2099,6 +2100,8 @@ export class HudController {
     this._lastChapterStepId = '';
     this._chapterGuideMobileExpanded = false;
     this._mobileMenuOpen = false;
+    this._mobileToyFabOpen = false;
+    this._lastHideSeekSig = '';
     this._radialMenuOpen = false;
     this._radialMenuGen = 0;
     this._lastToolbarSig = '';
@@ -2137,6 +2140,11 @@ export class HudController {
       progressPillLevel: document.getElementById('progress-pill-level'),
       progressPillFill: document.getElementById('progress-pill-fill'),
       statusAlertBar: document.getElementById('status-alert-bar'),
+      hideSeekChip: document.getElementById('hide-seek-chip'),
+      mobileToyFab: document.getElementById('mobile-toy-fab'),
+      mtfToggle: document.getElementById('mtf-toggle'),
+      mtfIcon: document.getElementById('mtf-icon'),
+      mtfFan: document.getElementById('mtf-fan'),
       coinsVal: document.getElementById('coins-value'),
       bellsVal: document.getElementById('bells-value'),
       coinsPill: document.getElementById('coins-pill'),
@@ -2145,6 +2153,8 @@ export class HudController {
       activePetDot: document.getElementById('active-pet-dot'),
       activePetName: document.getElementById('active-pet-name'),
       btnPhoto: document.getElementById('btn-photo'),
+      photoCommissionDot: document.getElementById('photo-commission-dot'),
+      mqPhotoDot: document.getElementById('mq-photo-dot'),
       btnWeather: document.getElementById('btn-weather'),
       btnSeason: document.getElementById('btn-season'),
       btnMusic: document.getElementById('btn-music'),
@@ -2323,12 +2333,14 @@ export class HudController {
     const count = items.length;
     const isNarrow = window.innerWidth <= 440;
     let radius = isNarrow ? 68 : 74;
-    if (count >= 6) radius = isNarrow ? 74 : 80;
+    if (count >= 7) radius = isNarrow ? 78 : 86;
+    else if (count >= 6) radius = isNarrow ? 74 : 80;
     else if (count <= 4) radius = isNarrow ? 68 : 74;
 
     const padX = radius + 44;
     const padTop = Math.max(radius + 52, 108);
-    const padBottom = Math.max(radius + 58, 126);
+    const focusVisible = this.el?.petFocusBanner && !this.el.petFocusBanner.hidden;
+    const padBottom = Math.max(radius + 64, focusVisible ? 204 : 132);
     const vw = window.innerWidth || 390;
     const vh = window.innerHeight || 844;
 
@@ -2687,6 +2699,39 @@ export class HudController {
       }
     });
 
+    // Kompakter Versteckspiel-Hinweis-Chip
+    this.el.hideSeekChip?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const hide = this.sim?.activeHideAndSeek;
+      if (hide) {
+        this.actions.onFocusHideAndSeek?.(hide);
+      }
+    });
+
+    // Kompakter Touch-Spielzeug-FAB (<= 1024px)
+    this.el.mtfToggle?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isToyActive = ['ball', 'treat', 'ribbon', 'laser'].includes(this.activeTool);
+      if (isToyActive) {
+        this.closeMobileToyFab();
+        this.actions.onReturnToCameraTool?.();
+        return;
+      }
+      this._setMobileToyFabOpen(!this._mobileToyFabOpen);
+    });
+
+    this.el.mtfFan?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toy]');
+      if (!btn) return;
+      e.stopPropagation();
+      const toyId = btn.dataset.toy;
+      if (!toyId) return;
+      this.closeMobileToyFab();
+      this.activeTool = toyId;
+      this.actions.onSelectTool?.(toyId);
+      this.setActiveToolUI(toyId);
+    });
+
     this.el.radialMenu?.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
     });
@@ -2698,6 +2743,9 @@ export class HudController {
       const target = e.target;
       if (this._radialMenuOpen && !this.el.radialMenu?.contains(target)) {
         this.closeRadialMenu();
+      }
+      if (this._mobileToyFabOpen && !this.el.mobileToyFab?.contains(target)) {
+        this.closeMobileToyFab();
       }
       if (!this._mobileMenuOpen) return;
       if (this.el.mobileQuickMenu?.contains(target) || this.el.btnMobileMenu?.contains(target)) {
@@ -2790,6 +2838,7 @@ export class HudController {
           return;
         }
         if (this._radialMenuOpen) this.closeRadialMenu();
+        else if (this._mobileToyFabOpen) this.closeMobileToyFab();
         else if (this._mobileMenuOpen) this.closeMobileMenu();
         else if (this.cozyMode) this.setCozyMode(false);
         else if (!this.el.modalBackdrop.hidden) this.closeSheet();
@@ -2801,7 +2850,11 @@ export class HudController {
 
   setActiveTab(tab) {
     this.closeRadialMenu();
+    this.closeMobileToyFab();
     this.activeTab = tab;
+    if (tab !== 'play') {
+      this.actions.onReturnToCameraTool?.();
+    }
     document.querySelectorAll('.dock-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
@@ -2834,6 +2887,7 @@ export class HudController {
     if (enabled) {
       this.closeRadialMenu();
       this.closeMobileMenu();
+      this.closeMobileToyFab();
       this.hideHoverTooltip(true);
       this.stopTrickTrainer();
       this.closeSheet();
@@ -3292,7 +3346,7 @@ export class HudController {
     const action = step.actionType || '';
     if (action === 'focusStarter') {
       this.closeSheet();
-      this.activeTool = 'pet';
+      this.activeTool = 'camera';
       this.renderToolBar();
       this.actions.onSelectTool?.('pet');
       if (starterPet) {
@@ -3361,8 +3415,8 @@ export class HudController {
       const rewardHtml = rewardParts.join(' · ');
 
       let canHighlightCta = false;
-      if (step.actionType === 'unlockKitchen') canHighlightCta = coinsNow >= (ROOMS.kitchen?.unlockCost ?? 45);
-      else if (step.actionType === 'unlockGarden') canHighlightCta = coinsNow >= (ROOMS.garden?.unlockCost ?? 95);
+      if (step.actionType === 'unlockKitchen') canHighlightCta = coinsNow >= Number(ROOMS.kitchen?.unlockCost || 0);
+      else if (step.actionType === 'unlockGarden') canHighlightCta = coinsNow >= Number(ROOMS.garden?.unlockCost || 0);
 
       if (this._lastChapterStepId !== step.id) {
         this._lastChapterStepId = step.id;
@@ -3376,11 +3430,11 @@ export class HudController {
           : step.id === 'play_ball'
             ? 'Hüpfball werfen!'
             : step.id === 'unlock_kitchen'
-              ? `Küche öffnen (${ROOMS.kitchen?.unlockCost ?? 45} 🪙)`
+              ? `Küche öffnen (${ROOMS.kitchen.unlockCost} 🪙)`
               : step.id === 'first_care_or_trick'
                 ? '1. Trick üben!'
                 : step.id === 'unlock_garden'
-                  ? `Garten öffnen (${ROOMS.garden?.unlockCost ?? 95} 🪙)`
+                  ? `Garten öffnen (${ROOMS.garden.unlockCost} 🪙)`
                   : (step.actionLabel || step.title || 'Weiter');
 
       const sig = `ob|${step.id}|${ob.stepNum}/${ob.totalSteps}|${canHighlightCta ? 1 : 0}|${starterName}`;
@@ -3515,13 +3569,13 @@ export class HudController {
       } else if (step.id === 'play_ball') {
         label = `🎯 Ball spielen`;
       } else if (step.id === 'unlock_kitchen') {
-        const cost = ROOMS.kitchen?.unlockCost ?? 110;
+        const cost = Number(ROOMS.kitchen?.unlockCost || 0);
         label = `🎯 Küche · ${cost} 🪙`;
         ready = coinsNow >= cost;
       } else if (step.id === 'first_care_or_trick') {
         label = `🎯 1. Trick`;
       } else if (step.id === 'unlock_garden') {
-        const cost = ROOMS.garden?.unlockCost ?? 260;
+        const cost = Number(ROOMS.garden?.unlockCost || 0);
         label = `🎯 Garten · ${cost} 🪙`;
         ready = coinsNow >= cost;
       } else {
@@ -3583,7 +3637,7 @@ export class HudController {
     const effectiveTools = visibleTools.length ? visibleTools : TOOLS;
 
     if (!effectiveTools.some((t) => t.id === this.activeTool)) {
-      const preferred = effectiveTools.find((t) => t.id === 'pet') || effectiveTools[0];
+      const preferred = effectiveTools.find((t) => t.id === 'camera') || effectiveTools[0];
       if (preferred) this.activeTool = preferred.id;
     }
 
@@ -3596,7 +3650,8 @@ export class HudController {
       btn.type = 'button';
       btn.dataset.tool = tool.id;
       btn.className = `tool-btn tool-${tool.id}${this.activeTool === tool.id ? ' active' : ''}`;
-      btn.innerHTML = `<span class="tool-icon">${tool.icon}</span><span class="tool-label">${tool.name}</span>`;
+      const timerBarHtml = tool.id !== 'camera' ? '<span class="tool-timer-bar" aria-hidden="true"></span>' : '';
+      btn.innerHTML = `<span class="tool-icon">${tool.icon}</span><span class="tool-label">${tool.name}</span>${timerBarHtml}`;
       btn.title = tool.hint;
       btn.addEventListener('click', () => {
         this.activeTool = tool.id;
@@ -3627,9 +3682,133 @@ export class HudController {
       litterBtn.innerHTML = isDirty
         ? '<span class="tool-icon">🧹</span><span class="tool-label">Klo säubern!</span>'
         : '<span class="tool-icon">🧹</span><span class="tool-label">Katzenklo</span>';
-      litterBtn.title = 'Katzenklo in der Küche frisch machen (+15 Pfoten-Taler)';
+      litterBtn.title = 'Katzenklo in der Küche frisch machen (+8 🪙)';
       litterBtn.addEventListener('click', () => this.actions.onCleanLitter?.());
       this.el.toolBar.appendChild(litterBtn);
+    }
+    this._syncMobileToyFabUI();
+  }
+
+  _setMobileToyFabOpen(open) {
+    this._mobileToyFabOpen = Boolean(open);
+    if (this.el.mtfFan) this.el.mtfFan.hidden = !this._mobileToyFabOpen;
+    if (this.el.mobileToyFab) this.el.mobileToyFab.classList.toggle('is-open', this._mobileToyFabOpen);
+    if (this.el.mtfToggle) {
+      this.el.mtfToggle.setAttribute('aria-expanded', this._mobileToyFabOpen ? 'true' : 'false');
+    }
+  }
+
+  closeMobileToyFab() {
+    if (this._mobileToyFabOpen) {
+      this._setMobileToyFabOpen(false);
+    }
+  }
+
+  _syncMobileToyFabUI() {
+    const fab = this.el.mobileToyFab;
+    const toggle = this.el.mtfToggle;
+    const icon = this.el.mtfIcon;
+    if (!fab || !toggle || !icon) return;
+    const isToyActive = ['ball', 'treat', 'ribbon', 'laser'].includes(this.activeTool);
+    fab.classList.toggle('is-active-toy', isToyActive);
+    toggle.classList.toggle('is-active-toy', isToyActive);
+    if (isToyActive) {
+      this.closeMobileToyFab();
+      icon.textContent = '✕';
+      toggle.title = 'Spielzeug beenden';
+      toggle.setAttribute('aria-label', 'Spielzeug beenden');
+    } else {
+      icon.textContent = '🧸';
+      toggle.title = 'Spielzeug wählen';
+      toggle.setAttribute('aria-label', 'Spielzeug wählen');
+    }
+    this.el.mtfFan?.querySelectorAll('.mtf-item').forEach((itemBtn) => {
+      itemBtn.classList.toggle('active', itemBtn.dataset.toy === this.activeTool);
+    });
+  }
+
+  setActiveToolUI(toolId) {
+    this.activeTool = toolId || 'camera';
+    const buttons = this.el.toolBar?.querySelectorAll('.tool-btn[data-tool]');
+    let found = false;
+    if (buttons && buttons.length) {
+      buttons.forEach((btn) => {
+        const isMatch = btn.dataset.tool === this.activeTool;
+        if (isMatch) found = true;
+        btn.classList.toggle('active', isMatch);
+        const bar = btn.querySelector('.tool-timer-bar');
+        if (bar) {
+          bar.style.transform = isMatch ? 'scaleX(1)' : 'scaleX(0)';
+          bar.classList.toggle('is-running', false);
+        }
+      });
+    }
+    if (!found) {
+      this.renderToolBar();
+    } else {
+      this._syncToolBarSigOnly();
+      this._syncMobileToyFabUI();
+    }
+  }
+
+  _syncToolBarSigOnly() {
+    const rawUnlocked = typeof this.sim.getUnlockedToolIds === 'function' ? this.sim.getUnlockedToolIds() : null;
+    const unlockedToolSet = rawUnlocked instanceof Set
+      ? rawUnlocked
+      : (Array.isArray(rawUnlocked) && rawUnlocked.length ? new Set(rawUnlocked) : null);
+    const visibleTools = unlockedToolSet ? TOOLS.filter((t) => unlockedToolSet.has(t.id)) : TOOLS;
+    const effectiveTools = visibleTools.length ? visibleTools : TOOLS;
+    const hasKitchen = this.sim.unlockedRooms instanceof Set ? this.sim.unlockedRooms.has('kitchen') : true;
+    this._lastToolbarSig = `${effectiveTools.map((t) => t.id).join(',')}|k:${hasKitchen ? 1 : 0}|a:${this.activeTool}`;
+  }
+
+  updateToolTimerBar(ratio) {
+    const activeBtn = this.el.toolBar?.querySelector('.tool-btn.active');
+    const bar = activeBtn?.querySelector('.tool-timer-bar');
+    if (!bar) return;
+    if (ratio === null || ratio === undefined || ratio <= 0) {
+      bar.style.transform = 'scaleX(0)';
+      bar.classList.remove('is-running');
+      return;
+    }
+    const clamped = Math.max(0, Math.min(1, ratio));
+    bar.classList.add('is-running');
+    bar.style.transform = `scaleX(${clamped.toFixed(3)})`;
+  }
+
+  renderHideAndSeekChip() {
+    const chip = this.el.hideSeekChip;
+    if (!chip) return;
+    const hide = this.sim?.activeHideAndSeek || null;
+    const expired = hide && typeof hide.expiresAt === 'number' && hide.expiresAt <= (this.sim?.time || 0);
+    if (!hide || expired || this.cozyMode || this.sim?.storyStarted === false) {
+      if (!chip.hidden) chip.hidden = true;
+      this._lastHideSeekSig = '';
+      return;
+    }
+    const hintText = hide.hint || `${hide.petName || 'Ein Liebling'} hat sich versteckt!`;
+    const sig = `${hide.petId || ''}|${hide.room || ''}|${hide.spotId || ''}|${hintText}`;
+    if (sig !== this._lastHideSeekSig || chip.hidden) {
+      this._lastHideSeekSig = sig;
+      chip.innerHTML = `<span class="hsc-icon" aria-hidden="true">🙈</span><span class="hsc-text"><strong>Kuckuck!</strong> ${escapeHtml(hintText)}</span><span class="hsc-cta">👀 Hinzeigen</span>`;
+      chip.hidden = false;
+    }
+  }
+
+  _syncPhotoCommissionBadge() {
+    const comm = this.sim?.activePhotoCommission || null;
+    const hasComm = Boolean(comm);
+    if (this.el.photoCommissionDot) {
+      this.el.photoCommissionDot.hidden = !hasComm;
+    }
+    if (this.el.mqPhotoDot) {
+      this.el.mqPhotoDot.hidden = !hasComm;
+    }
+    if (this.el.btnPhoto) {
+      this.el.btnPhoto.classList.toggle('has-commission', hasComm);
+      this.el.btnPhoto.title = hasComm
+        ? `📸 Foto-Auftrag von ${comm.from || 'Nachbarschaft'}: ${comm.title || ''}${comm.hint ? ` — ${comm.hint}` : ''}`
+        : 'Polaroid-Foto knipsen';
     }
   }
 
@@ -4481,7 +4660,7 @@ export class HudController {
       } else {
         this.actions.onSelectView?.('kitchen');
       }
-      this.toast('🧹 Das Katzenklo in der Küche wartet auf Reinigung (+15 🪙)!');
+      this.toast('🧹 Das Katzenklo in der Küche wartet auf Reinigung (+8 🪙)!');
       return;
     }
     if (act === 'focusmailbox' || act === 'mailbox') {
@@ -4606,6 +4785,8 @@ export class HudController {
     const prog = getHouseProgressData(this.sim);
     this.renderProgressPill(prog);
     this.renderStatusAlerts();
+    this.renderHideAndSeekChip();
+    this._syncPhotoCommissionBadge();
     this.renderChapterGuide();
     this.refreshHouseEventBanner();
     this._syncToolBarIfNeeded();
@@ -4675,6 +4856,8 @@ export class HudController {
     const prog = getHouseProgressData(this.sim);
     this.renderProgressPill(prog);
     this.renderStatusAlerts();
+    this.renderHideAndSeekChip();
+    this._syncPhotoCommissionBadge();
     this.renderChapterGuide();
     this.refreshHouseEventBanner();
     this.renderQuests(prog);
@@ -5358,7 +5541,9 @@ export class HudController {
   openSheet(kind, subTab = null) {
     this.closeRadialMenu();
     this.closeMobileMenu();
+    this.closeMobileToyFab();
     this.stopTrickTrainer();
+    this.actions.onReturnToCameraTool?.();
     this.currentModal = kind;
     this._lastLiveModalSig = '';
     if (kind === 'album' && subTab) {
@@ -5510,6 +5695,25 @@ export class HudController {
           const ib = roomOrder.indexOf(b.room);
           return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
         });
+        const capRoomId = (this._currentViewId && ROOMS[this._currentViewId] && this.sim.unlockedRooms?.has?.(this._currentViewId))
+          ? this._currentViewId
+          : 'living';
+        const capInfo = typeof this.sim.getRoomCapacityInfo === 'function'
+          ? this.sim.getRoomCapacityInfo(capRoomId)
+          : null;
+        const totalStored = typeof this.sim.getTotalStoredFurnitureCount === 'function'
+          ? (Number(this.sim.getTotalStoredFurnitureCount()) || 0)
+          : 0;
+        const capPillHtml = capInfo
+          ? `
+            <div class="room-capacity-pill${capInfo.isFull ? ' is-full' : ''}" aria-live="polite">
+              <span>🛋️ Platz im <strong>${escapeHtml(capInfo.roomName || ROOMS[capRoomId]?.name || 'Raum')}</strong>: <strong>${capInfo.used} / ${capInfo.max}</strong> Möbel</span>
+              ${totalStored > 0 ? `<span class="rcp-sep" aria-hidden="true">·</span><span class="rcp-stored">📦 ${totalStored} im Lager</span>` : ''}
+            </div>
+          `
+          : (totalStored > 0
+            ? `<div class="room-capacity-pill"><span class="rcp-stored">📦 ${totalStored} Möbel kostenlos im Lager bereit</span></div>`
+            : '');
         const expanded = this.placedFurnitureExpanded === true;
         const placedRowsHtml = placedList.length
           ? `<div class="placed-furn-grid">
@@ -5535,10 +5739,15 @@ export class HudController {
                     </div>
                     <div class="placed-furn-actions">
                       <button type="button" class="sheet-btn btn-soft placed-furn-btn move" data-move-furn="${escapeHtml(furn.uid)}" title="Im 3D-Haus an einen neuen Platz verschieben">
-                        📍 Verschieben
+                        📍 Schieben
                       </button>
-                      <button type="button" class="sheet-btn btn-coral-soft placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück entfernen${refundHint}">
-                        🗑️ Entfernen
+                      ${typeof this.sim.storeFurniture === 'function' ? `
+                        <button type="button" class="sheet-btn btn-sage-soft placed-furn-btn store" data-store-furn="${escapeHtml(furn.uid)}" title="Kostenlos einlagern – jederzeit gratis wieder aufstellbar">
+                          📦 Lager
+                        </button>
+                      ` : ''}
+                      <button type="button" class="sheet-btn btn-coral-soft placed-furn-btn remove" data-remove-furn="${escapeHtml(furn.uid)}" title="Möbelstück verkaufen${refundHint}">
+                        🗑️ Verkaufen
                       </button>
                     </div>
                   </div>
@@ -5548,12 +5757,13 @@ export class HudController {
           : `<div class="placed-furn-empty">Noch keine Möbel aufgestellt – wähle unten dein erstes Stück aus!</div>`;
 
         this.el.modalBody.innerHTML = `
+          ${capPillHtml}
           ${placedList.length ? `
             <section class="placed-furniture-section flat-card ${expanded ? 'is-open' : 'is-collapsed'}" aria-label="Deine aufgestellten Möbel">
               <button type="button" class="placed-furn-header" id="toggle-placed-furn" aria-expanded="${expanded ? 'true' : 'false'}">
                 <span class="placed-furn-title">🏡 Aufgestellt <span class="placed-furn-count">(${placedList.length})</span></span>
                 <span class="placed-furn-header-right">
-                  <span class="placed-furn-hint">Umstellen</span>
+                  <span class="placed-furn-hint">Umstellen &amp; Lager</span>
                   <span class="placed-furn-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
                 </span>
               </button>
@@ -5562,17 +5772,22 @@ export class HudController {
           ` : ''}
           <div class="shop-grid-2col">
             ${items.map((item) => {
+              const storedCount = typeof this.sim.getStoredFurnitureCount === 'function'
+                ? (Number(this.sim.getStoredFurnitureCount(item.id)) || 0)
+                : 0;
+              const isStored = storedCount > 0;
               const isBells = item.currency === 'bells';
-              const canAfford = isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price;
+              const canAfford = isStored || (isBells ? this.sim.bells >= item.price : this.sim.coins >= item.price);
               const priceLabel = isBells ? `${item.price} 🔔` : `${item.price} ${coinIcon()}`;
               const shortTag = getShortShopTag(item);
               return `
-                <article class="shop-tile">
+                <article class="shop-tile${isStored ? ' has-stored' : ''}">
+                  ${isStored ? `<span class="shop-stored-badge">📦 ${storedCount} im Lager</span>` : ''}
                   <div class="shop-tile-visual">${escapeHtml(item.icon || '🛋️')}</div>
                   <h3 class="shop-tile-title">${escapeHtml(item.name)}</h3>
                   <div class="shop-tile-sub">${escapeHtml(shortTag)}</div>
-                  <button type="button" class="sheet-btn btn-gold full" data-place-item="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>
-                    ${priceLabel}
+                  <button type="button" class="sheet-btn ${isStored ? 'btn-sage' : 'btn-gold'} full" data-place-item="${escapeHtml(item.id)}" ${canAfford ? '' : 'disabled'}>
+                    ${isStored ? '📦 Kostenlos aufstellen' : priceLabel}
                   </button>
                 </article>
               `;
@@ -5591,6 +5806,13 @@ export class HudController {
             if (!furnUid) return;
             this.closeSheet();
             this.actions.onStartMoveFurniture?.(furnUid);
+          });
+        });
+        this.el.modalBody.querySelectorAll('[data-store-furn]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const furnUid = btn.dataset.storeFurn;
+            if (!furnUid) return;
+            this.actions.onStoreFurniture?.(furnUid);
           });
         });
         this.el.modalBody.querySelectorAll('[data-remove-furn]').forEach((btn) => {
@@ -5913,6 +6135,23 @@ export class HudController {
         this._renderStickersTab(stickerProg);
       } else {
         const recentJournal = (this.sim.journal || []).slice(0, 6);
+        const comm = this.sim?.activePhotoCommission || null;
+        const commRewardParts = [];
+        if (comm && (Number(comm.rewardCoins) || 0) > 0) commRewardParts.push(`+${comm.rewardCoins} ${coinIcon()}`);
+        if (comm && (Number(comm.rewardBells) || 0) > 0) commRewardParts.push(`+${comm.rewardBells} 🔔`);
+        const commissionCardHtml = comm
+          ? `
+            <section class="photo-commission-card" aria-label="Nachbarschafts-Foto-Auftrag">
+              <div class="pcc-top">
+                <span class="pcc-badge">${escapeHtml(comm.icon || '📸')} Foto-Auftrag von ${escapeHtml(comm.from || 'Nachbarn')}</span>
+                ${commRewardParts.length ? `<span class="pcc-reward">${commRewardParts.join(' · ')}</span>` : ''}
+              </div>
+              <h4 class="pcc-title">${escapeHtml(comm.title || 'Besonderer Schnappschuss')}</h4>
+              ${comm.hint ? `<p class="pcc-hint">${escapeHtml(comm.hint)}</p>` : ''}
+              <button type="button" class="sheet-btn btn-gold pcc-cta" id="btn-commission-snap">📸 Jetzt knipsen</button>
+            </section>
+          `
+          : '';
         const photosHtml = !this.sim.album.length
           ? `
             <section class="detail-flat-card gallery-empty-card">
@@ -5955,11 +6194,13 @@ export class HudController {
             </section>
           `
           : '';
-        this.el.modalBody.innerHTML = `${photosHtml}${momentsHtml}`;
-        this.el.modalBody.querySelector('#btn-snap-now')?.addEventListener('click', () => {
+        this.el.modalBody.innerHTML = `${commissionCardHtml}${photosHtml}${momentsHtml}`;
+        const triggerSnap = () => {
           this.closeSheet();
           setTimeout(() => this.actions.onTakePhoto(), 120);
-        });
+        };
+        this.el.modalBody.querySelector('#btn-commission-snap')?.addEventListener('click', triggerSnap);
+        this.el.modalBody.querySelector('#btn-snap-now')?.addEventListener('click', triggerSnap);
       }
     } else if (kind === 'atmosphere' || kind === 'weather') {
       this.el.modalTitle.textContent = '🌤️ Wetter & Jahreszeit';

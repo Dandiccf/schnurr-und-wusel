@@ -22,7 +22,7 @@ export const ROOMS = {
     unlockedByDefault: false,
     requiresRoom: 'living',
     minHouseLevel: 1,
-    unlockCost: 140,
+    unlockCost: 105,
     floorY: 0,
     bounds: { minX: -0.4, maxX: 5.9, minZ: -2.7, maxZ: 2.8 },
     center: { x: 2.75, y: 1.3, z: 0 },
@@ -36,7 +36,7 @@ export const ROOMS = {
     unlockedByDefault: false,
     requiresRoom: 'kitchen',
     minHouseLevel: 2,
-    unlockCost: 340,
+    unlockCost: 260,
     floorY: 0,
     bounds: { minX: 7.2, maxX: 16.8, minZ: -3.6, maxZ: 4.0 },
     center: { x: 12.0, y: 1.2, z: 0.2 },
@@ -580,6 +580,32 @@ export const SHOP_ITEMS = [
     allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
     desc: 'Edles Samtkissen mit Goldquasten – beschert süße Sternenträume.'
   },
+  {
+    id: 'cozyRug',
+    name: 'Kuschel-Webteppich',
+    category: 'furniture',
+    topic: 'cushion',
+    icon: '🧶',
+    price: 90,
+    currency: 'coins',
+    radius: 0.95,
+    walkable: true,
+    allowedRooms: ['living', 'kitchen', 'loft', 'bedroom', 'atelier'],
+    desc: 'Flacher, begehbarer Teppich – darf auch über Laufwegen liegen & zählt nicht zum Möbel-Limit!'
+  },
+  {
+    id: 'sunRug',
+    name: 'Sonnen-Gartenmatte',
+    category: 'furniture',
+    topic: 'sun',
+    icon: '🌻',
+    price: 115,
+    currency: 'coins',
+    radius: 0.95,
+    walkable: true,
+    allowedRooms: ['living', 'loft', 'bedroom', 'atelier', 'garden'],
+    desc: 'Begehbare, sonnige Kuschelmatte für Wohnzimmer, Dachboden und Sonnengarten.'
+  },
   // Tier-Accessoires (direkt in 3D tragbar!)
   {
     id: 'bandanaRed',
@@ -873,8 +899,8 @@ export const CARRY_ITEMS = [
 
 // Haus-Stufen & Fortschrittspfad für spürbare Motivation & klare nächste Ziele
 export const HOUSE_LEVELS = [
-  { level: 1, xp: 0, title: 'Gemütlicher Einzug', icon: '🏡', rewardHint: 'Wohnzimmer & Küche (140 🪙), erste Wünsche & 2 Jukebox-Stücke' },
-  { level: 2, xp: 120, title: 'Pfoten-Freund', icon: '🐾', rewardHint: 'Sonnengarten (340 🪙), 2. Tier adoptieren (ab 260 🪙) & Garten-Walzer' },
+  { level: 1, xp: 0, title: 'Gemütlicher Einzug', icon: '🏡', rewardHint: 'Wohnzimmer & Küche (105 🪙), erste Wünsche & 2 Jukebox-Stücke' },
+  { level: 2, xp: 120, title: 'Pfoten-Freund', icon: '🐾', rewardHint: 'Sonnengarten (260 🪙), 2. Tier adoptieren (ab 260 🪙) & Garten-Walzer' },
   { level: 3, xp: 320, title: 'Haus-Flüsterer', icon: '💛', rewardHint: 'Kuschel-Dachboden (650 🪙) & erste Smart-Helfer-Maschinen St. 1!' },
   { level: 4, xp: 620, title: 'Wusel-Architekt', icon: '🛋️', rewardHint: 'Traum-Schlafzimmer (1.100 🪙), Wellness-Bar & Smart-Helfer St. 2!' },
   { level: 5, xp: 1050, title: '2.-Stock-Entdecker', icon: '🛏️', rewardHint: 'Wintergarten-Atelier (1.650 🪙), Smart-Helfer St. 3 & Socken-Schrank!' },
@@ -1197,8 +1223,8 @@ export const ONBOARDING_STEPS = [
     step: 3,
     icon: '🍲',
     title: 'Öffne die Küche & Futterbar!',
-    hint: 'Spare bis 140 🪙 (durch Kraulen, Spielen & Wünsche) und klicke auf 🔒 Küche (140 🪙) oben oder die Holztür rechts.',
-    actionLabel: 'Küche öffnen (140 🪙)',
+    hint: 'Spare bis 105 🪙 (durch Kraulen, Spielen & Wünsche) und klicke auf 🔒 Küche (105 🪙) oben oder die Holztür rechts.',
+    actionLabel: 'Küche öffnen (105 🪙)',
     actionType: 'unlockKitchen',
     rewardCoins: 15,
     rewardBells: 0
@@ -1219,8 +1245,8 @@ export const ONBOARDING_STEPS = [
     step: 5,
     icon: '🌿',
     title: 'Öffne die Tür zum Sonnengarten!',
-    hint: 'Erreiche Hausstufe 2 & sammle 340 🪙 mit Pflege, Wünschen & Tricks, dann klicke auf 🔒 Garten (340 🪙) oder die Gartentür!',
-    actionLabel: 'Garten öffnen (340 🪙)',
+    hint: 'Erreiche Hausstufe 2 & sammle 260 🪙 mit Pflege, Wünschen & Tricks, dann klicke auf 🔒 Garten (260 🪙) oder die Gartentür!',
+    actionLabel: 'Garten öffnen (260 🪙)',
     actionType: 'unlockGarden',
     rewardCoins: 20,
     rewardBells: 1
@@ -1539,5 +1565,160 @@ export const ROOM_STYLES = [
     accentHex: 0xb5e2e8,
     floorHex: 0xd9c7a6,
     desc: 'Frisches Küsten-Türkis und heller Sandholzboden wie im Sommerurlaub.'
+  }
+];
+
+// Gemütliche 3D-Verstecke pro Raum für das Versteckspiel („Wo hat sich [Tier] versteckt?“)
+export const HIDE_SPOTS = [
+  {
+    id: 'living_couch_corner',
+    room: 'living',
+    label: 'hinter dem blauen Sofa',
+    hint: 'Ein leises Rascheln hinter dem blauen Sofa im Wohnzimmer…',
+    x: -6.7,
+    y: 0.4,
+    z: -2.3
+  },
+  {
+    id: 'living_box_spot',
+    room: 'living',
+    label: 'bei den gemütlichen Kissen/Kartons im Wohnzimmer',
+    hint: 'Bei den gemütlichen Kissen & Kartons im Wohnzimmer wackelt verdächtig ein Öhrchen!',
+    x: -4.2,
+    y: 0.3,
+    z: 0.8
+  },
+  {
+    id: 'kitchen_herb_nook',
+    room: 'kitchen',
+    label: 'beim duftenden Kräutertisch in der Küche',
+    hint: 'Beim duftenden Kräutertisch in der Küche kichert jemand ganz leise…',
+    x: 0.3,
+    y: 0.35,
+    z: -2.0
+  },
+  {
+    id: 'garden_bush_nook',
+    room: 'garden',
+    label: 'hinter dem grünen Busch am Teich',
+    hint: 'Draußen im Garten raschelt es geheimnisvoll hinter dem grünen Busch am Teich!',
+    x: 15.2,
+    y: 0.35,
+    z: -2.3
+  },
+  {
+    id: 'loft_tent_hide',
+    room: 'loft',
+    label: 'im geheimen Dachboden-Tipi',
+    hint: 'Oben im 1. OG spitzt ein kleines Näschen aus dem geheimen Dachboden-Tipi!',
+    x: 3.15,
+    y: 4.55,
+    z: -0.95
+  },
+  {
+    id: 'bedroom_closet_hide',
+    room: 'bedroom',
+    label: 'beim geheimen Socken-Schrank im 2. OG',
+    hint: 'Im 2. OG klappert der geheime Socken-Schrank im Traum-Schlafzimmer…',
+    x: -2.85,
+    y: 8.65,
+    z: -1.85
+  },
+  {
+    id: 'atelier_plants_hide',
+    room: 'atelier',
+    label: 'zwischen den Zauberpflanzen im Atelier',
+    hint: 'Im Glas-Atelier (2. OG) wackeln die Blätter zwischen den Zauberpflanzen!',
+    x: 2.4,
+    y: 8.65,
+    z: -1.2
+  }
+];
+
+// 8 charmante Nachbarschafts-Foto-Aufträge (filtern sich nach freigeschalteten Räumen & Tieranzahl)
+export const PHOTO_COMMISSIONS = [
+  {
+    id: 'photo_happy',
+    from: 'Oma Erna',
+    icon: '😊',
+    title: 'Ein fröhliches Porträt',
+    hint: 'Knipse ein glückliches Tier in richtig guter Stimmung!',
+    checkKind: 'happy',
+    rewardCoins: 30,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_elevated',
+    from: 'Mina',
+    icon: '🧗',
+    title: 'Hoch hinaus!',
+    hint: 'Knipse ein Tier oben auf Sofa, Regal, Kratzbaum oder Küchenzeile.',
+    checkKind: 'elevated',
+    rewardCoins: 38,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_accessory',
+    from: 'Blumen-Liesl',
+    icon: '🎀',
+    title: 'Schick gestylt!',
+    hint: 'Fotografiere ein Tier mit aufgesetztem 3D-Accessoire.',
+    checkKind: 'accessory',
+    rewardCoins: 42,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_kitchen',
+    from: 'Bäcker Bruno',
+    icon: '🍲',
+    title: 'Küchen-Schnappschuss',
+    hint: 'Knipse ein Tier in der Küche & Futterbar.',
+    checkKind: 'room_kitchen',
+    requiresRoom: 'kitchen',
+    rewardCoins: 35,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_garden',
+    from: 'Nachbar Otto',
+    icon: '🌿',
+    title: 'Sonnen-Gartenbild',
+    hint: 'Knipse ein Tier draußen im Sonnengarten!',
+    checkKind: 'room_garden',
+    requiresRoom: 'garden',
+    rewardCoins: 38,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_duo',
+    from: 'Oma Erna',
+    icon: '💕',
+    title: 'Beste Freunde!',
+    hint: 'Fang mindestens 2 Tiere gemeinsam auf demselben Foto ein.',
+    checkKind: 'duo',
+    minPets: 2,
+    rewardCoins: 48,
+    rewardBells: 1
+  },
+  {
+    id: 'photo_loft',
+    from: 'Mina',
+    icon: '✨',
+    title: 'Dachboden-Abenteuer!',
+    hint: 'Knipse ein Tier oben im 1. OG Kuschel-Dachboden.',
+    checkKind: 'room_loft',
+    requiresRoom: 'loft',
+    rewardCoins: 45,
+    rewardBells: 0
+  },
+  {
+    id: 'photo_sleep',
+    from: 'Dr. Sonnenschein',
+    icon: '😴',
+    title: 'Süßes Nickerchen',
+    hint: 'Knipse ein friedlich schlummerndes Tier beim Nickerchen.',
+    checkKind: 'sleep',
+    rewardCoins: 35,
+    rewardBells: 0
   }
 ];

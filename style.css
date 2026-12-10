@@ -1935,7 +1935,7 @@ button {
 }
 .placed-furn-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 8px;
   max-height: 248px;
   overflow-y: auto;
@@ -1943,6 +1943,7 @@ button {
 }
 .placed-furn-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1979,7 +1980,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  min-width: 0;
+  min-width: 110px;
+  flex: 1 1 auto;
 }
 .placed-furn-name {
   font-size: 0.82rem;
@@ -9694,6 +9696,305 @@ html, body, #app {
 }
 
 /* ============================================================================
+   v24 UX-Upgrades: Smart Tool Timer, Touch-Toy-FAB, Möbel-Lager, Versteckspiel,
+   Nachbarschafts-Foto-Auftrag (v16 Reinweiß-Stil, kein backdrop-filter!)
+   ============================================================================ */
+
+/* 1) Subtiler Rücklauf-Balken am aktiven Werkzeug-Button */
+.tool-btn {
+  position: relative;
+  overflow: hidden;
+}
+.tool-timer-bar {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 2px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(255, 224, 138, 0.92);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.tool-btn.active .tool-timer-bar.is-running {
+  opacity: 0.92;
+}
+
+/* 2) Goldener Foto-Auftrags-Punkt am Kamera-Button */
+.icon-btn.photo-btn {
+  position: relative;
+}
+.icon-btn.photo-btn.has-commission {
+  border-color: #dfa234;
+  box-shadow: 0 4px 14px rgba(226, 159, 44, 0.3);
+}
+.photo-commission-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #fff7c7 0%, #f5bd34 55%, #cf8214 100%);
+  border: 1.5px solid #fffdf8;
+  box-shadow: 0 0 0 2px rgba(235, 168, 42, 0.36), 0 1px 4px rgba(92, 58, 40, 0.35);
+  pointer-events: none;
+  animation: musicDotPulse 1.65s ease-in-out infinite;
+}
+.photo-commission-dot[hidden] {
+  display: none;
+}
+
+/* 3) Kompakter Versteckspiel-Hinweis-Chip oben unter der Topbar */
+.hide-seek-chip {
+  position: absolute;
+  top: calc(112px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid rgba(226, 149, 61, 0.42);
+  box-shadow: 0 8px 24px rgba(72, 46, 26, 0.16);
+  color: var(--wood-dark);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.hide-seek-chip:hover {
+  transform: translateX(-50%) translateY(-1px);
+  box-shadow: 0 10px 26px rgba(72, 46, 26, 0.2);
+}
+.hide-seek-chip[hidden] {
+  display: none;
+}
+.app.cozy-mode .hide-seek-chip {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(-12px);
+}
+.hsc-icon {
+  font-size: 1.05rem;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+.hsc-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hsc-cta {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff4db;
+  border: 1px solid rgba(226, 149, 61, 0.35);
+  color: #8c4f10;
+  font-size: 0.74rem;
+  font-weight: 850;
+}
+
+/* 4) Kompakter Touch-Spielzeug-FAB (Basis verborgen auf Desktop, sichtbar <= 1024px) */
+.mobile-toy-fab {
+  display: none;
+  position: absolute;
+  right: calc(12px + var(--safe-right));
+  bottom: calc(82px + var(--safe-bottom));
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+}
+.app.cozy-mode .mobile-toy-fab {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(20px);
+}
+.mtf-toggle {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  border: 1.5px solid rgba(92, 58, 40, 0.14);
+  box-shadow: 0 6px 18px rgba(72, 46, 26, 0.18);
+  color: var(--wood-dark);
+  font-size: 1.3rem;
+  line-height: 1;
+  transition: transform 0.15s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.mtf-toggle:active {
+  transform: scale(0.92);
+}
+.mtf-toggle.is-active-toy {
+  background: #e6544f;
+  border-color: #c93d38;
+  color: #ffffff;
+  font-size: 1.15rem;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(214, 67, 62, 0.34);
+}
+.mtf-fan {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.mtf-fan[hidden] {
+  display: none;
+}
+.mobile-toy-fab.is-open .mtf-fan {
+  pointer-events: auto;
+}
+.mtf-item {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffffff;
+  border: 1.5px solid rgba(92, 58, 40, 0.13);
+  box-shadow: 0 6px 16px rgba(72, 46, 26, 0.18);
+  font-size: 1.18rem;
+  line-height: 1;
+  transition: transform 0.18s cubic-bezier(0.22, 1.28, 0.36, 1), opacity 0.16s ease;
+}
+.mtf-item:active {
+  filter: brightness(0.95);
+}
+.mtf-item:nth-child(1) { transform: translate(-6px, -62px); }
+.mtf-item:nth-child(2) { transform: translate(-52px, -46px); }
+.mtf-item:nth-child(3) { transform: translate(-72px, -4px); }
+.mtf-item:nth-child(4) { transform: translate(-54px, -96px); }
+
+/* 5) Raum-Kapazitäts-Pille & Lager-Badge im Möbel-Shop */
+.room-capacity-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(92, 58, 40, 0.08);
+  box-shadow: 0 2px 8px rgba(72, 46, 26, 0.05);
+  font-size: 0.79rem;
+  font-weight: 650;
+  color: var(--wood-dark);
+}
+.room-capacity-pill.is-full {
+  background: #fff7e6;
+  border-color: rgba(226, 149, 61, 0.38);
+  color: #8c4f10;
+}
+.rcp-sep {
+  opacity: 0.45;
+}
+.rcp-stored {
+  color: #246848;
+  font-weight: 800;
+}
+.shop-tile {
+  position: relative;
+}
+.shop-tile.has-stored {
+  border-color: rgba(74, 145, 114, 0.42);
+  background: linear-gradient(180deg, #ffffff, #f3faf6);
+}
+.shop-stored-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e2f5ea;
+  border: 1px solid rgba(58, 138, 99, 0.28);
+  color: #226646;
+  font-size: 0.67rem;
+  font-weight: 820;
+  line-height: 1.25;
+}
+
+/* 6) Weiße Nachbarschafts-Foto-Auftrags-Karte in Buch -> Galerie */
+.photo-commission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1.5px solid rgba(226, 149, 61, 0.32);
+  box-shadow: 0 4px 16px rgba(72, 46, 26, 0.07);
+}
+.pcc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pcc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff5df;
+  color: #8c4f10;
+  font-size: 0.72rem;
+  font-weight: 820;
+}
+.pcc-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e9f7ef;
+  color: #226646;
+  font-size: 0.74rem;
+  font-weight: 850;
+}
+.pcc-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--wood-dark);
+  line-height: 1.25;
+}
+.pcc-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--wood-mid);
+  line-height: 1.35;
+}
+.pcc-cta {
+  align-self: flex-start;
+  margin-top: 4px;
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 0.82rem;
+}
+
+/* ============================================================================
    ALLE RESPONSIVE @MEDIA-REGELN SAUBER GANZ AM DATEIENDE (PERFEKTE KASKADE!)
    ============================================================================ */
 
@@ -9900,6 +10201,18 @@ html, body, #app {
   }
   .app.cozy-mode .floor-rail {
     transform: translateY(-50%) translateX(20px);
+  }
+  .mobile-toy-fab {
+    display: flex;
+    right: calc(12px + var(--safe-right));
+    bottom: calc(82px + var(--safe-bottom));
+  }
+  .hide-seek-chip {
+    top: calc(58px + var(--safe-top));
+    max-width: calc(100vw - 24px);
+    padding: 6px 11px;
+    font-size: 0.76rem;
+    gap: 6px;
   }
   .floor-btn {
     position: relative;
@@ -10275,6 +10588,10 @@ html, body, #app {
     padding: 4.5px;
     gap: 5px;
   }
+  .mobile-toy-fab {
+    right: calc(8px + var(--safe-right));
+    bottom: calc(74px + var(--safe-bottom));
+  }
   .floor-btn {
     width: 40px;
     height: 40px;
@@ -10617,6 +10934,62 @@ html, body, #app {
 @media (max-width: 1024px), (pointer: coarse) {
   .tt-kbd {
     display: none !important;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1580px) {
+  .topbar {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .topbar-left {
+    gap: 6px;
+    min-width: 0;
+  }
+  .brand-pill {
+    padding: 6px 10px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 0.84rem;
+  }
+  .room-pills {
+    gap: 2px;
+    padding: 3px 5px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .room-pill {
+    padding: 5px 7px;
+    gap: 3px;
+    font-size: 0.72rem;
+  }
+  .topbar-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pet-switcher-pill {
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+  .quick-actions {
+    gap: 4px;
+  }
+  .quick-actions .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.92rem;
+  }
+}
+
+@media (min-width: 1025px) and (max-width: 1340px) {
+  .brand-title {
+    display: none;
+  }
+  .room-pill {
+    padding: 5px 7px;
+    font-size: 0.71rem;
   }
 }
 

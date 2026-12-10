@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
   <div id="app" class="app">
@@ -81,7 +81,7 @@
         </button>
 
         <div class="quick-actions">
-          <button class="icon-btn" id="btn-photo" type="button" title="Polaroid-Foto knipsen">📸</button>
+          <button class="icon-btn photo-btn" id="btn-photo" type="button" title="Polaroid-Foto knipsen">📸<span class="photo-commission-dot" id="photo-commission-dot" hidden></span></button>
           <button class="icon-btn" id="btn-weather" type="button" title="Tageszeit &amp; Wetter wechseln">☀️</button>
           <button type="button" class="icon-btn season-btn" id="btn-season" title="Jahreszeit wechseln (Frühling · Sommer · Herbst · Winter)" aria-label="Jahreszeit wechseln">🌸</button>
           <button class="icon-btn music-btn" id="btn-music" type="button" title="Haus-Jukebox &amp; Musikstücke" aria-label="Haus-Jukebox öffnen">🎵<span class="music-unlock-dot" id="music-unlock-dot" hidden></span></button>
@@ -123,11 +123,24 @@
       </button>
     </nav>
 
+    <!-- Kompakter Touch-Spielzeug-FAB unten rechts über dem Dock (nur <= 1024px) -->
+    <div class="mobile-toy-fab ui-chrome" id="mobile-toy-fab" aria-label="Spielzeug-Schnellwahl">
+      <div class="mtf-fan" id="mtf-fan" hidden role="menu" aria-label="Spielzeug wählen">
+        <button class="mtf-item" data-toy="ball" type="button" role="menuitem" title="Hüpfball werfen" aria-label="Hüpfball">🎾</button>
+        <button class="mtf-item" data-toy="treat" type="button" role="menuitem" title="Leckerli streuen" aria-label="Leckerli">🍤</button>
+        <button class="mtf-item" data-toy="ribbon" type="button" role="menuitem" title="Rotes Band ziehen" aria-label="Band">🎀</button>
+        <button class="mtf-item" data-toy="laser" type="button" role="menuitem" title="Lichtpunkt bewegen" aria-label="Lichtpunkt">🔴</button>
+      </div>
+      <button class="mtf-toggle" id="mtf-toggle" type="button" aria-expanded="false" aria-controls="mtf-fan" title="Spielzeug wählen" aria-label="Spielzeug wählen">
+        <span class="mtf-icon" id="mtf-icon">🧸</span>
+      </button>
+    </div>
+
     <!-- Schlankes Mobile-/Tablet-Schnellmenü-Popover (<= 900px) -->
     <div class="mobile-quick-menu ui-chrome" id="mobile-quick-menu" hidden role="menu" aria-label="Schnellmenü">
       <div class="mq-grid">
         <button class="mq-item" id="mq-btn-photo" data-mq-action="photo" type="button" role="menuitem">
-          <span class="mq-icon">📸</span><span class="mq-label">Foto</span>
+          <span class="mq-icon">📸</span><span class="mq-label">Foto</span><span class="mq-dot" id="mq-photo-dot" hidden></span>
         </button>
         <button class="mq-item" id="mq-btn-weather" data-mq-action="weather" type="button" role="menuitem">
           <span class="mq-icon" id="mq-weather-icon">☀️</span><span class="mq-label">Wetter</span>
@@ -152,6 +165,9 @@
 
     <!-- Live-Status-Leiste „Alles im Blick“ direkt unter der Topbar -->
     <div class="status-alert-bar ui-chrome" id="status-alert-bar" hidden aria-live="polite" aria-label="Haus-Status auf einen Blick"></div>
+
+    <!-- Kompakter Versteckspiel-Hinweis-Chip oben unter der Topbar -->
+    <button class="hide-seek-chip ui-chrome" id="hide-seek-chip" type="button" hidden aria-live="polite" title="Zum Versteck schauen"></button>
 
     <!-- Geführter Einzugs- & Kapitel-Guide links oben (ersetzt während des Onboardings sauber #quest-stack) -->
     <aside class="chapter-guide ui-chrome" id="chapter-guide" hidden aria-live="polite" aria-label="Einzugs- und Kapitel-Guide"></aside>
@@ -295,6 +311,6 @@
     <div class="celebration-backdrop" id="celebration-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="celeb-title"></div>
   </div>
 
-  <script type="module" src="src/main.js?v=23"></script>
+  <script type="module" src="src/main.js?v=24"></script>
 </body>
 </html>

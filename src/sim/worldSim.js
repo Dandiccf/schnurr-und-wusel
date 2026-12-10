@@ -26,10 +26,12 @@ import {
   ONBOARDING_STEPS,
   STORY_CHAPTERS,
   PET_ACCESSORIES,
-  ROOM_STYLES
-} from '../data/catalog.js?v=23';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=23';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=23';
+  ROOM_STYLES,
+  HIDE_SPOTS,
+  PHOTO_COMMISSIONS
+} from '../data/catalog.js?v=24';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=24';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=24';
 import {
   STATIC_OBSTACLES,
   NAV_SURFACE_NODES,
@@ -53,9 +55,37 @@ import {
   isKitchenSurfaceNode,
   findClimbPlan,
   findBestNodeForTarget
-} from './navGraph.js?v=23';
+} from './navGraph.js?v=24';
 
 export { LOFT_ATTRACTIONS, SECOND_FLOOR_ATTRACTIONS, FURNITURE_SURFACE_HEIGHTS, getFloorHeightAt, VET_CONDITIONS };
+
+export const ROOM_FURNITURE_CAP = {
+  living: 6,
+  kitchen: 4,
+  loft: 6,
+  bedroom: 6,
+  atelier: 6,
+  garden: 8
+};
+export const ROOM_WALKABLE_CAP = 2;
+const SOLID_FURNITURE_PASSAGE_GAP = 0.72;
+
+const HOUSE_LEVEL_GIFTS = {
+  2: { coins: 40, bells: 1, bonusAccessory: 'bow' },
+  3: { coins: 50, bells: 1, bonusAccessory: null },
+  4: { coins: 60, bells: 1, bonusAccessory: null },
+  5: { coins: 70, bells: 1, bonusAccessory: null },
+  6: { coins: 75, bells: 1, bonusAccessory: null },
+  7: { coins: 85, bells: 1, bonusAccessory: null }
+};
+
+const SPECIES_FAVORITE_FURNITURE = {
+  cat: new Set(['cardboardBox', 'scratchTower', 'plushBed', 'royalPillow', 'yarnBasket', 'catPlant', 'pottedPlant', 'cozyRug', 'tunnel']),
+  dog: new Set(['plushBed', 'royalPillow', 'dogHouse', 'gardenBench', 'gardenSwing', 'sunRug', 'cozyRug']),
+  rabbit: new Set(['catPlant', 'pottedPlant', 'cozyRug', 'plushBed', 'tunnel', 'sunRug']),
+  hamster: new Set(['hamsterWheel', 'cardboardBox', 'tunnel', 'cozyRug']),
+  bird: new Set(['birdPerch', 'scratchTower', 'pottedPlant', 'sunRug'])
+};
 
 export const SAVE_KEY = 'schnurr-wusel.v2.save';
 export const POND_CENTER = { x: 14.2, z: -1.8 };
@@ -181,6 +211,8 @@ const TRICK_MAP = new Map((TRICKS || []).map((t) => [t.id, t]));
 const STICKER_MAP = new Map((STICKERS || []).map((s) => [s.id, s]));
 const PET_ACCESSORY_MAP = new Map((PET_ACCESSORIES || []).map((a) => [a.id, a]));
 const ROOM_STYLE_MAP = new Map((ROOM_STYLES || []).map((s) => [s.id, s]));
+const HIDE_SPOT_MAP = new Map((HIDE_SPOTS || []).map((s) => [s.id, s]));
+const PHOTO_COMMISSION_MAP = new Map((PHOTO_COMMISSIONS || []).map((c) => [c.id, c]));
 const STARTER_TRACK_IDS = ['pfoten_morgen', 'kuechen_bossa'];
 
 function getMusicTrackCatalog() {
@@ -406,6 +438,7 @@ export class WorldSim {
         rot: f.rot || 0,
         occupant: null
       }));
+    this.furnitureStorage = {};
 
     const previewDef = STARTER_CHOICES[0] || STARTER_PETS[0];
     this.ownedAccessories = new Set();
@@ -484,6 +517,14 @@ export class WorldSim {
     this._globalAilmentCooldownUntil = 0;
     this._starterCheckupTriggered = false;
     this._lastPlayerRoom = 'living';
+    this.activeHideAndSeek = null;
+    this._nextHideAndSeekAt = 210;
+    this.hideAndSeekFoundCount = 0;
+    this.completedPhotoCommissions = 0;
+    this.activePhotoCommission = null;
+    this._claimedHouseLevel = 1;
+    this._houseLevelCheckAcc = 0;
+    this._ensurePhotoCommission();
 
     this._addJournal('🏡', 'Willkommen in deinem neuen Puppenhaus! Wähle deinen ersten Mitbewohner.');
     this._setThought(previewPet, '🏡', 'Bereit für unseren Einzug!', 8.0);
@@ -581,6 +622,14 @@ export class WorldSim {
         rot: f.rot || 0,
         occupant: null
       }));
+    this.furnitureStorage = {};
+    this.activeHideAndSeek = null;
+    this._nextHideAndSeekAt = 210;
+    this.hideAndSeekFoundCount = 0;
+    this.completedPhotoCommissions = 0;
+    this.activePhotoCommission = null;
+    this._claimedHouseLevel = 1;
+    this._ensurePhotoCommission();
 
     this.carryItems = ['carry_wool', 'carry_mouse']
       .map((id) => CARRY_ITEM_MAP.get(id))
@@ -1248,6 +1297,7 @@ export class WorldSim {
       this._isRoboVacRider(pet) ||
       pet.elevatedSpot ||
       pet.state === 'carried' ||
+      pet.state === 'hiding' ||
       pet.state === 'jump' ||
       pet.state === 'stairs' ||
       pet.state === 'fly' ||
@@ -1492,6 +1542,7 @@ export class WorldSim {
     const extra = [];
     for (const furn of this.furniture) {
       if (!furn || furn.room !== roomId) continue;
+      if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
       if (ignoreUids && ignoreUids.has(furn.uid)) continue;
       if (petId && furn.occupant === petId) continue;
       const { furnRadius, flapBonus } = this._getFurnitureAvoidRadius(furn, petRadius);
@@ -1517,6 +1568,7 @@ export class WorldSim {
       let moved = false;
       for (const furn of this.furniture) {
         if (!furn || furn.room !== roomId) continue;
+        if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
         if (ignoreFurnUids && ignoreFurnUids.has(furn.uid)) continue;
         const { minDist } = this._getFurnitureAvoidRadius(furn, petRadius);
         const d = distXZ(cur.x, cur.z, furn.x, furn.z);
@@ -2984,6 +3036,7 @@ export class WorldSim {
     }
     for (const furn of this.furniture) {
       if (furn.room !== roomId) continue;
+      if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
       if (ignoreUids && ignoreUids.has(furn.uid)) continue;
       const { minDist } = this._getFurnitureAvoidRadius(furn, petRadius);
       const margin = distXZ(x, z, furn.x, furn.z) - minDist;
@@ -3337,6 +3390,7 @@ export class WorldSim {
 
       for (const furn of this.furniture) {
         if (furn.room !== segRoom) continue;
+        if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
         if (ignoredFurnUids.has(furn.uid)) continue;
         if (avoidedUids && avoidedUids.has(furn.uid)) continue;
         if (pet?.id && furn.occupant === pet.id) continue;
@@ -9408,6 +9462,42 @@ export class WorldSim {
       this.triggerHouseEvent();
     }
 
+    // Versteckspiel-Mini-Loop („Wo hat sich [Tier] versteckt?“ – alle ~210s nach dem Onboarding)
+    if (this._isOnboardingProtected()) {
+      this._nextHideAndSeekAt = Math.max(this._nextHideAndSeekAt ?? 210, this.time + 120);
+    } else if (this.activeHideAndSeek) {
+      if (this.time >= this.activeHideAndSeek.expiresAt) {
+        const expired = this.activeHideAndSeek;
+        const hiddenPet = this.getPetById(expired.petId);
+        if (hiddenPet && hiddenPet.state === 'hiding') {
+          const safePos = this._clampSafeFloorWithFurniture(hiddenPet.room, hiddenPet.x, hiddenPet.z, SPECIES[hiddenPet.species]?.size ?? 0.45);
+          hiddenPet.x = safePos.x;
+          hiddenPet.z = safePos.z;
+          hiddenPet.y = getFloorHeightAt(hiddenPet.room, hiddenPet.x, hiddenPet.z, null);
+          hiddenPet.state = 'idle';
+          hiddenPet.stateTimer = 2.0;
+          hiddenPet.actionLabel = 'Kommt kichernd aus dem Versteck hervor';
+          this._setThought(hiddenPet, '🙈', 'Hihi, hier war ich versteckt!', 4.2);
+        }
+        this.activeHideAndSeek = null;
+        this._nextHideAndSeekAt = this.time + 210;
+        this.emit('hideAndSeekExpired', { ...expired });
+        this.emit('stateChanged', { reason: 'hideAndSeekExpired', petId: expired.petId });
+      }
+    } else if (this.time >= (this._nextHideAndSeekAt ?? 210)) {
+      const started = this.startHideAndSeek();
+      if (!started?.ok) {
+        this._nextHideAndSeekAt = this.time + 90;
+      }
+    }
+
+    // Haus-Level-Up-Geschenk-Check (fängt zuverlässig jede XP-Quelle ab!)
+    this._houseLevelCheckAcc = (this._houseLevelCheckAcc || 0) + safeDt;
+    if (this._houseLevelCheckAcc >= 1.5) {
+      this._houseLevelCheckAcc = 0;
+      this.checkHouseLevelUp();
+    }
+
     // Solange die Küche noch nicht offen ist (oder während Onboarding-Schutz), bleibt das Katzenklo sauber!
     if (!this.unlockedRooms.has('kitchen') || this._isOnboardingProtected()) {
       this.litterDirt = 0;
@@ -9651,6 +9741,7 @@ export class WorldSim {
     if (
       this._isRoboVacRider(pet) ||
       pet.state === 'carried' ||
+      pet.state === 'hiding' ||
       pet.state === 'stairs' ||
       pet.state === 'fly' ||
       pet.state === 'jump' ||
@@ -9695,6 +9786,7 @@ export class WorldSim {
       if (
         this._isRoboVacRider(pet) ||
         pet.state === 'carried' ||
+        pet.state === 'hiding' ||
         pet.state === 'jump' ||
         pet.state === 'stairs' ||
         pet.state === 'fly' ||
@@ -9770,6 +9862,7 @@ export class WorldSim {
       // 2. Dynamische Möbel-Kollision (auch für ruhige Boden-Zustände: idle, noseGreet, groom, eat, sitWait, playBow, sniffTrail!)
       for (const furn of this.furniture) {
         if (furn.room !== pet.room) continue;
+        if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
         if (pet.elevatedSpot?.furnUid === furn.uid) continue;
 
         const isOccupyingThis = pet.onFurnitureUid === furn.uid;
@@ -10566,6 +10659,28 @@ export class WorldSim {
       pet.animationPhase += dt * 4.5;
       if (pet.thought.until > 0 && this.time > pet.thought.until) {
         pet.thought = { icon: '', text: '', until: 0 };
+      }
+      this._syncPetExpression(pet);
+      return;
+    }
+
+    // Versteckspiel-Zustand (`hiding`): Tier kuschelt sich kichernd in sein Versteck, bis es gefunden wird!
+    if (pet.state === 'hiding') {
+      pet.vx = 0;
+      pet.vy = 0;
+      pet.vz = 0;
+      pet.speed = 0;
+      pet.animationPhase += dt * 2.2;
+      if (!this.activeHideAndSeek || this.activeHideAndSeek.petId !== pet.id) {
+        pet.state = 'idle';
+        pet.stateTimer = 1.2;
+      } else {
+        if (pet.thought.until > 0 && this.time > pet.thought.until) {
+          pet.thought = { icon: '', text: '', until: 0 };
+        }
+        if ((!pet.thought || !pet.thought.text) && Math.random() < dt * 0.08) {
+          this._setThought(pet, '🙈', 'Psst… findest du mich?', 3.4);
+        }
       }
       this._syncPetExpression(pet);
       return;
@@ -11545,6 +11660,7 @@ export class WorldSim {
 
           for (const furn of this.furniture) {
             if (!furn || furn.room !== pet.room) continue;
+            if (SHOP_ITEM_MAP.get(furn.itemId)?.walkable) continue;
             if (pet.onFurnitureUid === furn.uid || furn.occupant === pet.id || activeFurnUid === furn.uid) continue;
             const { minDist } = this._getFurnitureAvoidRadius(furn, petRadius);
             const fdx = rx - furn.x;
@@ -12579,6 +12695,17 @@ export class WorldSim {
               ? 'Schlug ausgelassene Binky-Sprünge mitten durch den Tiefschnee!'
               : 'Hüpfte voller Begeisterung durch den frischen Tiefschnee!'
           );
+        }
+        break;
+      }
+
+      case 'approveFurniture': {
+        const furn = action.furnUid ? this.getFurnitureByUid(action.furnUid) : null;
+        if (furn) {
+          this._finishFurnitureApproval(pet, furn);
+        } else {
+          pet.state = 'idle';
+          pet.stateTimer = 1.2;
         }
         break;
       }
@@ -15237,6 +15364,14 @@ export class WorldSim {
     if (!pet) return { ok: false, reason: 'pet_not_found' };
     const mind = pet.mind;
 
+    // -1. Aktives Versteckspiel: Verstecktes Tier direkt angeklickt → sofort gefunden!
+    if (this.activeHideAndSeek && this.activeHideAndSeek.petId === pet.id) {
+      const found = this.tryFindHiddenPet(pet.x, pet.y, pet.z, pet.room, pet.id);
+      if (found?.ok) {
+        return { ...found, ok: true, action: 'hideAndSeekFound', petId: pet.id };
+      }
+    }
+
     // 0. Aktiver kleiner Unfug (`pet.mischief`) hat oberste Priorität → 1-Tipp sanft ermahnen!
     if (pet.mischief && this.time <= (pet.mischief.expiresAt ?? Infinity)) {
       const scoldRes = this.scoldPet(pet.id);
@@ -15342,7 +15477,7 @@ export class WorldSim {
       return { ok: true, coins: 0, prevDirt, litterDirt: 0 };
     }
     this.litterDirt = 0;
-    const reward = 5;
+    const reward = 8;
     this.coins += reward;
 
     const [lx, ly, lz] = LITTER_POS;
@@ -15388,6 +15523,14 @@ export class WorldSim {
     const pet = this.getPetById(petId);
     if (!pet) return { ok: false, reason: 'pet_not_found' };
     if (pet.state === 'carried') return { ok: false, reason: 'pet_carried' };
+
+    // Direktes Antippen/Streicheln des versteckten Tieres löst das Versteckspiel jubelnd auf!
+    if (this.activeHideAndSeek && this.activeHideAndSeek.petId === pet.id) {
+      const found = this.tryFindHiddenPet(pet.x, pet.y, pet.z, pet.room, pet.id);
+      if (found?.ok) {
+        return { ok: true, pet, state: pet.state, hideAndSeekFound: found };
+      }
+    }
 
     const safeDt = clamp(Number.isFinite(dt) ? dt : 0.016, 0.005, 0.25);
     const power = clamp(Number.isFinite(intensity) ? intensity : 1.0, 0.2, 3.0);
@@ -16205,12 +16348,15 @@ export class WorldSim {
       };
     }
 
+    const isWinter = this.season === 'winter';
     const previewMessages = {
-      bakery: '🥐 Bäcker Bruno macht sich mit einer ofenfrischen Überraschung auf den Weg!',
-      iceCream: '🍨 Eis-Bella macht sich mit einer kühlen Eis-Überraschung auf den Weg!',
-      florist: '🌷 Blumen-Liesl macht sich mit einem bunten Blumen-Gruß auf den Weg!'
+      bakery: 'Bäcker Bruno macht sich mit einer ofenfrischen Überraschung auf den Weg!',
+      iceCream: isWinter
+        ? 'Eis-Bella macht sich mit warmen Winter-Waffeln & Schneeball-Eis auf den Weg!'
+        : 'Eis-Bella macht sich mit einer kühlen Eis-Überraschung auf den Weg!',
+      florist: 'Blumen-Liesl macht sich mit einem bunten Blumen-Gruß auf den Weg!'
     };
-    const message = previewMessages[res.shopId] || `${res.icon} ${res.senderName} macht sich mit einer Überraschung auf den Weg!`;
+    const message = previewMessages[res.shopId] || `${res.senderName} macht sich mit einer Überraschung auf den Weg!`;
 
     this._addJournal(res.icon || '✨', message);
     this.emit('neighborhoodShopDeliveryStarted', {
@@ -16256,14 +16402,22 @@ export class WorldSim {
       },
       iceCream: {
         senderName: info.senderName || 'Eis-Bella',
-        icon: '🍨',
-        title: 'Sommer-Tier-Eisbecher!',
-        subtitle: 'Eis-Bella bringt eine kühle Schleck-Überraschung für alle!',
+        icon: this.season === 'winter' ? '🧇' : '🍨',
+        title: this.season === 'winter'
+          ? 'Winter-Waffel & Schneeball-Eis!'
+          : (this.season === 'autumn'
+            ? 'Herbst-Kürbis-Eisbecher!'
+            : (this.season === 'spring' ? 'Frühlings-Beeren-Eisbecher!' : 'Sommer-Tier-Eisbecher!')),
+        subtitle: this.season === 'winter'
+          ? 'Eis-Bella bringt duftende Winter-Waffeln & Schneeball-Eis für alle!'
+          : 'Eis-Bella bringt eine kühle Schleck-Überraschung für alle!',
         rewardCoins: 6,
         rewardBells: 0,
         treatsToSpawn: 0,
         accent: '#7cc8f8',
-        petThought: '🍨 Ooh, kühles leckeres Tier-Eis!'
+        petThought: this.season === 'winter'
+          ? '🧇 Mmmh, warme Waffel & Schneeball-Eis!'
+          : '🍨 Ooh, kühles leckeres Tier-Eis!'
       },
       florist: {
         senderName: info.senderName || 'Blumen-Liesl',
@@ -16572,19 +16726,138 @@ export class WorldSim {
     this._addJournal('🐾', `Willkommen, ${newPet.name}! Ein neuer Mitbewohner ist eingezogen.`);
     this.emit('petAdopted', { pet: newPet, cost: def.cost });
     this.emit('particles', { kind: 'hearts', x: newPet.x, y: newPet.y + 0.6, z: newPet.z, count: 14 });
+    this._ensurePhotoCommission();
     this.checkMusicUnlocks();
     this.checkAllStickers();
     this.checkStoryChapters();
+    this.checkHouseLevelUp();
     this.emit('stateChanged', { reason: 'petAdopted', petId: newPet.id });
     this.save();
     return { ok: true, pet: newPet, cost: def.cost };
   }
 
-  isFurnitureSpotClear(room, x, z) {
-    if (!room || !Number.isFinite(x) || !Number.isFinite(z)) {
+  getRoomCapacityInfo(roomId) {
+    const roomDef = ROOMS[roomId] || null;
+    const max = ROOM_FURNITURE_CAP[roomId] ?? 6;
+    const walkableMax = ROOM_WALKABLE_CAP;
+    let used = 0;
+    let walkableCount = 0;
+    for (const f of this.furniture) {
+      if (!f || f.room !== roomId) continue;
+      if (SHOP_ITEM_MAP.get(f.itemId)?.walkable) {
+        walkableCount++;
+      } else {
+        used++;
+      }
+    }
+    return {
+      used,
+      max,
+      isFull: used >= max,
+      walkableCount,
+      walkableMax,
+      roomName: roomDef?.name || roomId
+    };
+  }
+
+  getStoredFurnitureCount(itemId) {
+    if (!itemId || !this.furnitureStorage) return 0;
+    const n = Number(this.furnitureStorage[itemId]);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+
+  getTotalStoredFurnitureCount() {
+    if (!this.furnitureStorage) return 0;
+    let total = 0;
+    for (const val of Object.values(this.furnitureStorage)) {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) total += Math.floor(n);
+    }
+    return total;
+  }
+
+  storeFurniture(furnUid) {
+    const idx = this.furniture.findIndex((f) => f.uid === furnUid);
+    if (idx === -1) return { ok: false, reason: 'not_found' };
+
+    const furn = this.furniture.splice(idx, 1)[0];
+    // Belegte Tiere sauber freigeben (auch falls auf elevatedSpot des Möbels!)
+    for (const pet of this.pets) {
+      if (
+        pet.id === furn.occupant ||
+        pet.onFurnitureUid === furn.uid ||
+        pet.elevatedSpot?.furnUid === furn.uid
+      ) {
+        this._clearElevationRef(pet);
+        pet.onFurnitureUid = null;
+        pet.y = getFloorHeightAt(pet.room, pet.x, pet.z, null);
+        pet.state = 'idle';
+        pet.stateTimer = 1.0;
+      }
+    }
+    furn.occupant = null;
+
+    if (!this.furnitureStorage || typeof this.furnitureStorage !== 'object') {
+      this.furnitureStorage = {};
+    }
+    const nextCount = this.getStoredFurnitureCount(furn.itemId) + 1;
+    this.furnitureStorage[furn.itemId] = nextCount;
+    const item = SHOP_ITEM_MAP.get(furn.itemId);
+    const name = item?.name || furn.itemId;
+
+    this._addJournal('📦', `${name} kostenlos ins Möbel-Lager geräumt (${nextCount}x im Lager).`);
+    this.emit('furnitureChanged', { action: 'store', furniture: furn, itemId: furn.itemId, count: nextCount });
+    this.emit('stateChanged', { reason: 'furnitureStored', itemId: furn.itemId, count: nextCount });
+    this.save();
+    return { ok: true, itemId: furn.itemId, name, count: nextCount };
+  }
+
+  isFurnitureSpotClear(room, x, z, itemId = null, ignoreUid = null) {
+    if (!room || !ROOMS[room] || !Number.isFinite(x) || !Number.isFinite(z)) {
       return { ok: false, reason: 'invalid_pos' };
     }
-    // Schutz-Zonen für Treppen-Ein-/Ausstiege & Türdurchgänge, damit Tiere niemals ausgesperrt werden!
+    const roomDef = ROOMS[room];
+    const bounds = roomDef.bounds;
+    const item = itemId ? SHOP_ITEM_MAP.get(itemId) : null;
+    const isWalkable = Boolean(item?.walkable);
+    const itemRadius = item?.radius ?? 0.68;
+
+    // 1. Raumgrenzen einhalten
+    const pad = isWalkable ? 0.35 : 0.45;
+    if (
+      x < bounds.minX + pad ||
+      x > bounds.maxX - pad ||
+      z < bounds.minZ + pad ||
+      z > bounds.maxZ - pad
+    ) {
+      return { ok: false, reason: 'out_of_bounds' };
+    }
+
+    // Garten-Teich für ALLE Möbel (auch Teppiche!) freihalten
+    if (room === 'garden' && distXZ(x, z, POND_CENTER.x, POND_CENTER.z) < POND_RADIUS + (isWalkable ? 0.55 : itemRadius + 0.35)) {
+      return { ok: false, reason: 'pond_blocked' };
+    }
+
+    // Begehbare Teppiche (`walkable: true`): dürfen über Laufwege & Tür-Zugänge liegen,
+    // nur nicht direkt auf einem anderen begehbaren Teppich im selben Raum!
+    if (isWalkable) {
+      for (const other of this.furniture) {
+        if (!other || other.room !== room || other.uid === ignoreUid) continue;
+        const otherItem = SHOP_ITEM_MAP.get(other.itemId);
+        if (!otherItem?.walkable) continue;
+        const otherRadius = otherItem.radius ?? 0.9;
+        if (distXZ(x, z, other.x, other.z) < (itemRadius + otherRadius) * 0.72) {
+          return {
+            ok: false,
+            reason: 'rug_overlap',
+            message: '🧶 Hier liegt schon ein Teppich – lege ihn ein kleines Stück daneben!'
+          };
+        }
+      }
+      return { ok: true, reason: null };
+    }
+
+    // 2. Solide Möbel: Schutz-Zonen für Treppen-Ein-/Ausstiege & Türdurchgänge
     const zones = {
       living: [
         { minX: -3.25, maxX: -1.15, minZ: -2.65, maxZ: -0.05, reason: 'stairs_blocked' },
@@ -16611,12 +16884,65 @@ export class WorldSim {
         return { ok: false, reason: zBox.reason };
       }
     }
+
+    // 3. Türen / Portale (`WORLD_PORTALS`) auf gleicher Etage freihalten
+    const floorY = roomDef.floorY ?? 0;
+    for (const portal of Object.values(WORLD_PORTALS)) {
+      if (!portal || Math.abs((portal.y ?? 0) - floorY) > 1.2) continue;
+      if (distXZ(x, z, portal.x, portal.z) < itemRadius + 0.75) {
+        return { ok: false, reason: 'doorway_blocked' };
+      }
+    }
+
+    // 4. Treppen-Zugänge (`STAIR_SPINE`, `STAIR_SPINE_UPPER`) freihalten
+    for (const wp of [...STAIR_SPINE, ...STAIR_SPINE_UPPER]) {
+      if (wp.room !== room) continue;
+      if (distXZ(x, z, wp.x, wp.z) < itemRadius + 0.72) {
+        return { ok: false, reason: 'stairs_blocked' };
+      }
+    }
+
+    // 5. Futter-/Wassernäpfe & Katzenklo in der Küche freihalten
+    if (room === 'kitchen') {
+      const foodPos = this.bowlPositions?.food || BOWL_POSITIONS.food;
+      const waterPos = this.bowlPositions?.water || BOWL_POSITIONS.water;
+      const litterPos = this.litterPosition || LITTER_POS;
+      if (
+        distXZ(x, z, foodPos[0], foodPos[2]) < itemRadius + 0.72 ||
+        distXZ(x, z, waterPos[0], waterPos[2]) < itemRadius + 0.72 ||
+        distXZ(x, z, litterPos[0], litterPos[2]) < itemRadius + 0.72
+      ) {
+        return { ok: false, reason: 'bowl_or_litter_blocked' };
+      }
+    }
+
+    // 6. Statische Haus-Hindernisse (Couch, Regale, Küchenzeile, Kräutertisch, Himmelbett, etc.) freihalten
+    if (getPointStaticClearance(room, x, z, itemRadius * 0.82, { ignoreStairs: false }) < 0.04) {
+      return { ok: false, reason: 'obstacle_blocked' };
+    }
+
+    // 7. Mindest-Durchgangslücke (>= 0.72 m) zu allen anderen soliden Möbeln im Raum!
+    for (const other of this.furniture) {
+      if (!other || other.room !== room || other.uid === ignoreUid) continue;
+      const otherItem = SHOP_ITEM_MAP.get(other.itemId);
+      if (otherItem?.walkable) continue;
+      const otherRadius = otherItem?.radius ?? 0.68;
+      const minCenterDist = itemRadius + otherRadius + SOLID_FURNITURE_PASSAGE_GAP;
+      if (distXZ(x, z, other.x, other.z) < minCenterDist) {
+        return {
+          ok: false,
+          reason: 'too_close_furniture',
+          message: '🐾 Lass mindestens 0,72 m Laufweg zwischen soliden Möbeln, damit alle Tiere durchpassen!'
+        };
+      }
+    }
+
     return { ok: true, reason: null };
   }
 
-  _nudgeFurnitureOutOfKeepClear(room, x, z) {
+  _nudgeFurnitureOutOfKeepClear(room, x, z, itemId = null, ignoreUid = null) {
     const base = this.clampToRoom(room, x, z, 0.55);
-    if (this.isFurnitureSpotClear(room, base.x, base.z).ok) {
+    if (this.isFurnitureSpotClear(room, base.x, base.z, itemId, ignoreUid).ok) {
       return base;
     }
     // Suche spiralförmig nach dem nächstgelegenen freien Platz im selben Raum
@@ -16624,7 +16950,7 @@ export class WorldSim {
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const cand = this.clampToRoom(room, base.x + Math.cos(a) * r, base.z + Math.sin(a) * r, 0.55);
-        if (this.isFurnitureSpotClear(room, cand.x, cand.z).ok) {
+        if (this.isFurnitureSpotClear(room, cand.x, cand.z, itemId, ignoreUid).ok) {
           return cand;
         }
       }
@@ -16632,9 +16958,13 @@ export class WorldSim {
     const center = ROOMS[room]?.center;
     if (center) {
       const cPos = this.clampToRoom(room, center.x, center.z + 0.8, 0.55);
-      if (this.isFurnitureSpotClear(room, cPos.x, cPos.z).ok) return cPos;
+      if (this.isFurnitureSpotClear(room, cPos.x, cPos.z, itemId, ignoreUid).ok) return cPos;
     }
     return base;
+  }
+
+  placeFurniture(itemId, room, x, z, rot = 0) {
+    return this.buyAndPlaceFurniture(itemId, room, x, z, rot);
   }
 
   buyAndPlaceFurniture(itemId, room, x, z, rot = 0) {
@@ -16653,22 +16983,49 @@ export class WorldSim {
       return { ok: false, reason: 'room_not_allowed' };
     }
 
-    const pos = this.clampToRoom(room, x, z, 0.55);
-    const spotCheck = this.isFurnitureSpotClear(room, pos.x, pos.z);
+    // Raum-Kapazität prüfen (begehbare Teppiche zählen NICHT gegen die solide Kapazität, max. 2 pro Raum!)
+    const capInfo = this.getRoomCapacityInfo(room);
+    if (!item.walkable && capInfo.isFull) {
+      return {
+        ok: false,
+        reason: 'room_full',
+        capacity: capInfo,
+        message: `🛋️ In ${capInfo.roomName} ist es schon herrlich gemütlich voll (${capInfo.used}/${capInfo.max})! Lagere ein Möbelstück kostenlos 📦 ein oder stelle es in einem anderen Zimmer auf.`
+      };
+    }
+    if (item.walkable && capInfo.walkableCount >= capInfo.walkableMax) {
+      return {
+        ok: false,
+        reason: 'walkable_full',
+        capacity: capInfo,
+        message: `🧶 In ${capInfo.roomName} liegen bereits ${capInfo.walkableCount}/${capInfo.walkableMax} Teppiche! Lagere einen Teppich kostenlos 📦 ein oder wähle ein anderes Zimmer.`
+      };
+    }
+
+    const pos = this.clampToRoom(room, x, z, item.walkable ? 0.4 : 0.55);
+    const spotCheck = this.isFurnitureSpotClear(room, pos.x, pos.z, itemId);
     if (!spotCheck.ok) {
-      return { ok: false, reason: spotCheck.reason };
+      return { ok: false, reason: spotCheck.reason, message: spotCheck.message || null };
     }
 
+    const storedCount = this.getStoredFurnitureCount(itemId);
+    const fromStorage = storedCount > 0;
     const currency = item.currency === 'bells' ? 'bells' : 'coins';
-    if (currency === 'bells' && this.bells < item.price) {
-      return { ok: false, reason: 'insufficient_bells' };
-    }
-    if (currency === 'coins' && this.coins < item.price) {
-      return { ok: false, reason: 'insufficient_coins' };
-    }
 
-    if (currency === 'bells') this.bells -= item.price;
-    else this.coins -= item.price;
+    if (fromStorage) {
+      const nextStored = storedCount - 1;
+      if (nextStored <= 0) delete this.furnitureStorage[itemId];
+      else this.furnitureStorage[itemId] = nextStored;
+    } else {
+      if (currency === 'bells' && this.bells < item.price) {
+        return { ok: false, reason: 'insufficient_bells' };
+      }
+      if (currency === 'coins' && this.coins < item.price) {
+        return { ok: false, reason: 'insufficient_coins' };
+      }
+      if (currency === 'bells') this.bells -= item.price;
+      else this.coins -= item.price;
+    }
 
     const furn = {
       uid: uid('furn'),
@@ -16681,26 +17038,267 @@ export class WorldSim {
     };
     this.furniture.push(furn);
 
-    let alerted = 0;
-    for (const pet of this.pets) {
-      if (alerted >= 2) break;
-      if (pet.state === 'petted' || pet.state === 'belly' || pet.state === 'stairs' || pet.state === 'jump') continue;
-      if (pet.mind.hasQuirk('explorer') || pet.room === room || pet.mind.interest(item.topic, this.time) > 0.85) {
-        this._setThought(pet, '✨', `Oh, neu: ${item.name}!`, 4.2);
-        pet._decideCooldown = 0.08;
-        pet.stateTimer = Math.min(pet.stateTimer, 0.3);
-        alerted++;
-      }
-    }
+    // Wache Tiere im Raum (und Nachbarraum gleicher Etage) kommen neugierig zum Begutachten!
+    this._triggerNewFurnitureApproval(furn);
 
     this.recordQuestEvent('decorate', 1);
-    this._addJournal(item.icon, `${item.name} wurde in ${ROOMS[room].name} aufgestellt!`);
-    this.emit('furnitureChanged', { action: 'add', furniture: furn });
+    const storageNote = fromStorage ? ' (kostenlos aus dem Lager 📦)' : '';
+    this._addJournal(item.icon, `${item.name} wurde in ${ROOMS[room].name} aufgestellt${storageNote}!`);
+    this.emit('furnitureChanged', { action: 'add', furniture: furn, fromStorage });
     this.emit('particles', { kind: 'sparkle', x: furn.x, y: ROOMS[room].floorY + 0.5, z: furn.z, count: 12 });
     this.checkMusicUnlocks();
-    this.emit('stateChanged', { reason: 'furnitureAdded' });
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', { reason: 'furnitureAdded', fromStorage });
     this.save();
-    return { ok: true, furniture: furn };
+    return {
+      ok: true,
+      furniture: furn,
+      fromStorage,
+      cost: fromStorage ? 0 : item.price,
+      currency
+    };
+  }
+
+  _triggerNewFurnitureApproval(furn) {
+    if (!furn) return [];
+    const item = SHOP_ITEM_MAP.get(furn.itemId);
+    if (!item) return [];
+    const furnFloorY = ROOMS[furn.room]?.floorY ?? 0;
+    const adjacentSameFloor = new Set(
+      (ROOM_GRAPH[furn.room] || []).filter(
+        (rId) => this.unlockedRooms.has(rId) && Math.abs((ROOMS[rId]?.floorY ?? 0) - furnFloorY) < 0.5
+      )
+    );
+
+    const busyStates = new Set([
+      'sleep',
+      'carried',
+      'petted',
+      'belly',
+      'stairs',
+      'jump',
+      'hiding',
+      'pawWarning',
+      'trickSit',
+      'trickPaw',
+      'trickSpin',
+      'trickBow',
+      'trickJump',
+      'trickRoll'
+    ]);
+
+    const candidates = this.pets
+      .filter((pet) => {
+        if (!pet || busyStates.has(pet.state) || this._isRoboVacRider(pet)) return false;
+        return pet.room === furn.room || adjacentSameFloor.has(pet.room);
+      })
+      .sort((a, b) => {
+        const aSame = a.room === furn.room ? 0 : 1;
+        const bSame = b.room === furn.room ? 0 : 1;
+        if (aSame !== bSame) return aSame - bSame;
+        const aExp = a.mind.hasQuirk('explorer') ? 1 : 0;
+        const bExp = b.mind.hasQuirk('explorer') ? 1 : 0;
+        if (aExp !== bExp) return bExp - aExp;
+        return distXZ(a.x, a.z, furn.x, furn.z) - distXZ(b.x, b.z, furn.x, furn.z);
+      })
+      .slice(0, 2);
+
+    for (let i = 0; i < candidates.length; i++) {
+      const pet = candidates[i];
+      const boldness =
+        typeof pet.mind?.traits?.boldness === 'number'
+          ? pet.mind.traits.boldness
+          : -(pet.mind?.traits?.caution || 0);
+      const isShy = boldness < -0.2;
+      const petRadius = SPECIES[pet.species]?.size ?? 0.45;
+      const baseAngle = Math.atan2(pet.z - furn.z, pet.x - furn.x) + (i === 0 ? 0 : 0.75);
+      const standDist = item.walkable ? 0.35 : (item.radius || 0.7) + petRadius * 0.58 + 0.36;
+      const ignoreSet = new Set([furn.uid]);
+      let targetPos = null;
+      let bestMargin = -Infinity;
+      for (let step = 0; step < 8; step++) {
+        const ang = baseAngle + (step / 8) * Math.PI * 2;
+        const cand = this.clampToRoom(
+          furn.room,
+          furn.x + Math.cos(ang) * standDist,
+          furn.z + Math.sin(ang) * standDist,
+          0.35
+        );
+        const margin = this._getPointFurnitureClearance(furn.room, cand.x, cand.z, petRadius, ignoreSet);
+        if (margin >= 0.04) {
+          targetPos = cand;
+          break;
+        }
+        if (margin > bestMargin) {
+          bestMargin = margin;
+          targetPos = cand;
+        }
+      }
+      if (!targetPos || bestMargin < 0.04) {
+        const rawX = targetPos ? targetPos.x : furn.x + Math.cos(baseAngle) * standDist;
+        const rawZ = targetPos ? targetPos.z : furn.z + Math.sin(baseAngle) * standDist;
+        targetPos = this._clampSafeFloorWithFurniture(furn.room, rawX, rawZ, petRadius, 0.32, { ignoreFurnUids: ignoreSet });
+      }
+
+      pet.yaw = Math.atan2(furn.x - pet.x, furn.z - pet.z);
+      pet.actionLabel = isShy
+        ? `Nähert sich vorsichtig ${item.name}`
+        : `Begutachtet neugierig ${item.name}`;
+      pet.reason = `Entdeckt das neu aufgestellte Möbelstück (${item.name})`;
+      this._setThought(
+        pet,
+        isShy ? '👀' : '✨',
+        isShy ? 'Erstmal ganz vorsichtig beschnuppern…' : `Oh, neu: ${item.name}!`,
+        4.4
+      );
+      this._sendPetTo(
+        pet,
+        furn.room,
+        targetPos.x,
+        targetPos.z,
+        isShy ? 'stalk' : 'walk',
+        { type: 'approveFurniture', furnUid: furn.uid }
+      );
+    }
+    return candidates;
+  }
+
+  _finishFurnitureApproval(pet, furn) {
+    if (!pet || !furn) return null;
+    const item = SHOP_ITEM_MAP.get(furn.itemId);
+    const itemName = item?.name || furn.itemId;
+    const favSet = SPECIES_FAVORITE_FURNITURE[pet.species] || new Set();
+    const loved = favSet.has(furn.itemId);
+    const boldness =
+      typeof pet.mind?.traits?.boldness === 'number'
+        ? pet.mind.traits.boldness
+        : -(pet.mind?.traits?.caution || 0);
+    const isShy = boldness < -0.2;
+
+    pet.yaw = Math.atan2(furn.x - pet.x, furn.z - pet.z);
+
+    let message = '';
+    let thoughtIcon = '✨';
+
+    if (loved) {
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.14, 0.16, 1.0);
+      pet.mind.addBond(2.0);
+      pet.mind.learn(item?.topic || 'explore', 0.85, this.time);
+
+      if (isShy) {
+        thoughtIcon = '👀';
+        message =
+          pet.species === 'cat' && furn.itemId === 'cardboardBox'
+            ? '👀 Erstmal ganz vorsichtig beschnuppern… Oh! Ein Karton!! Meins!!'
+            : `👀 Erstmal ganz vorsichtig beschnuppern… Oh, ${itemName} ist ja wunderbar!`;
+      } else if (pet.species === 'cat') {
+        thoughtIcon = '😻';
+        message =
+          furn.itemId === 'cardboardBox'
+            ? '😻 Ooooh, ein neuer Karton!! Meins!!'
+            : furn.itemId === 'scratchTower'
+              ? '😻 Ein neuer Kratzbaum! Gleich ganz nach oben!!'
+              : `😻 Schnurr! ${itemName} ist perfekt für mich!`;
+      } else if (pet.species === 'dog') {
+        thoughtIcon = '🐶';
+        message = '🐶 Wuff! Mein neues Lieblingsplätzchen!';
+      } else if (pet.species === 'rabbit') {
+        thoughtIcon = '🐰';
+        message =
+          furn.itemId === 'pottedPlant' || furn.itemId === 'catPlant'
+            ? '🐰 Schnupper, schnupper… Oh, wie herrlich frisch!'
+            : '🐰 Hoppla! Wie kuschelig – genau mein Geschmack!';
+      } else if (pet.species === 'hamster') {
+        thoughtIcon = '🐹';
+        message =
+          furn.itemId === 'hamsterWheel'
+            ? '🐹 Juhu!! Ein Laufrad! Vollgas voraus!'
+            : '🐹 Quietsch! Das perfekte neue Versteck!';
+      } else if (pet.species === 'bird') {
+        thoughtIcon = '🐦';
+        message = '🐦 Tschilp! Mein neuer Lieblings-Aussichtsplatz!';
+      } else {
+        thoughtIcon = '💛';
+        message = `💛 Ooooh, ${itemName}!! Genau mein Ding!`;
+      }
+
+      this._setThought(pet, thoughtIcon, message, 5.2);
+      this.emit('particles', { kind: 'hearts', x: pet.x, y: pet.y + 0.55, z: pet.z, count: 6 });
+      pet.jumpY = 0.24;
+      pet.squash = 1.16;
+
+      // Falls nutzbar & frei, probiert das Tier das geliebte Möbelstück gleich begeistert aus!
+      if (!furn.occupant && !item?.walkable && ['cardboardBox', 'scratchTower', 'tunnel', 'hamsterWheel', 'birdPerch', 'pottedPlant'].includes(furn.itemId)) {
+        furn.occupant = pet.id;
+        pet.onFurnitureUid = furn.uid;
+        pet.state = 'playObject';
+        pet.stateTimer = randRange(8.5, 13.5);
+        pet.actionLabel = `Probiert begeistert ${itemName} aus!`;
+        pet.reason = `Liebt das neue Möbelstück (${itemName})`;
+        pet._activeAction = {
+          type: 'finishFurniture',
+          topic: item?.topic || 'explore',
+          itemId: furn.itemId,
+          furnUid: furn.uid
+        };
+      } else if (item?.walkable || SLEEP_FURNITURE_IDS.has(furn.itemId)) {
+        if (!item?.walkable && !furn.occupant) {
+          furn.occupant = pet.id;
+          pet.onFurnitureUid = furn.uid;
+        }
+        pet.state = 'sit';
+        pet.stateTimer = randRange(5.5, 8.5);
+        pet.actionLabel = `Macht es sich bei ${itemName} gemütlich!`;
+        pet.reason = `Genießt das neue Lieblingsplätzchen (${itemName})`;
+      } else {
+        pet.state = 'idle';
+        pet.stateTimer = 3.5;
+        pet.actionLabel = `Freut sich riesig über ${itemName}!`;
+      }
+    } else {
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.05, 0.16, 1.0);
+      pet.mind.learn('explore', 0.55, this.time);
+
+      if (isShy) {
+        thoughtIcon = '👀';
+        message = '👀 Erstmal ganz vorsichtig beschnuppern… ah, ganz harmlos!';
+      } else if (furn.itemId === 'scratchTower') {
+        thoughtIcon = '🤔';
+        message = '🤔 Spannend – wohl eher was für die Katzen!';
+      } else if (furn.itemId === 'hamsterWheel') {
+        thoughtIcon = '🤔';
+        message = '🤔 Winziges Rädchen – wohl eher was für Hamster!';
+      } else if (furn.itemId === 'birdPerch') {
+        thoughtIcon = '🤔';
+        message = '🤔 Ziemlich wackelig – wohl eher was für die Vögel!';
+      } else {
+        thoughtIcon = '🤔';
+        message = `🤔 Spannend – mal neugierig ${itemName} beschnuppern!`;
+      }
+
+      this._setThought(pet, thoughtIcon, message, 4.6);
+      pet.state = 'sniffTrail';
+      pet.stateTimer = 3.2;
+      pet.actionLabel = `Beschnuppert neugierig ${itemName}`;
+      pet.reason = `Begutachtet ${itemName} mit neugierigem Näschen`;
+    }
+
+    this._addPetLog(pet, thoughtIcon, `Begutachtete ${itemName}: ${loved ? 'Sofort verliebt!' : 'Neugierig beschnuppert.'}`);
+    this._syncPetExpression(pet);
+
+    const payload = {
+      petId: pet.id,
+      petName: pet.name,
+      species: pet.species,
+      itemId: furn.itemId,
+      itemName,
+      loved,
+      isShy,
+      message
+    };
+    this.emit('furnitureApproved', payload);
+    this.emit('stateChanged', { reason: 'furnitureApproved', petId: pet.id, itemId: furn.itemId, loved });
+    return payload;
   }
 
   moveFurniture(furnUid, room, x, z, rot) {
@@ -16721,6 +17319,33 @@ export class WorldSim {
       return { ok: false, reason: 'room_not_allowed' };
     }
 
+    // Beim Raum-Wechsel Kapazität des Zielraums prüfen!
+    if (targetRoom !== furn.room) {
+      const capInfo = this.getRoomCapacityInfo(targetRoom);
+      if (!item?.walkable && capInfo.isFull) {
+        return {
+          ok: false,
+          reason: 'room_full',
+          capacity: capInfo,
+          message: `🛋️ In ${capInfo.roomName} ist es schon herrlich gemütlich voll (${capInfo.used}/${capInfo.max})! Lagere ein Möbelstück kostenlos 📦 ein oder stelle es in einem anderen Zimmer auf.`
+        };
+      }
+      if (item?.walkable && capInfo.walkableCount >= capInfo.walkableMax) {
+        return {
+          ok: false,
+          reason: 'walkable_full',
+          capacity: capInfo,
+          message: `🧶 In ${capInfo.roomName} liegen bereits ${capInfo.walkableCount}/${capInfo.walkableMax} Teppiche! Lagere einen Teppich kostenlos 📦 ein oder wähle ein anderes Zimmer.`
+        };
+      }
+    }
+
+    const pos = this.clampToRoom(targetRoom, x, z, item?.walkable ? 0.4 : 0.55);
+    const spotCheck = this.isFurnitureSpotClear(targetRoom, pos.x, pos.z, furn.itemId, furn.uid);
+    if (!spotCheck.ok) {
+      return { ok: false, reason: spotCheck.reason, message: spotCheck.message || null };
+    }
+
     if (furn.occupant) {
       const occ = this.getPetById(furn.occupant);
       if (occ) {
@@ -16733,11 +17358,6 @@ export class WorldSim {
       furn.occupant = null;
     }
 
-    const pos = this.clampToRoom(targetRoom, x, z, 0.55);
-    const spotCheck = this.isFurnitureSpotClear(targetRoom, pos.x, pos.z);
-    if (!spotCheck.ok) {
-      return { ok: false, reason: spotCheck.reason };
-    }
     furn.room = targetRoom;
     furn.x = pos.x;
     furn.z = pos.z;
@@ -17073,9 +17693,11 @@ export class WorldSim {
     } else if (roomId === 'loft') {
       this.unlockMoment('loft_pioneer');
     }
+    this._ensurePhotoCommission();
     this.checkStoryChapters();
     this.checkMusicUnlocks();
     this.checkAllStickers();
+    this.checkHouseLevelUp();
     this.emit('stateChanged', { reason: 'roomUnlocked', roomId, unlockedRooms: [...this.unlockedRooms] });
     this.save();
     return { ok: true, roomId, room, unlockedRooms: [...this.unlockedRooms] };
@@ -18928,6 +19550,302 @@ export class WorldSim {
     };
   }
 
+  getProgressSummary() {
+    return this.getHouseProgress();
+  }
+
+  checkHouseLevelUp({ silent = false } = {}) {
+    const prog = this.getProgressSummary();
+    const currentLvl = prog?.level || 1;
+    const prevLvl = Math.max(1, Math.floor(this._claimedHouseLevel || 1));
+    if (currentLvl <= prevLvl) return null;
+
+    let lastGift = null;
+    for (let lvl = prevLvl + 1; lvl <= currentLvl; lvl++) {
+      this._claimedHouseLevel = lvl;
+      if (silent) continue;
+
+      const giftCfg = HOUSE_LEVEL_GIFTS[lvl] || { coins: 50, bells: 1, bonusAccessory: null };
+      const lvlDef = HOUSE_LEVELS.find((l) => l.level === lvl) || prog;
+      const coins = giftCfg.coins || 0;
+      const bells = giftCfg.bells || 0;
+      let bonusAccessory = null;
+
+      if (coins > 0) this.coins += coins;
+      if (bells > 0) this.bells += bells;
+      if (giftCfg.bonusAccessory) {
+        if (!this.ownedAccessories.has(giftCfg.bonusAccessory)) {
+          this.ownedAccessories.add(giftCfg.bonusAccessory);
+        }
+        bonusAccessory = giftCfg.bonusAccessory;
+      }
+
+      const accMeta = bonusAccessory ? (PET_ACCESSORY_MAP.get(bonusAccessory) || SHOP_ITEM_MAP.get(bonusAccessory)) : null;
+      const accLabel = accMeta ? ` + Gratis-Accessoire ${accMeta.icon || '🎀'} ${accMeta.name}` : '';
+      this._addJournal(
+        lvlDef.icon || '🌟',
+        `Haus-Stufe ${lvl} („${lvlDef.title}“) erreicht! Geschenk: +${coins} 🪙 +${bells} 🔔${accLabel}!`
+      );
+      this.emit('coinGain', {
+        amount: coins,
+        bells,
+        reason: `Haus-Stufe ${lvl}: ${lvlDef.title}`
+      });
+      lastGift = {
+        level: lvl,
+        title: lvlDef.title,
+        icon: lvlDef.icon || '🌟',
+        coins,
+        bells,
+        bonusAccessory
+      };
+      this.emit('houseLevelGift', lastGift);
+      this.emit('houseLevelUp', lastGift);
+    }
+
+    if (lastGift) {
+      this.emit('stateChanged', { reason: 'houseLevelGift', level: lastGift.level });
+      this.save();
+    }
+    return lastGift;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Versteckspiel-Mini-Loop („Wo hat sich [Tier] versteckt?“)
+  // ---------------------------------------------------------------------------
+  startHideAndSeek(petId = null) {
+    if (this.activeHideAndSeek) {
+      return { ok: false, reason: 'already_active', hideAndSeek: this.activeHideAndSeek };
+    }
+
+    const unlockedSpots = (HIDE_SPOTS || []).filter((s) => this.unlockedRooms.has(s.room));
+    if (unlockedSpots.length === 0) {
+      return { ok: false, reason: 'no_spots' };
+    }
+
+    const ineligibleStates = new Set(['sleep', 'carried', 'petted', 'belly', 'stairs', 'jump', 'hiding']);
+    let pet = null;
+    if (petId) {
+      const candidate = this.getPetById(petId);
+      if (candidate && candidate.state !== 'carried') {
+        pet = candidate;
+      }
+    } else {
+      const awake = this.pets.filter((p) => p && !ineligibleStates.has(p.state) && !this._isRoboVacRider(p));
+      pet = pickRandom(awake);
+    }
+    if (!pet) {
+      return { ok: false, reason: 'no_pet_available' };
+    }
+
+    const petFloorY = ROOMS[pet.room]?.floorY ?? 0;
+    const neighborRooms = new Set(
+      (ROOM_GRAPH[pet.room] || []).filter(
+        (rId) => this.unlockedRooms.has(rId) && Math.abs((ROOMS[rId]?.floorY ?? 0) - petFloorY) < 0.5
+      )
+    );
+    const preferredSpots = unlockedSpots.filter((s) => s.room === pet.room || neighborRooms.has(s.room));
+    const spot = pickRandom(preferredSpots.length > 0 ? preferredSpots : unlockedSpots);
+    if (!spot) {
+      return { ok: false, reason: 'no_spots' };
+    }
+
+    // Tier sauber aus aktuellem Möbel/Weg lösen und ins gemütliche Versteck schicken
+    this._clearElevationRef(pet);
+    this._releaseFurniture(pet);
+    if (this.roboVacState?.riderPetId === pet.id) {
+      this._dismountRoboVacRider(pet, false);
+    }
+    pet.waypoints = [];
+    pet._climbPlan = null;
+    pet._poseGlide = null;
+    pet._jumpData = null;
+    pet._activeAction = null;
+    pet.vx = 0;
+    pet.vz = 0;
+    pet.speed = 0;
+    pet.room = spot.room;
+    pet.x = spot.x;
+    pet.y = spot.y;
+    pet.z = spot.z;
+    pet.state = 'hiding';
+    pet.stateTimer = 95;
+    pet.actionLabel = `Versteckt sich kichernd (${spot.label})`;
+    pet.reason = 'Spielt Versteckspiel – findest du es?';
+    this._setThought(pet, '🙈', 'Psst… findest du mich?', 4.6);
+
+    const hs = {
+      petId: pet.id,
+      petName: pet.name,
+      room: spot.room,
+      spotId: spot.id,
+      label: spot.label,
+      hint: spot.hint,
+      x: spot.x,
+      y: spot.y,
+      z: spot.z,
+      startedAt: this.time,
+      expiresAt: this.time + 95
+    };
+    this.activeHideAndSeek = hs;
+
+    this._addJournal('🙈', `Versteckspiel! ${pet.name} hat sich irgendwo versteckt – ${spot.hint}`);
+    this.emit('hideAndSeekStarted', { ...hs });
+    this.emit('stateChanged', { reason: 'hideAndSeekStarted', petId: pet.id, room: spot.room });
+    return { ok: true, hideAndSeek: hs };
+  }
+
+  tryFindHiddenPet(x, y, z, roomId = null, clickedPetId = null) {
+    if (!this.activeHideAndSeek) {
+      return { ok: false, reason: 'none_active' };
+    }
+    const hs = this.activeHideAndSeek;
+    const pet = this.getPetById(hs.petId);
+
+    const directHit = Boolean(clickedPetId && clickedPetId === hs.petId);
+    let coordHit = false;
+    if (!directHit && Number.isFinite(x) && Number.isFinite(z)) {
+      const sameRoom = !roomId || roomId === hs.room;
+      if (sameRoom) {
+        const dSpot = distXZ(x, z, hs.x, hs.z);
+        const dPet = pet ? distXZ(x, z, pet.x, pet.z) : Infinity;
+        const dyOk = !Number.isFinite(y) || Math.abs(y - hs.y) < 2.2;
+        if (dyOk && Math.min(dSpot, dPet) < 1.65) {
+          coordHit = true;
+        }
+      }
+    }
+
+    if (!directHit && !coordHit) {
+      return { ok: false, reason: 'miss' };
+    }
+
+    this.activeHideAndSeek = null;
+    this._nextHideAndSeekAt = this.time + 210;
+    this.hideAndSeekFoundCount = Math.max(0, Math.floor(this.hideAndSeekFoundCount || 0)) + 1;
+
+    const coins = Math.floor(randRange(26, 43));
+    const bells = this.hideAndSeekFoundCount % 3 === 0 ? 1 : 0;
+    this.coins += coins;
+    if (bells > 0) this.bells += bells;
+
+    if (pet) {
+      const safePos = this._clampSafeFloorWithFurniture(
+        hs.room,
+        hs.x,
+        hs.z,
+        SPECIES[pet.species]?.size ?? 0.45
+      );
+      pet.room = hs.room;
+      pet.x = safePos.x;
+      pet.z = safePos.z;
+      pet.y = getFloorHeightAt(hs.room, safePos.x, safePos.z, null);
+      pet.state = 'binky';
+      pet.stateTimer = 2.4;
+      pet.jumpY = 0.45;
+      pet.squash = 1.24;
+      pet.actionLabel = 'Springt jubelnd aus dem Versteck!';
+      pet.reason = 'Wurde beim Versteckspiel gefunden und freut sich riesig!';
+      pet.mind.addBond(6);
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.16, 0.16, 1.0);
+      pet.mind.play = clamp(pet.mind.play + 0.15, 0.1, 1.0);
+      this._setThought(pet, '🎉', 'Hihi, du hast mich gefunden!! 💕', 5.2);
+      this._addPetLog(pet, '🙈', `Wurde beim Versteckspiel (${hs.label}) gefunden!`);
+      this._syncPetExpression(pet);
+    }
+
+    const result = {
+      ok: true,
+      petId: hs.petId,
+      petName: hs.petName,
+      coins,
+      bells,
+      x: hs.x,
+      y: hs.y,
+      z: hs.z,
+      count: this.hideAndSeekFoundCount
+    };
+
+    this.emit('particles', { kind: 'confetti', x: hs.x, y: hs.y + 0.55, z: hs.z, count: 18 });
+    this.emit('coinGain', {
+      amount: coins,
+      bells,
+      reason: `Versteckspiel mit ${hs.petName}`,
+      x: hs.x,
+      y: hs.y + 0.65,
+      z: hs.z
+    });
+    const bellTxt = bells > 0 ? ` +${bells} 🔔` : '';
+    this._addJournal('🎉', `Gefunden! ${hs.petName} sprang jubelnd hervor (${hs.label})! (+${coins} 🪙${bellTxt})`);
+    this.emit('hideAndSeekFound', result);
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', { reason: 'hideAndSeekFound', petId: hs.petId, count: this.hideAndSeekFoundCount });
+    this.save();
+    return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Nachbarschafts-Foto-Aufträge (`activePhotoCommission`)
+  // ---------------------------------------------------------------------------
+  _getEligiblePhotoCommissions() {
+    return (PHOTO_COMMISSIONS || []).filter((c) => {
+      if (c.requiresRoom && !this.unlockedRooms.has(c.requiresRoom)) return false;
+      if (typeof c.minPets === 'number' && this.pets.length < c.minPets) return false;
+      return true;
+    });
+  }
+
+  _pickNextPhotoCommission(excludeId = null) {
+    const eligible = this._getEligiblePhotoCommissions();
+    if (eligible.length === 0) {
+      this.activePhotoCommission = null;
+      return null;
+    }
+    const pool = excludeId && eligible.length > 1
+      ? eligible.filter((c) => c.id !== excludeId)
+      : eligible;
+    const picked = pickRandom(pool) || eligible[0];
+    this.activePhotoCommission = { ...picked };
+    return this.activePhotoCommission;
+  }
+
+  _ensurePhotoCommission() {
+    const eligible = this._getEligiblePhotoCommissions();
+    if (
+      this.activePhotoCommission &&
+      eligible.some((c) => c.id === this.activePhotoCommission.id)
+    ) {
+      return this.activePhotoCommission;
+    }
+    return this._pickNextPhotoCommission(this.activePhotoCommission?.id || null);
+  }
+
+  _doesPhotoMatchCommission(commission, shotPets, cameraFocusRoom) {
+    if (!commission || !Array.isArray(shotPets) || shotPets.length === 0) return false;
+    switch (commission.checkKind) {
+      case 'happy':
+        return shotPets.some((p) => (p.mind?.happiness ?? 0) >= 0.62);
+      case 'elevated':
+        return shotPets.some(
+          (p) => Boolean(p.elevatedSpot) || p.y > (ROOMS[p.room]?.floorY ?? 0) + 0.22
+        );
+      case 'accessory':
+        return shotPets.some((p) => Boolean(p.accessory));
+      case 'room_kitchen':
+        return shotPets.some((p) => p.room === 'kitchen') || (cameraFocusRoom === 'kitchen' && shotPets.length > 0);
+      case 'room_garden':
+        return shotPets.some((p) => p.room === 'garden') || (cameraFocusRoom === 'garden' && shotPets.length > 0);
+      case 'duo':
+        return shotPets.length >= 2;
+      case 'room_loft':
+        return shotPets.some((p) => p.room === 'loft') || (cameraFocusRoom === 'loft' && shotPets.length > 0);
+      case 'sleep':
+        return shotPets.some((p) => p.state === 'sleep');
+      default:
+        return false;
+    }
+  }
+
   getHouseholdAlerts() {
     const alerts = [];
 
@@ -19353,9 +20271,47 @@ export class WorldSim {
       this.emit('coinGain', { amount: awardedCoins, reason: `Polaroid: ${title}` });
       this.recordQuestEvent('photo', 1);
     }
+
+    // Aktiven Nachbarschafts-Foto-Auftrag prüfen & belohnen!
+    this._ensurePhotoCommission();
+    const activeComm = this.activePhotoCommission;
+    if (activeComm && this._doesPhotoMatchCommission(activeComm, shotPets, cameraFocusRoom)) {
+      photo.commissionTitle = activeComm.title;
+      photo.commissionFrom = activeComm.from;
+      photo.commissionId = activeComm.id;
+      this.completedPhotoCommissions = Math.max(0, Math.floor(this.completedPhotoCommissions || 0)) + 1;
+      const commCoins = activeComm.rewardCoins || 30;
+      const bonusBellEvery3 = this.completedPhotoCommissions % 3 === 0 ? 1 : 0;
+      const commBells = Math.max(activeComm.rewardBells || 0, bonusBellEvery3);
+      this.coins += commCoins;
+      if (commBells > 0) this.bells += commBells;
+
+      const completedCommission = { ...activeComm };
+      this._pickNextPhotoCommission(completedCommission.id);
+
+      this.emit('coinGain', {
+        amount: commCoins,
+        bells: commBells,
+        reason: `Foto-Auftrag: ${completedCommission.title}`
+      });
+      const bellTxt = commBells > 0 ? ` +${commBells} 🔔` : '';
+      this._addJournal(
+        '📸',
+        `Foto-Auftrag von ${completedCommission.from} erfüllt: „${completedCommission.title}“ (+${commCoins} 🪙${bellTxt})!`
+      );
+      this.emit('photoCommissionCompleted', {
+        commission: completedCommission,
+        coins: commCoins,
+        bells: commBells,
+        nextCommission: this.activePhotoCommission,
+        completedCount: this.completedPhotoCommissions
+      });
+    }
+
     this.emit('photoSaved', { photo });
     this._addJournal('📸', `Neues Polaroid geknipst: „${title}“ (${'★'.repeat(stars)})!`);
     this.unlockMoment('first_photo');
+    this.checkHouseLevelUp();
     this.emit('stateChanged', { reason: 'photoSaved' });
     this.save();
     return photo;
@@ -20990,6 +21946,15 @@ export class WorldSim {
         z: Math.round(f.z * 100) / 100,
         rot: Math.round((f.rot || 0) * 100) / 100
       })),
+      furnitureStorage: Object.fromEntries(
+        Object.entries(this.furnitureStorage || {})
+          .filter(([k, v]) => SHOP_ITEM_MAP.has(k) && Number.isFinite(Number(v)) && Number(v) > 0)
+          .map(([k, v]) => [k, Math.floor(Number(v))])
+      ),
+      hideAndSeekFoundCount: Math.max(0, Math.floor(this.hideAndSeekFoundCount || 0)),
+      completedPhotoCommissions: Math.max(0, Math.floor(this.completedPhotoCommissions || 0)),
+      activePhotoCommissionId: this.activePhotoCommission?.id || null,
+      claimedHouseLevel: Math.max(1, Math.floor(this._claimedHouseLevel || 1)),
       ownedAccessories: [...this.ownedAccessories],
       ownedRoomStyles: [...(this.ownedRoomStyles || ['classic'])],
       roomStyles: { ...(this.roomStyles || {}) },
@@ -21291,7 +22256,7 @@ export class WorldSim {
           }
           if (!this.unlockedRooms.has(fRoom)) return null;
           // Auto-Rettung: Möbel, die versehentlich eine Treppe oder Tür blockieren, sanft 1 Schritt beiseite rücken!
-          const pos = this._nudgeFurnitureOutOfKeepClear(fRoom, fx, fz);
+          const pos = this._nudgeFurnitureOutOfKeepClear(fRoom, fx, fz, f.itemId, f.uid);
           return {
             uid: f.uid || uid('furn'),
             itemId: f.itemId,
@@ -21303,6 +22268,18 @@ export class WorldSim {
           };
         })
         .filter(Boolean);
+    }
+
+    // Kostenloses Möbel-Lager sauber wiederherstellen
+    this.furnitureStorage = {};
+    if (data.furnitureStorage && typeof data.furnitureStorage === 'object') {
+      for (const [itemId, rawCount] of Object.entries(data.furnitureStorage)) {
+        const item = SHOP_ITEM_MAP.get(itemId);
+        const cnt = Math.floor(Number(rawCount));
+        if (item && item.category === 'furniture' && Number.isFinite(cnt) && cnt > 0) {
+          this.furnitureStorage[itemId] = cnt;
+        }
+      }
     }
 
     if (Array.isArray(data.pets) && data.pets.length > 0) {
@@ -21494,6 +22471,30 @@ export class WorldSim {
     if (!isStoryV2Save) {
       this.checkStoryChapters({ silent: true });
     }
+
+    // Versteckspiel, Foto-Aufträge & beanspruchte Haus-Stufen-Geschenke wiederherstellen
+    this.activeHideAndSeek = null;
+    this._nextHideAndSeekAt = this.time + 210;
+    this.hideAndSeekFoundCount =
+      typeof data.hideAndSeekFoundCount === 'number' && Number.isFinite(data.hideAndSeekFoundCount)
+        ? Math.max(0, Math.floor(data.hideAndSeekFoundCount))
+        : 0;
+    this.completedPhotoCommissions =
+      typeof data.completedPhotoCommissions === 'number' && Number.isFinite(data.completedPhotoCommissions)
+        ? Math.max(0, Math.floor(data.completedPhotoCommissions))
+        : 0;
+    if (typeof data.activePhotoCommissionId === 'string' && PHOTO_COMMISSION_MAP.has(data.activePhotoCommissionId)) {
+      this.activePhotoCommission = { ...PHOTO_COMMISSION_MAP.get(data.activePhotoCommissionId) };
+    } else {
+      this.activePhotoCommission = null;
+    }
+    this._ensurePhotoCommission();
+
+    const loadedHouseLvl = this.getHouseProgress().level || 1;
+    this._claimedHouseLevel =
+      typeof data.claimedHouseLevel === 'number' && Number.isFinite(data.claimedHouseLevel)
+        ? Math.max(1, Math.floor(data.claimedHouseLevel))
+        : loadedHouseLvl;
 
     this.emit('stateChanged', { reason: 'loaded' });
     return true;

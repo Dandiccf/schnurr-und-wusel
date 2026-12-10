@@ -5,7 +5,7 @@ import {
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=28';
+} from '../../data/catalog.js?v=29';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -25,11 +25,13 @@ import {
   PET_ACCESSORY_MAP,
   ROOM_STYLE_MAP,
   PHOTO_COMMISSION_MAP,
+  WORLD_LOCATION_MAP,
+  SOUVENIR_MAP,
   STARTER_TRACK_IDS,
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=28';
+} from '../simShared.js?v=29';
 
 export const simPersistenceMethods = {
   // ---------------------------------------------------------------------------
@@ -39,7 +41,12 @@ export const simPersistenceMethods = {
   _buildSavePayload(albumSlice = this.album) {
     return {
       version: 2,
+      saveSchemaVersion: 2,
       storyVersion: 2,
+      currentHouseId:
+        typeof this.currentHouseId === 'string' && WORLD_LOCATION_MAP.has(this.currentHouseId)
+          ? this.currentHouseId
+          : 'home',
       storyStarted: Boolean(this.storyStarted),
       onboardingActive: Boolean(this.onboardingActive),
       onboardingStepIndex: clamp(Math.floor(this.onboardingStepIndex || 0), 0, ONBOARDING_STEPS.length),
@@ -137,6 +144,35 @@ export const simPersistenceMethods = {
       unlockedMoments: [...this.unlockedMoments],
       unlockedStickers: [...(this.unlockedStickers || [])],
       seenSeasons: [...(this.seenSeasons || [this.season])],
+      souvenirs: Object.fromEntries(
+        Object.entries(this.souvenirs || {})
+          .filter(([k, v]) => SOUVENIR_MAP.has(k) && Number.isFinite(Number(v)) && Math.floor(Number(v)) > 0)
+          .map(([k, v]) => [k, Math.floor(Number(v))])
+      ),
+      outingStats: {
+        totalOutings: Math.max(0, Math.floor(this.outingStats?.totalOutings || 0)),
+        byLocation: Object.fromEntries(
+          Object.entries(this.outingStats?.byLocation || {})
+            .filter(([k, v]) => typeof k === 'string' && k && Number.isFinite(Number(v)) && Math.floor(Number(v)) > 0)
+            .map(([k, v]) => [k, Math.floor(Number(v))])
+        ),
+        lastOutingAt:
+          typeof this.outingStats?.lastOutingAt === 'number' && Number.isFinite(this.outingStats.lastOutingAt)
+            ? Math.max(0, Math.floor(this.outingStats.lastOutingAt))
+            : 0
+      },
+      outingMemories: (Array.isArray(this.outingMemories) ? this.outingMemories : [])
+        .slice(0, 30)
+        .filter((m) => m && typeof m === 'object')
+        .map((m) => ({
+          id: typeof m.id === 'string' && m.id ? m.id : uid('outing'),
+          locationId: typeof m.locationId === 'string' ? m.locationId : 'bakery',
+          petId: typeof m.petId === 'string' ? m.petId : null,
+          petName: typeof m.petName === 'string' ? m.petName : 'Dein Tier',
+          icon: typeof m.icon === 'string' ? m.icon : '🥐',
+          title: typeof m.title === 'string' ? m.title : 'Ausflug',
+          timestamp: typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? Math.floor(m.timestamp) : 0
+        })),
       relationships: Object.fromEntries(
         Object.entries(this.relationships || {}).map(([k, v]) => [
           k,
@@ -669,6 +705,67 @@ export const simPersistenceMethods = {
       typeof data.claimedHouseLevel === 'number' && Number.isFinite(data.claimedHouseLevel)
         ? Math.max(1, Math.floor(data.claimedHouseLevel))
         : loadedHouseLvl;
+
+    // Save-Schema v2 (Cloud- & Multi-Haus-fähig) mit 100 % verlustfreier v1-Migration
+    const hasSchemaV2 =
+      typeof data.saveSchemaVersion === 'number' &&
+      Number.isFinite(data.saveSchemaVersion) &&
+      data.saveSchemaVersion >= 2;
+
+    this.currentHouseId =
+      hasSchemaV2 && typeof data.currentHouseId === 'string' && WORLD_LOCATION_MAP.has(data.currentHouseId)
+        ? data.currentHouseId
+        : 'home';
+
+    this.souvenirs = {};
+    if (data.souvenirs && typeof data.souvenirs === 'object') {
+      for (const [souvenirId, rawCount] of Object.entries(data.souvenirs)) {
+        const cnt = Math.floor(Number(rawCount));
+        if (SOUVENIR_MAP.has(souvenirId) && Number.isFinite(cnt) && cnt > 0) {
+          this.souvenirs[souvenirId] = cnt;
+        }
+      }
+    }
+
+    this.outingStats = { totalOutings: 0, byLocation: {}, lastOutingAt: 0 };
+    if (data.outingStats && typeof data.outingStats === 'object') {
+      const total = Math.floor(Number(data.outingStats.totalOutings || 0));
+      const lastAt = Math.floor(Number(data.outingStats.lastOutingAt || 0));
+      const cleanByLoc = {};
+      if (data.outingStats.byLocation && typeof data.outingStats.byLocation === 'object') {
+        for (const [locId, rawVal] of Object.entries(data.outingStats.byLocation)) {
+          const val = Math.floor(Number(rawVal));
+          if (typeof locId === 'string' && locId && Number.isFinite(val) && val > 0) {
+            cleanByLoc[locId] = val;
+          }
+        }
+      }
+      this.outingStats = {
+        totalOutings: Number.isFinite(total) && total > 0 ? total : 0,
+        byLocation: cleanByLoc,
+        lastOutingAt: Number.isFinite(lastAt) && lastAt > 0 ? lastAt : 0
+      };
+    }
+
+    this.outingMemories = [];
+    if (Array.isArray(data.outingMemories)) {
+      this.outingMemories = data.outingMemories
+        .filter((m) => m && typeof m === 'object')
+        .slice(0, 30)
+        .map((m) => ({
+          id: typeof m.id === 'string' && m.id ? m.id : uid('outing'),
+          locationId: typeof m.locationId === 'string' ? m.locationId : 'bakery',
+          petId: typeof m.petId === 'string' ? m.petId : null,
+          petName: typeof m.petName === 'string' ? m.petName : 'Dein Tier',
+          icon: typeof m.icon === 'string' ? m.icon : '🥐',
+          title: typeof m.title === 'string' ? m.title : 'Ausflug',
+          timestamp: typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? Math.floor(m.timestamp) : 0
+        }));
+    }
+
+    // Ephemerer Ausflugs-Zustand startet beim Laden immer sauber im Zuhause
+    this.activeOuting = null;
+    this.homeNeedsPaused = false;
 
     this.emit('stateChanged', { reason: 'loaded' });
     return true;

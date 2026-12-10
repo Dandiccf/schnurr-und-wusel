@@ -6,9 +6,9 @@ import {
   HOUSE_EVENTS,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../../data/catalog.js?v=28';
-import { VET_CONDITIONS } from '../petMind.js?v=28';
-import { getFloorHeightAt } from '../navGraph.js?v=28';
+} from '../../data/catalog.js?v=29';
+import { VET_CONDITIONS } from '../petMind.js?v=29';
+import { getFloorHeightAt } from '../navGraph.js?v=29';
 import {
   SEASONS,
   WEATHERS,
@@ -17,13 +17,15 @@ import {
   ROOM_GRAPH,
   LIVING_RUG_POS,
   TRICK_MAP,
+  WORLD_LOCATION_MAP,
+  SOUVENIR_MAP,
   clamp,
   randRange,
   pickRandom,
   formatGameTime,
   distXZ,
   uid
-} from '../simShared.js?v=28';
+} from '../simShared.js?v=29';
 
 export const simActivitiesMethods = {
   // ---------------------------------------------------------------------------
@@ -1903,5 +1905,393 @@ export const simActivitiesMethods = {
     this.save();
 
     return { ok: true, eventId, coins, bells, message };
+  },
+
+  // ---------------------------------------------------------------------------
+  // Weltkarten-Ausflüge & Souvenir-Inventar („Schnurr & Wusel 2.0“)
+  // ---------------------------------------------------------------------------
+
+  startOuting(locationId, petId = null) {
+    const location = WORLD_LOCATION_MAP.get(locationId);
+    if (!location) {
+      return { ok: false, reason: 'unknown_location', message: 'Unbekannter Ausflugsort.' };
+    }
+    if (location.kind !== 'outing') {
+      return {
+        ok: false,
+        reason: 'not_an_outing',
+        location,
+        message: `${location.name} ist kein Ausflugsziel.`
+      };
+    }
+    if (!location.playable) {
+      return {
+        ok: false,
+        reason: 'not_playable',
+        location,
+        comingPhase: location.comingPhase || null,
+        message: `${location.name} öffnet bald!`
+      };
+    }
+
+    const requiredHouseLevel = Number.isFinite(location.minHouseLevel) ? location.minHouseLevel : 1;
+    const currentHouseLevel = this.getHouseProgress?.().level || 1;
+    if (currentHouseLevel < requiredHouseLevel) {
+      return {
+        ok: false,
+        reason: 'house_level_too_low',
+        requiredHouseLevel,
+        currentHouseLevel,
+        location,
+        message: `Erst ab Hausstufe ${requiredHouseLevel} erreichbar (aktuell Stufe ${currentHouseLevel})!`
+      };
+    }
+
+    const pet = (petId ? this.getPetById(petId) : null) || this.pets[0] || null;
+    if (!pet) {
+      return { ok: false, reason: 'no_pet_available', message: 'Kein Haustier für den Ausflug verfügbar.' };
+    }
+
+    this.activeOuting = {
+      locationId: location.id,
+      petId: pet.id,
+      petName: pet.name,
+      startedAt: Date.now()
+    };
+    this.homeNeedsPaused = true;
+
+    this.emit('outingStarted', {
+      outing: { ...this.activeOuting },
+      pet,
+      location
+    });
+    this.emit('stateChanged', {
+      reason: 'outingStarted',
+      locationId: location.id,
+      petId: pet.id
+    });
+
+    return {
+      ok: true,
+      outing: this.activeOuting,
+      pet,
+      location
+    };
+  },
+
+  cancelOuting() {
+    const prev = this.activeOuting ? { ...this.activeOuting } : null;
+    this.activeOuting = null;
+    this.homeNeedsPaused = false;
+
+    this.emit('outingEnded', {
+      cancelled: true,
+      outing: prev,
+      locationId: prev?.locationId || null,
+      petId: prev?.petId || null
+    });
+    this.emit('stateChanged', {
+      reason: 'outingEnded',
+      cancelled: true,
+      locationId: prev?.locationId || null
+    });
+
+    return { ok: true, cancelled: true, outing: prev };
+  },
+
+  completeOuting({ locationId, petId, stars = 3, mischiefCount = 0, bonusCoins = 0 } = {}) {
+    const resolvedLocationId = locationId || this.activeOuting?.locationId || 'bakery';
+    const loc = WORLD_LOCATION_MAP.get(resolvedLocationId);
+    const resolvedPetId = petId || this.activeOuting?.petId || this.pets[0]?.id || null;
+
+    this.activeOuting = null;
+    this.homeNeedsPaused = false;
+
+    if (!loc || loc.kind !== 'outing') {
+      this.emit('outingEnded', { cancelled: true, locationId: resolvedLocationId, petId: resolvedPetId });
+      this.emit('stateChanged', { reason: 'outingEnded', cancelled: true, locationId: resolvedLocationId });
+      return { ok: false, reason: 'unknown_location', message: 'Unbekanntes Ausflugsziel.' };
+    }
+
+    const pet = (resolvedPetId ? this.getPetById(resolvedPetId) : null) || this.pets[0] || null;
+    const safeStars = clamp(Math.round(Number.isFinite(stars) ? stars : 3), 1, 3);
+    const safeMischief = Math.max(0, Math.floor(Number.isFinite(mischiefCount) ? mischiefCount : 0));
+    const safeBonus = clamp(Math.floor(Number.isFinite(bonusCoins) ? bonusCoins : 0), 0, 12);
+
+    const coins = 22 + safeStars * 4 + safeBonus;
+
+    if (!this.outingStats || typeof this.outingStats !== 'object') {
+      this.outingStats = { totalOutings: 0, byLocation: {}, lastOutingAt: 0 };
+    }
+    if (!this.outingStats.byLocation || typeof this.outingStats.byLocation !== 'object') {
+      this.outingStats.byLocation = {};
+    }
+    this.outingStats.totalOutings = Math.max(0, Math.floor(this.outingStats.totalOutings || 0)) + 1;
+    this.outingStats.byLocation[loc.id] = Math.max(0, Math.floor(this.outingStats.byLocation[loc.id] || 0)) + 1;
+    this.outingStats.lastOutingAt = Date.now();
+    const totalOutings = this.outingStats.totalOutings;
+
+    const bells = totalOutings % 3 === 0 ? 1 : 0;
+    this.coins += coins;
+    if (bells > 0) this.bells += bells;
+
+    const souvenirId = loc.souvenirId && SOUVENIR_MAP.has(loc.souvenirId) ? loc.souvenirId : null;
+    const souvenir = souvenirId ? SOUVENIR_MAP.get(souvenirId) : null;
+    if (souvenirId) {
+      if (!this.souvenirs || typeof this.souvenirs !== 'object') {
+        this.souvenirs = {};
+      }
+      this.souvenirs[souvenirId] = Math.max(0, Math.floor(this.souvenirs[souvenirId] || 0)) + 1;
+    }
+
+    // Heimkehr-Wusel-Moment: Begleit-Tier strahlt vor Stolz!
+    if (pet) {
+      const bondRes = pet.mind.addBond(5);
+      if (bondRes?.leveledUp) this._onBondLevelUp(pet, bondRes.level);
+      pet.mind.happiness = clamp(pet.mind.happiness + 0.20, 0.16, 1.0);
+      pet.mind.play = clamp(pet.mind.play + 0.12, 0.08, 1.0);
+      pet.squash = 1.18;
+      pet.actionLabel = loc.id === 'bakery'
+        ? 'Kommt stolz aus der Bäckerei zurück!'
+        : `Kommt fröhlich von ${loc.name} zurück!`;
+      pet.reason = loc.id === 'bakery'
+        ? 'Hat bei Bäcker Bruno duftende Tier-Kekse gebacken!'
+        : `Hat ein tolles Abenteuer in ${loc.name} erlebt!`;
+      this._setThought(
+        pet,
+        loc.icon || '🥐',
+        loc.id === 'bakery'
+          ? '🥐 „Mmmh, ich hab bei Bruno Kekse gebacken!!“'
+          : `${loc.icon || '✨'} „Was für ein toller Ausflug!!“`,
+        6.2
+      );
+      this._addPetLog(
+        pet,
+        loc.icon || '🥐',
+        `War auf Ausflug in ${loc.name} (${'★'.repeat(safeStars)})${safeMischief > 0 ? ` – und machte ${safeMischief}× süßen Mehl-Unfug!` : '!'}`
+      );
+      this._syncPetExpression(pet);
+      this.emit('particles', { kind: 'confetti', x: pet.x, y: pet.y + 0.55, z: pet.z, count: 14 });
+    }
+
+    // Alle anderen wachen Tiere im Haus reagieren neugierig & begrüßen den Heimkehrer!
+    for (const other of this.pets) {
+      if (!other || other.id === pet?.id) continue;
+      if (
+        other.state === 'sleep' ||
+        other.state === 'carried' ||
+        other.state === 'stairs' ||
+        other.state === 'jump'
+      ) {
+        continue;
+      }
+      other.mind.happiness = clamp(other.mind.happiness + 0.08, 0.16, 1.0);
+      other.squash = 1.12;
+      other.actionLabel = `Begrüßt ${pet ? pet.name : 'den Heimkehrer'} neugierig!`;
+      other.reason = loc.id === 'bakery'
+        ? 'Schnuppert begeistert den Duft ofenfrischer Kekse'
+        : 'Freut sich über die fröhliche Heimkehr';
+      this._setThought(
+        other,
+        '✨',
+        loc.id === 'bakery'
+          ? '✨ „Ooh, du riechst nach frischen Ofen-Keksen!!“'
+          : `✨ „Ooh, erzähl von ${loc.shortName || loc.name}!!“`,
+        5.4
+      );
+
+      if (pet && other.room === pet.room && !other.elevatedSpot && !this._isRoboVacRider?.(other)) {
+        const d = distXZ(other.x, other.z, pet.x, pet.z);
+        if (d > 1.15 && d < 8.5) {
+          const ang = Math.atan2(other.z - pet.z, other.x - pet.x);
+          const petRadius = SPECIES[other.species]?.size ?? 0.45;
+          const greetSpot = this._clampSafeFloorWithFurniture(
+            pet.room,
+            pet.x + Math.cos(ang) * 0.95,
+            pet.z + Math.sin(ang) * 0.95,
+            petRadius
+          );
+          this._releaseFurniture(other);
+          this._sendPetTo(
+            other,
+            pet.room,
+            greetSpot.x,
+            greetSpot.z,
+            other.species === 'bird' ? 'fly' : 'walk',
+            { type: 'exploreDone', room: pet.room }
+          );
+        }
+      }
+
+      if (pet && typeof this.addRelationship === 'function') {
+        this.addRelationship(pet.id, other.id, 2.5, 'Heimkehr vom Ausflug');
+      }
+      this._syncPetExpression(other);
+      this.emit('particles', { kind: 'heart', x: other.x, y: other.y + 0.6, z: other.z, count: 4 });
+    }
+
+    // Ausflugs-Erinnerung & Haus-Journal speichern
+    if (!Array.isArray(this.outingMemories)) {
+      this.outingMemories = [];
+    }
+    const memory = {
+      id: uid('outing'),
+      locationId: loc.id,
+      petId: pet?.id || null,
+      petName: pet?.name || 'Dein Tier',
+      icon: loc.icon || '🥐',
+      title: `${pet ? pet.name : 'Dein Tier'} in ${loc.name} (${'★'.repeat(safeStars)})`,
+      timestamp: Date.now()
+    };
+    this.outingMemories.unshift(memory);
+    if (this.outingMemories.length > 30) {
+      this.outingMemories.length = 30;
+    }
+
+    const bellTxt = bells > 0 ? ` +${bells} 🔔` : '';
+    const souvTxt = souvenir ? ` · ${souvenir.icon} ${souvenir.name}` : '';
+    this._addJournal(
+      loc.icon || '🥐',
+      `Ausflug in ${loc.name} mit ${pet ? pet.name : 'deinem Tier'} (${'★'.repeat(safeStars)}): +${coins} 🪙${bellTxt}${souvTxt}!`
+    );
+
+    if (loc.id === 'bakery') {
+      this.unlockSticker('bakery_buddy');
+    }
+
+    this.emit('coinGain', {
+      amount: coins,
+      bells,
+      reason: `Ausflug: ${loc.name}`,
+      x: pet ? pet.x : 0,
+      y: pet ? pet.y + 0.65 : 1.0,
+      z: pet ? pet.z : 0
+    });
+
+    const payload = {
+      ok: true,
+      locationId: loc.id,
+      locationName: loc.name,
+      petId: pet?.id || null,
+      petName: pet?.name || null,
+      stars: safeStars,
+      coins,
+      bells,
+      souvenirId,
+      souvenir,
+      mischiefCount: safeMischief,
+      totalOutings,
+      memory
+    };
+
+    this.emit('outingCompleted', payload);
+    this.emit('outingEnded', { cancelled: false, locationId: loc.id, petId: pet?.id || null });
+    this.checkHouseLevelUp();
+    this.emit('stateChanged', {
+      reason: 'outingCompleted',
+      locationId: loc.id,
+      petId: pet?.id || null,
+      totalOutings
+    });
+    this.save();
+
+    return payload;
+  },
+
+  getSouvenirCount(souvenirId) {
+    if (!souvenirId || !this.souvenirs || typeof this.souvenirs !== 'object') return 0;
+    const cnt = Math.floor(Number(this.souvenirs[souvenirId] || 0));
+    return Number.isFinite(cnt) && cnt > 0 ? cnt : 0;
+  },
+
+  getOwnedSouvenirs() {
+    const owned = [];
+    for (const [souvenirId, rawCount] of Object.entries(this.souvenirs || {})) {
+      const count = Math.floor(Number(rawCount || 0));
+      if (!Number.isFinite(count) || count <= 0) continue;
+      const def = SOUVENIR_MAP.get(souvenirId);
+      if (!def) continue;
+      owned.push({ ...def, count });
+    }
+    return owned;
+  },
+
+  useSouvenir(souvenirId) {
+    const souvenir = SOUVENIR_MAP.get(souvenirId);
+    if (!souvenir) {
+      return { ok: false, reason: 'unknown_souvenir', message: 'Unbekanntes Souvenir.' };
+    }
+    const currentCount = this.getSouvenirCount(souvenirId);
+    if (currentCount <= 0) {
+      return {
+        ok: false,
+        reason: 'none_owned',
+        souvenir,
+        remaining: 0,
+        message: `Du hast gerade keinen ${souvenir.name} im Inventar.`
+      };
+    }
+
+    const remaining = currentCount - 1;
+    if (remaining > 0) {
+      this.souvenirs[souvenirId] = remaining;
+    } else {
+      delete this.souvenirs[souvenirId];
+    }
+
+    const happinessBoost = Number.isFinite(souvenir.happinessBoost) ? souvenir.happinessBoost : 0.22;
+    const hungerReduce = Number.isFinite(souvenir.hungerReduce) ? souvenir.hungerReduce : 0.28;
+    const bondBoost = Number.isFinite(souvenir.bondBoost) ? souvenir.bondBoost : 3.5;
+
+    let petCount = 0;
+    for (const pet of this.pets) {
+      if (!pet || pet.state === 'sleep' || pet.state === 'carried') continue;
+      pet.mind.happiness = clamp(pet.mind.happiness + happinessBoost, 0.16, 1.0);
+      pet.mind.hunger = clamp(pet.mind.hunger - hungerReduce, 0.0, 1.0);
+      const bondRes = pet.mind.addBond(bondBoost);
+      if (bondRes?.leveledUp) this._onBondLevelUp(pet, bondRes.level);
+      pet.squash = 1.2;
+      pet.actionLabel = `Nascht begeistert ${souvenir.name}!`;
+      pet.reason = `Liebt das frische Mitbringsel (${souvenir.name})!`;
+      this._setThought(
+        pet,
+        souvenir.icon || '🥐',
+        souvenir.id === 'bakeryCookieBasket'
+          ? '🥐 „Leckerste Bäckerei-Kekse ever!!“'
+          : `${souvenir.icon || '✨'} „Mmmh, bestes Mitbringsel ever!!“`,
+        5.8
+      );
+      this._addPetLog(pet, souvenir.icon || '🥐', `Genoss ${souvenir.name} voller Wonne!`);
+      this._syncPetExpression(pet);
+      this.emit('particles', { kind: 'confetti', x: pet.x, y: pet.y + 0.55, z: pet.z, count: 10 });
+      this.emit('particles', { kind: 'heart', x: pet.x, y: pet.y + 0.65, z: pet.z, count: 6 });
+      petCount++;
+    }
+
+    this._addJournal(
+      souvenir.icon || '🥐',
+      `${souvenir.name} aufgetischt! ${petCount > 0 ? `${petCount} ${petCount === 1 ? 'Tier schwebt' : 'Tiere schweben'} im Knusper-Himmel!` : 'Der leckere Duft zieht durch das ganze Haus!'}`
+    );
+
+    this.emit('souvenirUsed', {
+      souvenirId,
+      souvenir,
+      remaining,
+      petCount
+    });
+    this.emit('stateChanged', {
+      reason: 'souvenirUsed',
+      souvenirId,
+      remaining,
+      petCount
+    });
+    this.save();
+
+    return {
+      ok: true,
+      souvenir,
+      remaining,
+      petCount
+    };
   }
 };

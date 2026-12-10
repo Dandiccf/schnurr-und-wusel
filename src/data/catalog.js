@@ -1202,7 +1202,7 @@ export const RELATIONSHIP_TIERS = [
   { min: 92, id: 'inseparable', label: 'Unzertrennlich', icon: '💕', color: '#df6b8a' }
 ];
 
-// 18 sammelbare Entdecker-Sticker für das Wusel-Stickeralbum
+// 19 sammelbare Entdecker-Sticker für das Wusel-Stickeralbum
 export const STICKERS = [
   { id: 'first_trick', category: 'tricks', icon: '🎓', title: 'Erster Trick-Star', hint: 'Bringe einem Tier seinen ersten Trick bei.', rewardCoins: 12, rewardBells: 0 },
   { id: 'trick_master', category: 'tricks', icon: '🌟', title: 'Zirkus-Direktor', hint: 'Meistere einen Trick auf Stufe 3 oder lerne 4 Tricks.', rewardCoins: 20, rewardBells: 1 },
@@ -1221,7 +1221,8 @@ export const STICKERS = [
   { id: 'storm_brave', category: 'world', icon: '⚡', title: 'Gewitter-Erlebnis', hint: 'Erlebe ein echtes Gewitter mit deinen Tieren.', rewardCoins: 14, rewardBells: 0 },
   { id: 'four_seasons', category: 'world', icon: '🌸', title: 'Jahreszeiten-Sammler', hint: 'Erlebe alle 4 Jahreszeiten (Frühling, Sommer, Herbst, Winter).', rewardCoins: 20, rewardBells: 1 },
   { id: 'mystery_parcel', category: 'world', icon: '📦', title: 'Überraschungs-Post', hint: 'Öffne ein geheimnisvolles Paket vor deiner Haustür.', rewardCoins: 15, rewardBells: 0 },
-  { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 18, rewardBells: 1 }
+  { id: 'shooting_star', category: 'world', icon: '🌠', title: 'Sternschnuppen-Wunsch', hint: 'Wünsche dir etwas während eines Sternschnuppen-Schauers!', rewardCoins: 18, rewardBells: 1 },
+  { id: 'bakery_buddy', category: 'world', icon: '🥐', title: 'Kleine Bäcker-Pfote', hint: 'Deinen ersten gemeinsamen Ausflug in die Bäckerei Krümel erlebt!', rewardCoins: 20, rewardBells: 0 }
 ];
 
 // 4 dynamische Überraschungs-Events im Haus & Garten
@@ -1835,5 +1836,95 @@ export const PHOTO_COMMISSIONS = [
     checkKind: 'sleep',
     rewardCoins: 35,
     rewardBells: 0
+  }
+];
+
+// 6 liebevolle Weltkarten-Orte für „Schnurr & Wusel 2.0“ (Zuhause, Ausflüge, weitere Häuser & Besuche)
+export const WORLD_LOCATIONS = [
+  {
+    id: 'home',
+    kind: 'house',
+    name: 'Zuhause · Schnurr-Allee',
+    shortName: 'Zuhause',
+    icon: '🏡',
+    subtitle: 'Dein gemütliches Puppenhaus mit 3 Etagen & Garten',
+    playable: true,
+    minHouseLevel: 1,
+    accent: '#e59a3c'
+  },
+  {
+    id: 'bakery',
+    kind: 'outing',
+    name: 'Bäckerei Krümel',
+    shortName: 'Bäckerei',
+    icon: '🥐',
+    subtitle: 'Backe mit Bäcker Bruno Tier-Kekse – pass auf Mehl-Pfoten auf!',
+    playable: true,
+    minHouseLevel: 1,
+    rewardHint: '24–38 🪙 · 🥐 Keks-Korb',
+    accent: '#df8c3a',
+    souvenirId: 'bakeryCookieBasket'
+  },
+  {
+    id: 'salon',
+    kind: 'outing',
+    name: 'Pfoten-Salon „Locke & Glanz“',
+    shortName: 'Friseur',
+    icon: '✂️',
+    subtitle: 'Schaumbad, Föhn-Wind & schicke Schleifen (Phase 2)',
+    playable: false,
+    comingPhase: 2,
+    minHouseLevel: 3,
+    accent: '#e882a8'
+  },
+  {
+    id: 'forest',
+    kind: 'outing',
+    name: 'Flüsterwald & Bachlauf',
+    shortName: 'Flüsterwald',
+    icon: '🌲',
+    subtitle: 'Spuren schnüffeln, Glühwürmchen & Waldschätze (Phase 2)',
+    playable: false,
+    comingPhase: 2,
+    minHouseLevel: 4,
+    accent: '#5e9c6f'
+  },
+  {
+    id: 'forestCabin',
+    kind: 'house',
+    name: 'Wald-Blockhaus „Moosbach“',
+    shortName: 'Waldhaus',
+    icon: '🪵',
+    subtitle: 'Dein 2. Traum-Haus mit Kamin & Baumhaus-Brücke (Phase 3)',
+    playable: false,
+    comingPhase: 3,
+    minHouseLevel: 5,
+    accent: '#8c6239'
+  },
+  {
+    id: 'visitFriend',
+    kind: 'social',
+    name: 'Freunde besuchen',
+    shortName: 'Besuche',
+    icon: '🤝',
+    subtitle: 'Reise per geheimem Haus-Code mit deinem Tier zu Freunden (Phase 4)',
+    playable: false,
+    comingPhase: 4,
+    minHouseLevel: 2,
+    accent: '#6b9be0'
+  }
+];
+
+// Souvenirs & Mitbringsel von gemeinsamen Ausflügen
+export const SOUVENIRS = [
+  {
+    id: 'bakeryCookieBasket',
+    name: 'Knusper-Keks-Korb',
+    icon: '🥐',
+    fromLocation: 'bakery',
+    desc: 'Ofenfrische Pfoten-Kekse von Bäcker Bruno – alle Tiere im Haus lieben sie!',
+    happinessBoost: 0.22,
+    hungerReduce: 0.28,
+    bondBoost: 3.5
   }
 ];

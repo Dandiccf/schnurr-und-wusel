@@ -1,4 +1,4 @@
-import * as Catalog from '../data/catalog.js?v=28';
+import * as Catalog from '../data/catalog.js?v=29';
 import {
   ROOMS,
   SPECIES,
@@ -19,7 +19,7 @@ import {
   STARTER_CHOICES,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../data/catalog.js?v=28';
+} from '../data/catalog.js?v=29';
 
 export const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },

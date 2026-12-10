@@ -6,7 +6,7 @@ import {
   QUEST_TEMPLATES,
   HOUSE_EVENTS,
   STARTER_CHOICES
-} from '../data/catalog.js?v=28';
+} from '../data/catalog.js?v=29';
 import {
   getOnboardingData,
   coinIcon,
@@ -27,8 +27,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=28';
-import { hudSheetMethods } from './hudSheets.js?v=28';
+} from './hudViewModels.js?v=29';
+import { hudSheetMethods } from './hudSheets.js?v=29';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -91,6 +91,7 @@ export class HudController {
     this._currentViewId = window.innerWidth <= 1024 ? 'living' : 'overview';
     this._petFocusCycleIdx = 0;
     this._selectedStyleRoomId = 'living';
+    this._selectedOutingPetId = sim.pets[0]?.id || null;
     this._mobileGoalAction = null;
 
     this.el = {
@@ -106,6 +107,7 @@ export class HudController {
       pillLoft: document.getElementById('pill-loft'),
       pillBedroom: document.getElementById('pill-bedroom'),
       pillAtelier: document.getElementById('pill-atelier'),
+      btnWorldMap: document.getElementById('btn-world-map'),
       mobileGoalChip: document.getElementById('mobile-goal-chip'),
       btnPetFocus: document.getElementById('btn-pet-focus'),
       petFocusDot: document.getElementById('pet-focus-dot'),
@@ -115,6 +117,19 @@ export class HudController {
       floorBtnLoft: document.getElementById('floor-btn-loft'),
       floorBtnGround: document.getElementById('floor-btn-ground'),
       floorBtnGarden: document.getElementById('floor-btn-garden'),
+      floorBtnWorld: document.getElementById('floor-btn-world'),
+      outingHud: document.getElementById('outing-hud'),
+      outingBtnHome: document.getElementById('outing-btn-home'),
+      outingBtnPhoto: document.getElementById('outing-btn-photo'),
+      outingStagePill: document.getElementById('outing-stage-pill'),
+      outingLocLabel: document.getElementById('outing-loc-label'),
+      outingStepLabel: document.getElementById('outing-step-label'),
+      outingStepHint: document.getElementById('outing-step-hint'),
+      outingMischiefBanner: document.getElementById('outing-mischief-banner'),
+      outingMischiefPet: document.getElementById('outing-mischief-pet'),
+      outingMischiefText: document.getElementById('outing-mischief-text'),
+      outingMischiefBtn: document.getElementById('outing-mischief-btn'),
+      outingCtaBtn: document.getElementById('outing-cta-btn'),
       progressPill: document.getElementById('progress-pill'),
       progressPillIcon: document.getElementById('progress-pill-icon'),
       progressPillLevel: document.getElementById('progress-pill-level'),
@@ -512,6 +527,10 @@ export class HudController {
       const btn = e.target.closest('.room-pill');
       if (!btn) return;
       this.closeRadialMenu();
+      if (btn.id === 'btn-world-map' || btn.classList.contains('world-map-pill')) {
+        this.openSheet('worldMap');
+        return;
+      }
       const view = btn.dataset.view;
       if (view !== 'overview' && ROOMS[view] && !this.sim.unlockedRooms.has(view)) {
         this._pendingUnlockRoomId = view;
@@ -615,6 +634,10 @@ export class HudController {
       e.stopPropagation();
       this.closeRadialMenu();
       this.closeMobileMenu();
+      if (btn.id === 'floor-btn-world' || btn.classList.contains('floor-world-btn')) {
+        this.openSheet('worldMap');
+        return;
+      }
       const floor = btn.dataset.floor;
       const unlocked = this.sim.unlockedRooms instanceof Set ? this.sim.unlockedRooms : new Set(['living']);
       const triggerLocked = (roomId) => {
@@ -799,6 +822,24 @@ export class HudController {
     this.el.camZoomOut?.addEventListener('click', () => this.actions.onCamZoom?.(1.2));
     this.el.camReset?.addEventListener('click', () => this.actions.onCamReset?.());
 
+    // Minimales Ausflugs-HUD (#outing-hud)
+    this.el.outingBtnHome?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onReturnHome?.();
+    });
+    this.el.outingBtnPhoto?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onTakePhoto?.();
+    });
+    this.el.outingMischiefBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onResolveOutingMischief?.();
+    });
+    this.el.outingCtaBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.actions.onAdvanceOutingAction?.();
+    });
+
     window.addEventListener('keydown', (e) => {
       if (this._trickTrainer) {
         if (e.key === 'Escape') {
@@ -859,6 +900,66 @@ export class HudController {
       const hasUnseen = this.unseenStickersCount > 0 || (Number(this.sim?.unseenStickers) || 0) > 0;
       const defaultSub = isCompact ? (hasUnseen ? 'stickers' : 'quests') : 'photos';
       this.openSheet('album', defaultSub);
+    }
+  }
+
+  setOutingHudVisible(visible) {
+    const show = Boolean(visible);
+    if (this.el.outingHud) {
+      this.el.outingHud.hidden = !show;
+    }
+    if (!show && this.el.outingMischiefBanner) {
+      this.el.outingMischiefBanner.hidden = true;
+    }
+  }
+
+  updateOutingHud(state, meta = null) {
+    if (!this.el.outingHud || !state) return;
+    const locIcon = meta?.location?.icon || '🥐';
+    const locName = meta?.location?.name || 'Bäckerei Krümel';
+    const maxSteps = Math.max(1, Number(state.maxSteps) || 3);
+    const step = Math.max(0, Math.min(maxSteps, Number(state.step) || 0));
+    const isDone = Boolean(state.done || step >= maxSteps);
+
+    if (this.el.outingLocLabel) {
+      this.el.outingLocLabel.textContent = `${locIcon} ${locName}`;
+    }
+    if (this.el.outingStepLabel) {
+      this.el.outingStepLabel.textContent = isDone
+        ? `✓ Fertig (${maxSteps}/${maxSteps})`
+        : `Schritt ${Math.min(maxSteps, step + 1)}/${maxSteps}`;
+    }
+    if (this.el.outingStepHint) {
+      this.el.outingStepHint.textContent = state.stepHint || state.stepTitle || '';
+    }
+    if (this.el.outingStagePill) {
+      this.el.outingStagePill.classList.toggle('is-done', isDone);
+    }
+
+    // Kontextuelle Schabernack-Karte
+    const mischief = state.mischief || null;
+    if (this.el.outingMischiefBanner) {
+      this.el.outingMischiefBanner.hidden = !mischief;
+      if (mischief) {
+        if (this.el.outingMischiefPet) {
+          this.el.outingMischiefPet.textContent = mischief.petName || meta?.pet?.name || 'Dein Tier';
+        }
+        if (this.el.outingMischiefText) {
+          this.el.outingMischiefText.textContent = mischief.text || 'Hatschi! Mehl auf der Nase!! 🐾☁️';
+        }
+        if (this.el.outingMischiefBtn) {
+          this.el.outingMischiefBtn.textContent = mischief.actionLabel || '✨ Mehl abstauben! (+6 🪙)';
+        }
+      }
+    }
+
+    // Großer taktiler Haupt-Aktions-Button
+    if (this.el.outingCtaBtn) {
+      const ctaText = isDone
+        ? '🎉 Keks-Korb mitnehmen & heim!'
+        : (state.stepCta || '🥖 Weiter backen');
+      this.el.outingCtaBtn.textContent = ctaText;
+      this.el.outingCtaBtn.classList.toggle('is-done', isDone);
     }
   }
 

@@ -1,17 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=28';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=28';
-import { WorldSim } from './sim/worldSim.js?v=28';
-import { HouseBuilder } from './render/houseBuilder.js?v=28';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=28';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=28';
-import * as PetMeshMod from './render/petMesh.js?v=28';
-import { PetMesh } from './render/petMesh.js?v=28';
-import { EffectsManager } from './render/effects.js?v=28';
-import { CameraRig } from './render/cameraRig.js?v=28';
-import { SoundEngine } from './audio/soundEngine.js?v=28';
-import { HudController } from './ui/hud.js?v=28';
-import { createIdleManager } from './app/idleManager.js?v=28';
+import * as Catalog from './data/catalog.js?v=29';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=29';
+import { WorldSim } from './sim/worldSim.js?v=29';
+import { HouseBuilder } from './render/houseBuilder.js?v=29';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=29';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=29';
+import * as PetMeshMod from './render/petMesh.js?v=29';
+import { PetMesh } from './render/petMesh.js?v=29';
+import { EffectsManager } from './render/effects.js?v=29';
+import { CameraRig } from './render/cameraRig.js?v=29';
+import { SoundEngine } from './audio/soundEngine.js?v=29';
+import { HudController } from './ui/hud.js?v=29';
+import { createIdleManager } from './app/idleManager.js?v=29';
+import { SceneManager } from './app/sceneManager.js?v=29';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2064,8 +2065,75 @@ const hud = new HudController(sim, {
       '#ffe07d';
     effects.spawnConfetti?.(pos, 26);
     effects.spawnSparkles?.(pos, 14, sparkleColor);
+  },
+  onStartOuting(locationId, petId) {
+    sound.unlock();
+    if (sim.carriedPetId) dropCarriedPetInPlace({ skipToolReturn: true });
+    if (placingItemId) {
+      clearPlacementState();
+      hud.showContextBanner(null);
+    }
+    ribbonActive = false;
+    laserActive = false;
+    laserOnSurface = false;
+    sceneManager.startOuting(locationId, petId);
+  },
+  onReturnHome() {
+    sound.unlock();
+    sceneManager.returnHome({ complete: false });
+  },
+  onAdvanceOutingAction() {
+    sound.unlock();
+    sceneManager.advanceOutingAction();
+  },
+  onResolveOutingMischief() {
+    sound.unlock();
+    sceneManager.resolveOutingMischief();
+  },
+  onUseSouvenir(souvenirId) {
+    sound.unlock();
+    handleUseSouvenir(souvenirId);
   }
 });
+
+// 5b. 3D-Szenen-Manager ('home' ↔ 'outing') & Souvenir-Reaktion
+const sceneManager = new SceneManager({
+  scene,
+  camera: cameraRig.camera,
+  cameraRig,
+  house,
+  neighborhood,
+  effects,
+  petMeshes,
+  sim,
+  sound,
+  hud
+});
+
+function handleUseSouvenir(souvenirId) {
+  const res = sim.useSouvenir?.(souvenirId);
+  if (!res?.ok) {
+    sound.playPop();
+    hud.toast(res?.message || 'Gerade kein Mitbringsel im Korb!');
+    return false;
+  }
+  hud.closeSheet?.();
+  sound.playCrunch?.();
+  sound.playBell?.();
+  for (const pet of sim.pets) {
+    if (!pet || pet.state === 'sleep' || pet.state === 'carried') continue;
+    effects.spawnConfetti?.([pet.x, (pet.y ?? 0) + 0.65, pet.z], 14);
+    effects.spawnHearts?.([pet.x, (pet.y ?? 0) + 0.78, pet.z], 6);
+  }
+  const souvName = res.souvenir?.name || 'Knusper-Keks-Korb';
+  const souvIcon = res.souvenir?.icon || '🥐';
+  const countTxt = res.petCount > 0
+    ? `${res.petCount} ${res.petCount === 1 ? 'Tier knuspert' : 'Tiere knuspern'} voller Freude!`
+    : 'Der herrliche Keks-Duft zieht durchs ganze Haus!';
+  hud.toast(`${souvIcon} ${souvName} verteilt! ${countTxt}`, 'reward');
+  hud.refreshAll();
+  return true;
+}
 
 let storyStartEventHandled = false;
 
@@ -2274,7 +2342,8 @@ sim.on('particles', (payload) => {
   const { kind, count, color } = payload;
   const pos = payload.pos || (typeof payload.x === 'number' ? [payload.x, payload.y ?? 0, payload.z ?? 0] : null);
   if (!pos) return;
-  if (kind === 'hearts') effects.spawnHearts(pos, count || 4);
+  if (kind === 'hearts' || kind === 'heart') effects.spawnHearts(pos, count || 4);
+  else if (kind === 'confetti') effects.spawnConfetti?.(pos, count || 14);
   else if (kind === 'sparkles' || kind === 'sparkle') effects.spawnSparkles(pos, count || 6, color || '#ffd966');
   else if (kind === 'dust') effects.spawnDust(pos, count || 4);
   else if (kind === 'coins') effects.spawnCoins(pos, count || 5);
@@ -3360,6 +3429,53 @@ sim.on('furnitureApproved', (ev = {}) => {
   hud.showTicker?.('🐾', msg);
 });
 
+sim.on('outingCompleted', (ev = {}) => {
+  if (!ev) return;
+  const petName = ev.petName || 'Dein Liebling';
+  const locName = ev.locationName || 'Bäckerei Krümel';
+  const stars = Math.max(1, Math.min(3, Math.round(Number(ev.stars) || 3)));
+  const coins = Math.max(0, Math.floor(Number(ev.coins) || 0));
+  const bells = Math.max(0, Math.floor(Number(ev.bells) || 0));
+  const mischiefCount = Math.max(0, Math.floor(Number(ev.mischiefCount) || 0));
+  const souvenir = ev.souvenir || null;
+  const souvenirId = ev.souvenirId || souvenir?.id || null;
+
+  if (coins > 0) hud.bumpCurrency?.('coins');
+  if (bells > 0) hud.bumpCurrency?.('bells');
+
+  const rewardParts = [];
+  if (coins > 0) rewardParts.push(`+${coins} 🪙`);
+  if (bells > 0) rewardParts.push(`+${bells} 🔔`);
+  if (souvenir) rewardParts.push(`${souvenir.icon || '🥐'} ${souvenir.name}`);
+
+  const mischiefNote = mischiefCount > 0
+    ? ` und dabei ${mischiefCount}× süßen Mehl-Schabernack angestellt`
+    : '';
+  const subtitle = `${petName} hat in ${locName} (${'★'.repeat(stars)}) duftende Pfoten-Kekse gebacken${mischiefNote}! Alle daheim schnuppern schon begeistert.`;
+
+  const petObj = ev.petId ? sim.getPetById?.(ev.petId) : sim.pets[0];
+  const confettiPos = petObj ? [petObj.x, (petObj.y ?? 0) + 0.85, petObj.z] : null;
+
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🥐 Ausflug abgeschlossen!',
+    icon: souvenir?.icon || '🥐',
+    title: 'Ofenfrische Beute!',
+    subtitle,
+    rewardPill: rewardParts.join(' · '),
+    accent: 'gold',
+    primaryLabel: souvenirId ? '🐾 Keks-Korb jetzt verteilen!' : '🏡 Willkommen daheim!',
+    onPrimary: souvenirId ? () => handleUseSouvenir(souvenirId) : null,
+    secondaryLabel: souvenirId ? 'Für später aufheben' : null,
+    soundKind: 'fanfare',
+    confettiPos
+  });
+  if (!revealed) {
+    sound.playBell();
+    hud.toast(`🥐 Ausflug abgeschlossen! ${rewardParts.join(' · ')}`, 'reward');
+  }
+  hud.refreshAll();
+});
+
 let hudRefreshQueued = false;
 function scheduleHudRefresh() {
   if (hudRefreshQueued) return;
@@ -3390,12 +3506,15 @@ sim.on('stateChanged', () => {
 
 // 7. Polaroid-Fotomodus
 function takePolaroidPhoto() {
-  sim.triggerPhotoPose?.(cameraRig.getActiveRoom());
-  // Tiere kurz in die Foto-Pose ausrichten, damit das Polaroid ihren süßen Blick einfängt!
-  for (const pet of sim.pets) {
-    const mesh = petMeshes.get(pet.id);
-    if (mesh) {
-      mesh.update(0.016, sim.time, pet, cameraRig.camera.position);
+  const isOuting = Boolean(sceneManager?.isOutingActive?.());
+  if (!isOuting) {
+    sim.triggerPhotoPose?.(cameraRig.getActiveRoom());
+    // Tiere kurz in die Foto-Pose ausrichten, damit das Polaroid ihren süßen Blick einfängt!
+    for (const pet of sim.pets) {
+      const mesh = petMeshes.get(pet.id);
+      if (mesh) {
+        mesh.update(0.016, sim.time, pet, cameraRig.camera.position);
+      }
     }
   }
   sound.playShutter();
@@ -3428,15 +3547,30 @@ function takePolaroidPhoto() {
 
   // Sichtbare Tiere im aktuellen Kamera-Ausschnitt finden
   const visiblePetIds = [];
-  for (const pet of sim.pets) {
-    const p = projectToScreen(pet.x, pet.y + 0.45, pet.z);
-    if (p.visible && p.x > 40 && p.x < window.innerWidth - 40 && p.y > 40 && p.y < window.innerHeight - 40) {
-      visiblePetIds.push(pet.id);
+  let focusRoom = 'living';
+  if (isOuting) {
+    const meta = sceneManager.getActiveOutingMeta?.();
+    if (meta?.petId) visiblePetIds.push(meta.petId);
+    focusRoom = meta?.locationId || 'bakery';
+  } else {
+    for (const pet of sim.pets) {
+      const p = projectToScreen(pet.x, pet.y + 0.45, pet.z);
+      if (p.visible && p.x > 40 && p.x < window.innerWidth - 40 && p.y > 40 && p.y < window.innerHeight - 40) {
+        visiblePetIds.push(pet.id);
+      }
     }
+    focusRoom = cameraRig.getActiveRoom() || (visiblePetIds[0] ? sim.getPetById(visiblePetIds[0])?.room : 'living') || 'living';
   }
 
-  const focusRoom = cameraRig.getActiveRoom() || (visiblePetIds[0] ? sim.getPetById(visiblePetIds[0])?.room : 'living') || 'living';
   const photo = sim.savePhoto(dataUrl, focusRoom, visiblePetIds);
+  if (photo && isOuting) {
+    const meta = sceneManager.getActiveOutingMeta?.();
+    const locName = meta?.location?.name || 'Bäckerei Krümel';
+    const petName = meta?.pet?.name || null;
+    photo.title = petName ? `🥐 ${petName} in ${locName}` : `🥐 ${locName}`;
+    photo.subtitle = `${locName} · Ausflugs-Erinnerung`;
+    sim.save?.();
+  }
   if (photo) {
     if (photo.coins > 0) {
       hud.bumpCurrency('coins');
@@ -4980,6 +5114,7 @@ let lastStrokeTime = 0;
 const keysPressed = new Set();
 
 window.addEventListener('keydown', (e) => {
+  if (sceneManager.isOutingActive()) return;
   if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   const introEl = document.getElementById('intro-backdrop');
   if (introEl && !introEl.hidden) return;
@@ -5052,8 +5187,19 @@ function handlePetHoverStroke(clientX, clientY, isPressed) {
   return true;
 }
 
+let outingPointerDown = false;
+let outingPointerPrev = { x: 0, y: 0 };
+let outingPointerMoved = 0;
+
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
+  if (sceneManager.isOutingActive()) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    outingPointerDown = true;
+    outingPointerPrev = { x: e.clientX, y: e.clientY };
+    outingPointerMoved = 0;
+    return;
+  }
   if (pinchDist !== null) return;
   if (e.pointerType === 'touch') {
     if (activeTouchPointerId !== null && activeTouchPointerId !== e.pointerId) return;
@@ -5211,6 +5357,13 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (sceneManager.isOutingActive()) {
+    if (outingPointerDown) {
+      outingPointerMoved += Math.hypot(e.clientX - outingPointerPrev.x, e.clientY - outingPointerPrev.y);
+      outingPointerPrev = { x: e.clientX, y: e.clientY };
+    }
+    return;
+  }
   if (pinchDist !== null) return;
   if (e.pointerType === 'touch' && activeTouchPointerId !== null && e.pointerId !== activeTouchPointerId) return;
   const dx = e.clientX - pointerPrev.x;
@@ -5389,6 +5542,17 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
+  if (sceneManager.isOutingActive()) {
+    const wasOutingDown = outingPointerDown;
+    const moved = outingPointerMoved;
+    outingPointerDown = false;
+    outingPointerMoved = 0;
+    if (wasOutingDown && moved < 18) {
+      setRayFromClient(e.clientX, e.clientY);
+      sceneManager.handleCanvasClick(raycaster);
+    }
+    return;
+  }
   if (e.pointerType === 'touch' && activeTouchPointerId !== null && e.pointerId !== activeTouchPointerId) return;
   activeTouchPointerId = null;
   const tapLimit = activeTool === 'camera' ? 7 : 10;
@@ -5684,6 +5848,8 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 canvas.addEventListener('pointercancel', (e) => {
+  outingPointerDown = false;
+  outingPointerMoved = 0;
   if (e.pointerType === 'touch' && activeTouchPointerId === e.pointerId) {
     activeTouchPointerId = null;
   }
@@ -5718,11 +5884,16 @@ canvas.addEventListener('pointerleave', () => {
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (sceneManager.isOutingActive()) return;
   cameraRig.zoom(e.deltaY);
 }, { passive: false });
 
 // Echter Two-Finger-Pan (Strafen/Scrollen) + Pinch-Zoom gleichzeitig auf iPad/iPhone Touchscreens
 canvas.addEventListener('touchstart', (e) => {
+  if (sceneManager.isOutingActive()) {
+    if (e.touches.length >= 2) e.preventDefault();
+    return;
+  }
   if (e.touches.length === 2) {
     e.preventDefault();
     const t0 = e.touches[0];
@@ -5750,6 +5921,10 @@ canvas.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('touchmove', (e) => {
+  if (sceneManager.isOutingActive()) {
+    e.preventDefault();
+    return;
+  }
   if (e.touches.length === 1) {
     // Verhindert Safari-Rubberband/Browser-Scrollen beim 1-Finger-Wischen auf dem 3D-Canvas
     e.preventDefault();
@@ -5802,11 +5977,13 @@ window.addEventListener('resize', () => {
   applyRendererPixelRatio();
   renderer.setSize(window.innerWidth, window.innerHeight);
   cameraRig.resize(window.innerWidth, window.innerHeight);
+  sceneManager.handleResize?.(window.innerWidth, window.innerHeight);
   refreshCanvasRect();
 });
 
 // 9. Haupt-Game-Loop (60 fps, stabiles dt)
 let prevTime = performance.now();
+let outingTime = 0;
 let uiSyncTimer = 0;
 let atmoSyncTimer = 0;
 let mailSparkleTimer = 0;
@@ -6029,6 +6206,14 @@ function animate(now) {
 
   // Bei Schlummer-Pause oder verstecktem Tab: Simulation, Bedürfnisse, Münzen & 3D-Render komplett einfrieren!
   if (idleManager.shouldSkipFrame(now)) {
+    return;
+  }
+
+  // Aktiver 3D-Ausflug (z. B. 🥐 Bäckerei Krümel): NUR Ausflugs-Szene updaten & rendern!
+  if (sceneManager.isOutingActive()) {
+    outingTime += dt;
+    sceneManager.update(dt, outingTime);
+    renderer.render(scene, cameraRig.camera);
     return;
   }
 
@@ -6431,4 +6616,4 @@ if (isStandalonePwa) {
 }
 
 // Globale Debug-Referenz für schnelle Browser-Checks
-window.__SCHNURR = { sim, house, neighborhood, effects, cameraRig, hud, sound, staticWorldOptStats };
+window.__SCHNURR = { sim, house, neighborhood, effects, cameraRig, hud, sound, sceneManager, staticWorldOptStats };

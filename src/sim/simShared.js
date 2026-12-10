@@ -15,9 +15,11 @@ import {
   PET_ACCESSORIES,
   ROOM_STYLES,
   HIDE_SPOTS,
-  PHOTO_COMMISSIONS
-} from '../data/catalog.js?v=28';
-import { NAV_SURFACE_NODES } from './navGraph.js?v=28';
+  PHOTO_COMMISSIONS,
+  WORLD_LOCATIONS,
+  SOUVENIRS
+} from '../data/catalog.js?v=29';
+import { NAV_SURFACE_NODES } from './navGraph.js?v=29';
 
 export const ROOM_FURNITURE_CAP = {
   living: 9,
@@ -277,6 +279,9 @@ export const PET_ACCESSORY_MAP = new Map((PET_ACCESSORIES || []).map((a) => [a.i
 export const ROOM_STYLE_MAP = new Map((ROOM_STYLES || []).map((s) => [s.id, s]));
 export const HIDE_SPOT_MAP = new Map((HIDE_SPOTS || []).map((s) => [s.id, s]));
 export const PHOTO_COMMISSION_MAP = new Map((PHOTO_COMMISSIONS || []).map((c) => [c.id, c]));
+export const WORLD_LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
+export const SOUVENIR_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
+export { WORLD_LOCATIONS, SOUVENIRS };
 export const STARTER_TRACK_IDS = ['pfoten_morgen', 'kuechen_bossa'];
 
 export function getMusicTrackCatalog() {

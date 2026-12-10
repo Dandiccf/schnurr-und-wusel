@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { ROOMS } from '../../data/catalog.js?v=28';
+import { ROOMS } from '../../data/catalog.js?v=29';
 import { createFeltTexture } from '../textures.js';
 import {
   ITEM_MAP,
@@ -7,7 +7,7 @@ import {
   setShadows,
   disposeObject3D,
   createRoundedRectShape
-} from './houseHelpers.js?v=28';
+} from './houseHelpers.js?v=29';
 
 export const furnitureModelsMethods = {
   _buildLivingRug(x = 0, y = 0, z = 0) {

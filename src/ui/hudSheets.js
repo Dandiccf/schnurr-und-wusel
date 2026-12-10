@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=28';
+} from '../data/catalog.js?v=29';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,7 +40,8 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=28';
+} from './hudViewModels.js?v=29';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=29';
 
 export const hudSheetMethods = {
   _getPetCardTab(pet) {
@@ -610,6 +611,9 @@ export const hudSheetMethods = {
       this.renderWeatherSheet();
     } else if (kind === 'jukebox') {
       this.renderMusicSheet();
+    } else if (kind === 'worldMap') {
+      this.el.modalTitle.textContent = '🗺️ Weltkarte';
+      renderWorldMapSheet(this, this.el.modalBody);
     }
 
     const nextModalTabKey = `${kind || ''}:${this.modalSubTab || ''}:${this.petDetailId || ''}:${this.petDetailTab || ''}`;

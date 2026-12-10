@@ -12,9 +12,9 @@ import {
   CARRY_ITEMS,
   STARTER_CHOICES,
   ONBOARDING_STEPS
-} from '../data/catalog.js?v=28';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=28';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=28';
+} from '../data/catalog.js?v=29';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=29';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=29';
 import {
   NAV_SURFACE_NODES,
   LOFT_ATTRACTIONS,
@@ -37,7 +37,7 @@ import {
   findClimbPlan,
   findBestNodeForTarget,
   isCouchSurfaceNode
-} from './navGraph.js?v=28';
+} from './navGraph.js?v=29';
 import {
   LOFT_ATTRACTION_ITEM_MAP,
   SAVE_KEY,
@@ -83,11 +83,11 @@ import {
   WEATHERS,
   UPPER_LIGHT_ROOMS,
   SEASON_META
-} from './simShared.js?v=28';
-import { simPersistenceMethods } from './modules/simPersistence.js?v=28';
-import { simFurnitureMethods } from './modules/simFurniture.js?v=28';
-import { simProgressMethods } from './modules/simProgress.js?v=28';
-import { simActivitiesMethods } from './modules/simActivities.js?v=28';
+} from './simShared.js?v=29';
+import { simPersistenceMethods } from './modules/simPersistence.js?v=29';
+import { simFurnitureMethods } from './modules/simFurniture.js?v=29';
+import { simProgressMethods } from './modules/simProgress.js?v=29';
+import { simActivitiesMethods } from './modules/simActivities.js?v=29';
 
 export {
   LOFT_ATTRACTIONS,
@@ -114,8 +114,12 @@ export {
   UPPER_LIGHT_ROOMS,
   SEASON_META,
   SEASONAL_GARDEN_SPOTS,
-  STATIC_ELEVATED_SPOTS
-} from './simShared.js?v=28';
+  STATIC_ELEVATED_SPOTS,
+  WORLD_LOCATIONS,
+  SOUVENIRS,
+  WORLD_LOCATION_MAP,
+  SOUVENIR_MAP
+} from './simShared.js?v=29';
 
 export class WorldSim {
   constructor(options = {}) {
@@ -370,6 +374,14 @@ export class WorldSim {
     this._claimedHouseLevel = 1;
     this._houseLevelCheckAcc = 0;
     this._ensurePhotoCommission();
+
+    // Weltkarte, Ausflüge, Souvenirs & Haus-Pausierung („Schnurr & Wusel 2.0“)
+    this.currentHouseId = 'home';
+    this.souvenirs = {};
+    this.outingStats = { totalOutings: 0, byLocation: {}, lastOutingAt: 0 };
+    this.outingMemories = [];
+    this.activeOuting = null;
+    this.homeNeedsPaused = false;
 
     this._addJournal('🏡', 'Willkommen in deinem neuen Puppenhaus! Wähle deinen ersten Mitbewohner.');
     this._setThought(previewPet, '🏡', 'Bereit für unseren Einzug!', 8.0);
@@ -8806,6 +8818,10 @@ export class WorldSim {
   step(dt, activeToyState = null) {
     const safeDt = clamp(Number.isFinite(dt) ? dt : 0.016, 0, 0.2);
     if (safeDt <= 0) return;
+
+    // Während eines aktiven Ausflugs (z. B. Bäckerei Krümel) friert die Haus-Simulation sauber ein:
+    // Daheim verfallen keine Bedürfnisse, Näpfe, Katzenklo oder Gesundheit und keine passiven Events laufen an.
+    if (this.homeNeedsPaused === true) return;
 
     this.time += safeDt;
     if (this._playQuestCooldown > 0) {

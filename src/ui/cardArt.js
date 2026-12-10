@@ -916,3 +916,185 @@ export function getRoomPictogramsHtml(roomIds = []) {
   }
   return chips.join('');
 }
+
+// ============================================================================
+// 6) Visueller Abenteuer-Weg („Master-Weg“ mit 8 interaktiven Stationen)
+// ============================================================================
+
+export function getMasterPathStations(sim, houseLevel = 1) {
+  const unlockedRooms = sim?.unlockedRooms instanceof Set ? sim.unlockedRooms : new Set(['living']);
+  const unlockedHouses = sim?.unlockedHouses instanceof Set ? sim.unlockedHouses : new Set(['home']);
+  const byLoc = sim?.outingStats?.byLocation || {};
+
+  const raw = [
+    {
+      id: 'st_home',
+      icon: '🏡',
+      title: 'Stadthaus',
+      sub: 'Einzug',
+      done: true,
+      ready: true,
+      future: false,
+      action: 'house:home',
+      hint: 'Dein gemütliches Start-Haus in der Schnurr-Allee'
+    },
+    {
+      id: 'st_bakery',
+      icon: '🥐',
+      title: 'Bäckerei',
+      sub: unlockedRooms.has('kitchen') ? 'Ausflug' : 'Küche',
+      done: unlockedRooms.has('kitchen') && (byLoc.bakery || 0) >= 1,
+      ready: true,
+      future: false,
+      action: 'outing:bakery',
+      hint: 'Backe mit Bäcker Bruno duftende Pfoten-Kekse!'
+    },
+    {
+      id: 'st_salon',
+      icon: '✂️',
+      title: 'Pfoten-Salon',
+      sub: houseLevel >= 2 ? 'Ausflug' : 'St. 2',
+      done: unlockedRooms.has('garden') && (byLoc.salon || 0) >= 1,
+      ready: houseLevel >= 2,
+      future: false,
+      action: 'outing:salon',
+      hint: 'Schaumbad & Glanz-Styling bei Friseurin Flora'
+    },
+    {
+      id: 'st_forest',
+      icon: '🌲',
+      title: 'Flüsterwald',
+      sub: houseLevel >= 3 ? 'Ausflug' : 'St. 3',
+      done: unlockedRooms.has('loft') && (byLoc.forest || 0) >= 1,
+      ready: houseLevel >= 3,
+      future: false,
+      action: 'outing:forest',
+      hint: 'Bach-Brücke, Igel, Frosch & Abend-Glühwürmchen'
+    },
+    {
+      id: 'st_cabin',
+      icon: '🪵',
+      title: 'Waldhaus',
+      sub: unlockedHouses.has('forestCabin') ? '2. Haus' : (houseLevel >= 4 ? '1200 🪙' : 'St. 4'),
+      done: unlockedHouses.has('forestCabin'),
+      ready: houseLevel >= 4,
+      future: false,
+      action: 'house:forestCabin',
+      hint: 'Dein 2. Traum-Haus mit Steinkamin & +2 Möbelplätzen je Raum!'
+    },
+    {
+      id: 'st_upper2',
+      icon: '🛏️',
+      title: '2. Stock',
+      sub: unlockedRooms.has('bedroom') && unlockedRooms.has('atelier') ? '3 Etagen' : 'Ausbau',
+      done: unlockedRooms.has('bedroom') && unlockedRooms.has('atelier'),
+      ready: unlockedRooms.has('loft'),
+      future: false,
+      action: 'rooms:bedroom',
+      hint: 'Traum-Schlafzimmer & Seifenblasen-Atelier oben im Haus'
+    },
+    {
+      id: 'st_coast',
+      icon: '🌊',
+      title: 'Küsten-Villa',
+      sub: '✨ Bald',
+      done: false,
+      ready: false,
+      future: true,
+      action: 'future:coast',
+      hint: 'Bald auf deiner Reise: Sonnige Küsten-Villa am Meer & Strand-Ausflug!'
+    },
+    {
+      id: 'st_friends',
+      icon: '🤝',
+      title: 'Besuche',
+      sub: '✨ Bald',
+      done: false,
+      ready: false,
+      future: true,
+      action: 'future:friends',
+      hint: 'Bald auf deiner Reise: Freunde mit deinem Lieblingstier besuchen!'
+    }
+  ];
+
+  // Erste offene, nicht-zukünftige Station als aktuelles Ziel markieren
+  let currentAssigned = false;
+  for (const st of raw) {
+    if (!st.done && !st.future && !currentAssigned) {
+      st.isCurrent = true;
+      currentAssigned = true;
+    } else {
+      st.isCurrent = false;
+    }
+  }
+  if (!currentAssigned) {
+    const lastPlayable = raw.find((s) => s.id === 'st_upper2') || raw[raw.length - 1];
+    if (lastPlayable) lastPlayable.isCurrent = true;
+  }
+
+  return raw;
+}
+
+export function renderMasterPathHtml(sim, { houseLevel = 1, petAvatarSvg = '', compact = false } = {}) {
+  const stations = getMasterPathStations(sim, houseLevel);
+  const doneCount = stations.filter((s) => s.done).length;
+  const totalCount = stations.length;
+  const pct = Math.round((doneCount / Math.max(1, totalCount)) * 100);
+
+  return `
+    <section class="master-path-card${compact ? ' is-compact' : ''}" aria-label="Dein Abenteuer-Weg">
+      <div class="mp-head">
+        <div class="mp-head-left">
+          <span class="mp-head-icon" aria-hidden="true">🗺️</span>
+          <h3 class="mp-title">Dein Abenteuer-Weg</h3>
+        </div>
+        <div class="mp-head-right">
+          <span class="mp-progress-pill">⭐ ${doneCount} / ${totalCount}</span>
+          ${compact ? '<button type="button" class="mp-open-map-btn" data-mp-open-map="1">🗺️ Welt</button>' : ''}
+        </div>
+      </div>
+
+      <div class="mp-bar-track" aria-hidden="true">
+        <div class="mp-bar-fill" style="width:${pct}%"></div>
+      </div>
+
+      <div class="mp-scroll" role="list" aria-label="Stationen deiner Reise">
+        <div class="mp-track">
+          ${stations.map((st, idx) => {
+            const stateClass = st.future
+              ? 'is-future'
+              : st.done
+                ? 'is-done'
+                : st.isCurrent
+                  ? 'is-current'
+                  : (st.ready ? 'is-ready' : 'is-locked');
+            const waveClass = idx % 2 === 0 ? 'mp-wave-up' : 'mp-wave-down';
+            const prevDone = idx > 0 && stations[idx - 1].done;
+            const connClass = prevDone ? 'mp-connector is-done' : (st.future ? 'mp-connector is-future' : 'mp-connector');
+            return `
+              ${idx > 0 ? `<span class="${connClass}" aria-hidden="true"></span>` : ''}
+              <button
+                type="button"
+                role="listitem"
+                class="mp-station ${stateClass} ${waveClass}"
+                data-mp-action="${st.action}"
+                data-mp-hint="${st.hint.replace(/"/g, '&quot;')}"
+                title="${st.hint.replace(/"/g, '&quot;')}"
+              >
+                ${st.isCurrent && petAvatarSvg ? `<span class="mp-pet-marker ca-float" aria-hidden="true">${petAvatarSvg}</span>` : ''}
+                <span class="mp-medallion${st.isCurrent ? ' ca-pulse' : ''}">
+                  <span class="mp-icon" aria-hidden="true">${st.icon}</span>
+                  ${st.done ? '<span class="mp-badge-dot is-check" aria-hidden="true">✓</span>' : ''}
+                  ${!st.done && !st.ready && !st.future ? '<span class="mp-badge-dot is-lock" aria-hidden="true">🔒</span>' : ''}
+                  ${st.future ? '<span class="mp-badge-dot is-soon" aria-hidden="true">✨</span>' : ''}
+                </span>
+                <span class="mp-label">${st.title}</span>
+                <span class="mp-sub">${st.isCurrent && !st.done ? '▶ Weiter' : st.sub}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </section>
+  `;
+}

@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=32';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=32';
-import { WorldSim } from './sim/worldSim.js?v=32';
-import { HouseBuilder } from './render/houseBuilder.js?v=32';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=32';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=32';
-import * as PetMeshMod from './render/petMesh.js?v=32';
-import { PetMesh } from './render/petMesh.js?v=32';
-import { EffectsManager } from './render/effects.js?v=32';
-import { CameraRig } from './render/cameraRig.js?v=32';
-import { SoundEngine } from './audio/soundEngine.js?v=32';
-import { HudController } from './ui/hud.js?v=32';
-import { createIdleManager } from './app/idleManager.js?v=32';
-import { SceneManager } from './app/sceneManager.js?v=32';
+import * as Catalog from './data/catalog.js?v=33';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=33';
+import { WorldSim } from './sim/worldSim.js?v=33';
+import { HouseBuilder } from './render/houseBuilder.js?v=33';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=33';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=33';
+import * as PetMeshMod from './render/petMesh.js?v=33';
+import { PetMesh } from './render/petMesh.js?v=33';
+import { EffectsManager } from './render/effects.js?v=33';
+import { CameraRig } from './render/cameraRig.js?v=33';
+import { SoundEngine } from './audio/soundEngine.js?v=33';
+import { HudController } from './ui/hud.js?v=33';
+import { createIdleManager } from './app/idleManager.js?v=33';
+import { SceneManager } from './app/sceneManager.js?v=33';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },

@@ -1,16 +1,17 @@
 // Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, illustrierte Orts-Postkarten, Mitbringsel & Bastel-Ecke
 
-import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=32';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=33';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=32';
+} from './hudViewModels.js?v=33';
 import {
   getWorldLocationArtSvg,
-  getDiyRecipeArtSvg
-} from './cardArt.js?v=32';
+  getDiyRecipeArtSvg,
+  renderMasterPathHtml
+} from './cardArt.js?v=33';
 
 const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 
@@ -253,8 +254,16 @@ export function renderWorldMapSheet(hud, bodyEl) {
     `
     : '';
 
+  const petAvatarForPath = selectedPet ? createPetAvatarSvg(selectedPet) : '';
+  const masterPathHtml = renderMasterPathHtml(sim, {
+    houseLevel,
+    petAvatarSvg: petAvatarForPath,
+    compact: false
+  });
+
   bodyEl.innerHTML = `
     <div class="wm-sheet">
+      ${masterPathHtml}
       ${petPickerHtml}
       ${locationsHtml}
       ${souvenirsHtml}
@@ -320,6 +329,31 @@ export function renderWorldMapSheet(hud, bodyEl) {
       const houseId = btn.dataset.wmSwitchHouse;
       if (!houseId) return;
       hud.actions?.onSwitchHouse?.(houseId);
+    });
+  });
+
+  // Interaktiver Master-Weg: 1 Tap auf eine Station springt direkt hin!
+  bodyEl.querySelectorAll('[data-mp-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.mpAction || '';
+      const hint = btn.dataset.mpHint || '';
+      const [kind, target] = action.split(':');
+      const petId = hud._selectedOutingPetId || hud.selectedPetId || sim.pets?.[0]?.id || null;
+      if (kind === 'outing' && target) {
+        hud.actions?.onStartOuting?.(target, petId);
+      } else if (kind === 'house' && target) {
+        if (target === (sim.currentHouseId || 'home')) {
+          hud.closeSheet?.();
+        } else if (sim.unlockedHouses?.has?.(target)) {
+          hud.actions?.onSwitchHouse?.(target);
+        } else {
+          hud.actions?.onUnlockHouse?.(target);
+        }
+      } else if (kind === 'rooms') {
+        hud.openSheet?.('decorate', 'rooms');
+      } else if (kind === 'future') {
+        hud.toast?.(hint || '✨ Diese Station wartet schon bald auf deiner Reise!');
+      }
     });
   });
 }

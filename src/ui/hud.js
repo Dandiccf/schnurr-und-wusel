@@ -6,7 +6,7 @@ import {
   QUEST_TEMPLATES,
   HOUSE_EVENTS,
   STARTER_CHOICES
-} from '../data/catalog.js?v=32';
+} from '../data/catalog.js?v=33';
 import {
   getOnboardingData,
   coinIcon,
@@ -27,8 +27,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=32';
-import { hudSheetMethods } from './hudSheets.js?v=32';
+} from './hudViewModels.js?v=33';
+import { hudSheetMethods } from './hudSheets.js?v=33';
 
 export { coinIcon, createPetAvatarSvg };
 

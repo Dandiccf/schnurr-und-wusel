@@ -12,9 +12,9 @@ import {
   CARRY_ITEMS,
   STARTER_CHOICES,
   ONBOARDING_STEPS
-} from '../data/catalog.js?v=32';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=32';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=32';
+} from '../data/catalog.js?v=33';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=33';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=33';
 import {
   NAV_SURFACE_NODES,
   LOFT_ATTRACTIONS,
@@ -37,7 +37,7 @@ import {
   findClimbPlan,
   findBestNodeForTarget,
   isCouchSurfaceNode
-} from './navGraph.js?v=32';
+} from './navGraph.js?v=33';
 import {
   LOFT_ATTRACTION_ITEM_MAP,
   SAVE_KEY,
@@ -83,11 +83,11 @@ import {
   WEATHERS,
   UPPER_LIGHT_ROOMS,
   SEASON_META
-} from './simShared.js?v=32';
-import { simPersistenceMethods } from './modules/simPersistence.js?v=32';
-import { simFurnitureMethods } from './modules/simFurniture.js?v=32';
-import { simProgressMethods } from './modules/simProgress.js?v=32';
-import { simActivitiesMethods } from './modules/simActivities.js?v=32';
+} from './simShared.js?v=33';
+import { simPersistenceMethods } from './modules/simPersistence.js?v=33';
+import { simFurnitureMethods } from './modules/simFurniture.js?v=33';
+import { simProgressMethods } from './modules/simProgress.js?v=33';
+import { simActivitiesMethods } from './modules/simActivities.js?v=33';
 
 export {
   LOFT_ATTRACTIONS,
@@ -124,7 +124,7 @@ export {
   WORLD_LOCATION_MAP,
   SOUVENIR_MAP,
   DIY_RECIPE_MAP
-} from './simShared.js?v=32';
+} from './simShared.js?v=33';
 
 export class WorldSim {
   constructor(options = {}) {

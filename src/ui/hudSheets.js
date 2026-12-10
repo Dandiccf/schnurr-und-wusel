@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=32';
+} from '../data/catalog.js?v=33';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,13 +40,14 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=32';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=32';
+} from './hudViewModels.js?v=33';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=33';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
-  getRoomPictogramsHtml
-} from './cardArt.js?v=32';
+  getRoomPictogramsHtml,
+  renderMasterPathHtml
+} from './cardArt.js?v=33';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',
@@ -2434,6 +2435,12 @@ export const hudSheetMethods = {
           ` : ''}
         </section>
 
+        ${renderMasterPathHtml(this.sim, {
+          houseLevel: prog.level || 1,
+          petAvatarSvg: this.sim.pets?.[0] ? createPetAvatarSvg(this.sim.pets[0]) : '',
+          compact: true
+        })}
+
         ${journey.chapters.length ? `
           <section class="detail-flat-card prog-chapters-card" aria-label="Deine Haus-Reise">
             <div class="dfc-head">
@@ -2506,6 +2513,33 @@ export const hudSheetMethods = {
 
     this.el.modalBody.querySelector('#btn-next-goal-cta')?.addEventListener('click', () => {
       this._executeGoalOrAlertAction(nm.actionType, nm.actionTarget, nm);
+    });
+
+    this.el.modalBody.querySelectorAll('[data-mp-open-map]').forEach((btn) => {
+      btn.addEventListener('click', () => this.openSheet('worldMap'));
+    });
+
+    this.el.modalBody.querySelectorAll('[data-mp-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.mpAction || '';
+        const hint = btn.dataset.mpHint || '';
+        const [kind, target] = action.split(':');
+        if (kind === 'outing' && target) {
+          this.actions?.onStartOuting?.(target, this.selectedPetId || this.sim.pets?.[0]?.id || null);
+        } else if (kind === 'house' && target) {
+          if (target === (this.sim.currentHouseId || 'home')) {
+            this.closeSheet?.();
+          } else if (this.sim.unlockedHouses?.has?.(target)) {
+            this.actions?.onSwitchHouse?.(target);
+          } else {
+            this.openSheet('worldMap');
+          }
+        } else if (kind === 'rooms') {
+          this.openSheet('decorate', 'rooms');
+        } else if (kind === 'future') {
+          this.toast?.(hint || '✨ Diese Station wartet schon bald auf deiner Reise!');
+        }
+      });
     });
 
     this.el.modalBody.querySelectorAll('[data-toggle-chapter]').forEach((btn) => {

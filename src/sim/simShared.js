@@ -21,8 +21,8 @@ import {
   WORLD_LOCATIONS,
   SOUVENIRS,
   DIY_RECIPES
-} from '../data/catalog.js?v=32';
-import { NAV_SURFACE_NODES } from './navGraph.js?v=32';
+} from '../data/catalog.js?v=33';
+import { NAV_SURFACE_NODES } from './navGraph.js?v=33';
 
 export const ROOM_FURNITURE_CAP = {
   living: 9,

@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.min.js';
-import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=34';
+import { ROOMS, SMART_MACHINES } from '../data/catalog.js?v=35';
 import {
   createFeltTexture,
   createWoodFloorTexture,
@@ -21,13 +21,13 @@ import {
   createNeutralWoodFloorTexture,
   createNeutralTileFloorTexture,
   parseRoomStyleColor
-} from './house/houseHelpers.js?v=34';
-import { furnitureModelsMethods } from './house/furnitureModels.js?v=34';
-import { groundFloorMethods } from './house/groundFloorBuilder.js?v=34';
-import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=34';
-import { gardenMethods } from './house/gardenBuilder.js?v=34';
-import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=34';
-import { coastalThemeMethods } from './house/coastalThemeBuilder.js?v=34';
+} from './house/houseHelpers.js?v=35';
+import { furnitureModelsMethods } from './house/furnitureModels.js?v=35';
+import { groundFloorMethods } from './house/groundFloorBuilder.js?v=35';
+import { upperFloorsMethods } from './house/upperFloorsBuilder.js?v=35';
+import { gardenMethods } from './house/gardenBuilder.js?v=35';
+import { cabinThemeMethods } from './house/cabinThemeBuilder.js?v=35';
+import { coastalThemeMethods } from './house/coastalThemeBuilder.js?v=35';
 
 export class HouseBuilder {
   constructor(scene) {

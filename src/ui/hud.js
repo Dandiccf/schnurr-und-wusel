@@ -7,7 +7,7 @@ import {
   HOUSE_EVENTS,
   STARTER_CHOICES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=34';
+} from '../data/catalog.js?v=35';
 import {
   getOnboardingData,
   coinIcon,
@@ -28,8 +28,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=34';
-import { hudSheetMethods } from './hudSheets.js?v=34';
+} from './hudViewModels.js?v=35';
+import { hudSheetMethods } from './hudSheets.js?v=35';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -541,6 +541,11 @@ export class HudController {
         return;
       }
       this.actions.onSelectView(view);
+    });
+
+    this.el.btnWorldMap?.addEventListener('click', () => {
+      this.closeRadialMenu();
+      this.openSheet('worldMap');
     });
 
     this.el.progressPill?.addEventListener('click', () => this.openSheet('progress'));
@@ -2193,12 +2198,13 @@ export class HudController {
       el.hidden = !isOpen && !reqMet;
       el.classList.toggle('locked', !isOpen);
       el.classList.toggle('can-afford', canAfford);
-      const pillIcon = isOpen ? icon : `🔒${icon}`;
-      const sig = `${pillIcon}|${label}`;
+      const lockBadge = isOpen ? '' : '<span class="rp-lock" aria-hidden="true">🔒</span>';
+      const sig = `${isOpen ? 'open' : 'locked'}|${icon}|${label}`;
       if (el.dataset.pillSig !== sig) {
         el.dataset.pillSig = sig;
-        el.innerHTML = `<span class="rp-icon">${pillIcon}</span><span class="rp-label">${escapeHtml(label)}</span>`;
+        el.innerHTML = `<span class="rp-icon">${icon}</span>${lockBadge}<span class="rp-label">${escapeHtml(label)}</span>`;
       }
+      el.dataset.tip = isOpen ? label : `${label} (${room?.unlockCost ?? 0} 🪙)`;
       if (isOpen) {
         el.title = room?.description || `${icon} ${label}`;
       } else if (!reqMet) {

@@ -9,7 +9,8 @@
 @media (max-width: 1120px) {
   .brand-title { display: none; }
   .brand-pill { padding: 5px; }
-  .room-pill { min-height: 32px; padding: 5px 8px; }
+  .room-pill { min-height: 32px; min-width: 32px; padding: 4px 6px; }
+  .room-pill.active { padding: 4.5px 9px; }
   .status-alert-bar { max-width: calc(100vw - 24px); }
 }
 
@@ -1028,9 +1029,18 @@
     mask-image: none;
   }
   .room-pill {
-    padding: 5px 8px;
+    min-width: 34px;
+    padding: 4px 6.5px;
     gap: 4px;
     font-size: 0.74rem;
+  }
+  .room-pill.active {
+    padding: 5px 10px;
+  }
+  .world-map-pill {
+    min-height: 36px;
+    padding: 4px 11px;
+    font-size: 0.76rem;
   }
   .topbar-right {
     gap: 6px;
@@ -1061,9 +1071,18 @@
     padding: 2.5px 3.5px;
   }
   .room-pill {
-    padding: 4.5px 6.5px;
-    gap: 3px;
-    font-size: 0.71rem;
+    min-width: 32px;
+    padding: 4px 6px;
+    gap: 4px;
+    font-size: 0.72rem;
+  }
+  .room-pill.active {
+    padding: 4.5px 9.5px;
+  }
+  .world-map-pill {
+    min-height: 35px;
+    padding: 4px 10px;
+    font-size: 0.74rem;
   }
   .quick-actions {
     gap: 4px;
@@ -1082,8 +1101,12 @@
 
 @media (min-width: 1025px) and (max-width: 1240px) {
   .room-pill {
-    padding: 4px 5.5px;
-    font-size: 0.68rem;
+    min-width: 30px;
+    padding: 3.5px 5px;
+    font-size: 0.7rem;
+  }
+  .room-pill.active {
+    padding: 4px 8.5px;
   }
 }
 

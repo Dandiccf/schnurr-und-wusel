@@ -12,11 +12,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles/base.css?v=34">
-  <link rel="stylesheet" href="styles/hud.css?v=34">
-  <link rel="stylesheet" href="styles/sheets.css?v=34">
-  <link rel="stylesheet" href="styles/overlays.css?v=34">
-  <link rel="stylesheet" href="styles/responsive.css?v=34">
+  <link rel="stylesheet" href="styles/base.css?v=35">
+  <link rel="stylesheet" href="styles/hud.css?v=35">
+  <link rel="stylesheet" href="styles/sheets.css?v=35">
+  <link rel="stylesheet" href="styles/overlays.css?v=35">
+  <link rel="stylesheet" href="styles/responsive.css?v=35">
 </head>
 <body>
   <div id="app" class="app">
@@ -44,15 +44,16 @@
         </button>
 
         <nav class="room-pills" id="room-pills" aria-label="Räume und 3D-Ansicht">
-          <button class="room-pill active" data-view="overview" type="button"><span class="rp-icon">🏠</span><span class="rp-label">Haus</span></button>
-          <button class="room-pill" data-view="living" type="button"><span class="rp-icon">🛋️</span><span class="rp-label">Wohnzimmer</span></button>
-          <button class="room-pill" data-view="kitchen" type="button" id="pill-kitchen"><span class="rp-icon">🍲</span><span class="rp-label">Küche</span></button>
-          <button class="room-pill" data-view="garden" type="button" id="pill-garden"><span class="rp-icon">🌿</span><span class="rp-label">Garten</span></button>
-          <button class="room-pill locked" data-view="loft" type="button" id="pill-loft"><span class="rp-icon">🔒✨</span><span class="rp-label">Dachboden</span></button>
-          <button class="room-pill locked" data-view="bedroom" type="button" id="pill-bedroom"><span class="rp-icon">🔒🛏️</span><span class="rp-label">Schlafzimmer</span></button>
-          <button class="room-pill locked" data-view="atelier" type="button" id="pill-atelier"><span class="rp-icon">🔒🫧</span><span class="rp-label">Atelier</span></button>
-          <button class="room-pill world-map-pill" id="btn-world-map" type="button" title="Weltkarte &amp; Ausflüge öffnen"><span class="rp-icon">🗺️</span><span class="rp-label">Welt</span></button>
+          <button class="room-pill active" data-view="overview" data-tip="Haus" type="button" title="Gesamtes Haus &amp; Schnurr-Allee zeigen" aria-label="Ganzes Haus"><span class="rp-icon">🏠</span><span class="rp-label">Haus</span></button>
+          <button class="room-pill" data-view="living" data-tip="Wohnzimmer" type="button" title="🛋️ Wohnzimmer" aria-label="Wohnzimmer"><span class="rp-icon">🛋️</span><span class="rp-label">Wohnzimmer</span></button>
+          <button class="room-pill" data-view="kitchen" data-tip="Küche" type="button" id="pill-kitchen" aria-label="Küche"><span class="rp-icon">🍲</span><span class="rp-label">Küche</span></button>
+          <button class="room-pill" data-view="garden" data-tip="Garten" type="button" id="pill-garden" aria-label="Garten"><span class="rp-icon">🌿</span><span class="rp-label">Garten</span></button>
+          <button class="room-pill locked" data-view="loft" data-tip="Dachboden" type="button" id="pill-loft" aria-label="Dachboden"><span class="rp-icon">✨</span><span class="rp-lock" aria-hidden="true">🔒</span><span class="rp-label">Dachboden</span></button>
+          <button class="room-pill locked" data-view="bedroom" data-tip="Schlafzimmer" type="button" id="pill-bedroom" aria-label="Schlafzimmer"><span class="rp-icon">🛏️</span><span class="rp-lock" aria-hidden="true">🔒</span><span class="rp-label">Schlafzimmer</span></button>
+          <button class="room-pill locked" data-view="atelier" data-tip="Atelier" type="button" id="pill-atelier" aria-label="Atelier"><span class="rp-icon">🫧</span><span class="rp-lock" aria-hidden="true">🔒</span><span class="rp-label">Atelier</span></button>
         </nav>
+
+        <button class="world-map-pill" id="btn-world-map" type="button" title="Weltkarte, Ausflüge &amp; Freunde öffnen" aria-label="Weltkarte öffnen"><span class="rp-icon">🗺️</span><span class="rp-label">Welt</span></button>
       </div>
 
       <div class="topbar-right">
@@ -380,6 +381,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=34"></script>
+  <script type="module" src="src/main.js?v=35"></script>
 </body>
 </html>

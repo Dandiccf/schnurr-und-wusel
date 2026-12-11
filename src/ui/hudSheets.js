@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=34';
+} from '../data/catalog.js?v=35';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,14 +40,14 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=34';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=34';
+} from './hudViewModels.js?v=35';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=35';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
   getRoomPictogramsHtml,
   renderMasterPathHtml
-} from './cardArt.js?v=34';
+} from './cardArt.js?v=35';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',

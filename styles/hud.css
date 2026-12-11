@@ -2503,19 +2503,38 @@
    Masterplan Phase 1C: Weltkarten-Akzent-Pille & Minimales Ausflugs-HUD (#outing-hud)
    ============================================================================ */
 
-/* Kompakte goldene Weltkarten-Pille ganz rechts in #room-pills */
-.room-pill.world-map-pill {
-  margin-left: 2px;
-  background: linear-gradient(180deg, #fff5dc, #fae0a5);
-  border: 1.4px solid #dfa343;
+/* Eigenständige, nie abgeschnittene goldene Weltkarten-Pille direkt neben #room-pills */
+.world-map-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 5px 13px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #fff6de, #f9df9f);
+  border: 1.6px solid #dfa343;
   color: #6d3d0e;
+  font-size: 0.78rem;
   font-weight: 850;
-  box-shadow: 0 2px 8px rgba(212, 144, 42, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  flex: 0 0 auto;
+  box-shadow: var(--shadow-pill), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.room-pill.world-map-pill:hover {
-  background: linear-gradient(180deg, #fff9e8, #f7d486);
+.world-map-pill .rp-icon {
+  font-size: 0.96rem;
+  line-height: 1;
+}
+.world-map-pill:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #fff9ea, #f7d484);
   border-color: #ce8b25;
   color: #542d07;
+  box-shadow: 0 6px 16px rgba(212, 144, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.world-map-pill:active {
+  transform: scale(0.96);
 }
 
 /* Im Ausflug: Alle Home-Chrome-Elemente komplett ausblenden (>90 % freie 3D-Bühne!) */

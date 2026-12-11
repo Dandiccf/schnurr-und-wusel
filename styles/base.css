@@ -146,7 +146,7 @@ html, body {
 }
 .topbar-left {
   flex: 1 1 auto;
-  overflow: hidden;
+  overflow: visible;
 }
 .topbar-right {
   flex: 0 0 auto;
@@ -200,39 +200,79 @@ button {
   background: var(--cream-glass);
   border: 1.5px solid var(--wood-border);
   box-shadow: var(--shadow-pill);
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  flex: 0 0 auto;
+  overflow: visible;
 }
-.room-pills::-webkit-scrollbar { display: none; }
 .room-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
+  min-width: 34px;
   min-height: 32px;
-  padding: 5px 8.5px;
+  padding: 4px 7px;
   border-radius: var(--radius-pill);
-  font-size: 0.725rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 760;
   color: var(--wood-mid);
-  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease, border-color 0.16s ease;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease, border-color 0.16s ease, padding 0.16s ease;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 .room-pill .rp-icon {
+  font-size: 1rem;
   line-height: 1;
 }
+.room-pill .rp-label {
+  display: none;
+}
+.room-pill.active .rp-label {
+  display: inline;
+}
+.room-pill .rp-lock {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 0.56rem;
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(255, 252, 245, 0.95));
+}
 .room-pill .rp-mail {
-  font-size: 0.78em;
+  font-size: 0.74em;
   line-height: 1;
   margin-left: 1px;
 }
-.room-pill:hover { background: rgba(226, 149, 61, 0.16); color: var(--wood-dark); }
+.room-pill:hover {
+  background: rgba(226, 149, 61, 0.16);
+  color: var(--wood-dark);
+}
+.room-pill:not(.active)[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(68, 43, 24, 0.94);
+  color: #fffaf0;
+  font-size: 0.7rem;
+  font-weight: 760;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(42, 24, 10, 0.25);
+  z-index: 40;
+}
 .room-pill.active {
+  padding: 5px 11px;
   background: linear-gradient(180deg, #eaa144, #d6842b);
   color: #fffdf8;
   box-shadow: 0 2px 8px rgba(197, 118, 34, 0.35);
+}
+.room-pill.active .rp-icon {
+  font-size: 0.92rem;
 }
 .room-pill.locked {
   opacity: 0.76;

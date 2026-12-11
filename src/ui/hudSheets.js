@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=40';
+} from '../data/catalog.js?v=41';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,15 +40,16 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=40';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=40';
-import { renderAccountSheet } from './accountSheet.js?v=40';
+} from './hudViewModels.js?v=41';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=41';
+import { renderAccountSheet } from './accountSheet.js?v=41';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
   getRoomPictogramsHtml,
-  renderMasterPathHtml
-} from './cardArt.js?v=40';
+  renderMasterPathHtml,
+  getTrickArtSvg
+} from './cardArt.js?v=41';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',
@@ -369,22 +370,44 @@ export const hudSheetMethods = {
             <h4>🎓 Tricks</h4>
             <span class="dfc-pill warm">⭐ ${learnedTricks.length}/${catalog.length || 6}</span>
           </div>
-          ${learnedTricks.length ? `
-            <div class="detail-trick-chips">
-              ${learnedTricks.map(({ trick, prog }) => `
-                <span class="detail-trick-chip">
-                  <span>${escapeHtml(trick.icon)} ${escapeHtml(trick.name)}</span>
-                  <span class="dtc-stars">${formatMasteryStars(prog.level, 3)}</span>
-                </span>
-              `).join('')}
-            </div>
-          ` : `
-            <div class="detail-traits-row">
-              <span class="detail-trait-chip">✨ Bereit für Trick #1</span>
-            </div>
-          `}
+          <div class="detail-tricks-grid" role="list" aria-label="Tricks von ${escapeHtml(pet.name)}">
+            ${catalog.map((trick) => {
+              const prog = getPetTrickProgress(pet, trick.id);
+              const lvl = prog.level || 0;
+              const learned = lvl >= 1;
+              const mastered = lvl >= 3;
+              const stateCls = mastered ? ' is-mastered' : (learned ? ' is-learned' : '');
+              const artSvg = getTrickArtSvg(trick.id, {
+                coat: pet.coat,
+                species: pet.species,
+                level: lvl
+              });
+              return `
+                <article class="detail-trick-card${stateCls}" role="listitem" title="${escapeHtml(trick.desc || trick.name)}">
+                  <button type="button" class="dtc-stage-btn" data-detail-trick-tap="${escapeHtml(trick.id)}" data-detail-trick-mode="${mastered ? 'perform' : 'train'}" aria-label="${escapeHtml(trick.name)} ${mastered ? 'vorführen' : 'üben'}">
+                    <span class="trick-art-stage">${artSvg}</span>
+                    ${mastered ? '<span class="dtc-master-badge" aria-hidden="true">★</span>' : ''}
+                  </button>
+                  <div class="dtc-meta">
+                    <strong class="dtc-name">${escapeHtml(trick.name)}</strong>
+                    <span class="dtc-stars" aria-label="Stufe ${lvl} von 3">${formatMasteryStars(lvl, 3)}</span>
+                  </div>
+                  <div class="dtc-actions">
+                    ${mastered ? `
+                      <button type="button" class="dtc-action-btn is-show" data-detail-perform-trick="${escapeHtml(trick.id)}">✨ Zeigen</button>
+                    ` : learned ? `
+                      <button type="button" class="dtc-action-btn is-train" data-detail-train-trick="${escapeHtml(trick.id)}">🎓 Üben</button>
+                      <button type="button" class="dtc-action-btn is-play" data-detail-perform-trick="${escapeHtml(trick.id)}" title="In 3D vorführen" aria-label="${escapeHtml(trick.name)} vorführen">▶</button>
+                    ` : `
+                      <button type="button" class="dtc-action-btn is-start" data-detail-train-trick="${escapeHtml(trick.id)}">🎓 Üben</button>
+                    `}
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
           <button type="button" class="sheet-btn btn-gold full" data-detail-tricks="${escapeHtml(pet.id)}">
-            🎓 Üben &amp; Talent-Show
+            🏆 Talent-Show &amp; Trick-Studio
           </button>
         </section>
 
@@ -652,6 +675,39 @@ export const hudSheetMethods = {
       btn.addEventListener('click', () => {
         this.selectedPetId = pet.id;
         this.openSheet('tricks', pet.id);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-train-trick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trickId = btn.dataset.detailTrainTrick;
+        this.selectedPetId = pet.id;
+        this.startTrickTrainer(pet.id, trickId);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-perform-trick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trickId = btn.dataset.detailPerformTrick;
+        this.selectedPetId = pet.id;
+        this.closeSheet();
+        this.actions.onFocusPet?.(pet.id);
+        this.actions.onPerformTrick?.(pet.id, trickId);
+      });
+    });
+
+    container.querySelectorAll('[data-detail-trick-tap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trickId = btn.dataset.detailTrickTap;
+        const mode = btn.dataset.detailTrickMode;
+        this.selectedPetId = pet.id;
+        if (mode === 'perform') {
+          this.closeSheet();
+          this.actions.onFocusPet?.(pet.id);
+          this.actions.onPerformTrick?.(pet.id, trickId);
+        } else {
+          this.startTrickTrainer(pet.id, trickId);
+        }
       });
     });
 
@@ -2035,9 +2091,9 @@ export const hudSheetMethods = {
           const isMastered = prog.level >= 3;
           const rewardCoins = Number(trick.rewardCoins) || 8;
           return `
-            <article class="shop-tile trick-tile-v16${isMastered ? ' is-equipped' : ''}" title="${escapeHtml(trick.desc || trick.name)}">
-              <div class="shop-icon-stage shop-tile-visual" aria-hidden="true">
-                <span class="shop-icon-float">${escapeHtml(trick.icon)}</span>
+            <article class="shop-tile trick-tile-v16${isMastered ? ' is-equipped' : (learned ? ' is-learned' : '')}" title="${escapeHtml(trick.desc || trick.name)}">
+              <div class="trick-art-stage trick-studio-art" aria-hidden="true">
+                ${getTrickArtSvg(trick.id, { coat: pet.coat, species: pet.species, level: prog.level })}
               </div>
               <h3 class="shop-tile-title">${escapeHtml(trick.name)}</h3>
               <div class="trick-tile-stars" aria-label="Stufe ${prog.level} von 3">${formatMasteryStars(prog.level, 3)}</div>

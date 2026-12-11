@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { createFeltTexture } from '../textures.js';
-import { setShadows, createSkyGlowTexture } from './houseHelpers.js?v=40';
+import { setShadows, createSkyGlowTexture } from './houseHelpers.js?v=41';
 
 /**
  * Prozedurale blau-weiß gestreifte Hängematten- & Küstenstoff-Textur.

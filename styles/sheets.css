@@ -4485,6 +4485,178 @@
   color: #df9627;
   letter-spacing: 0.02em;
 }
+
+/* Visuelles 6er-Trick-Kartenraster direkt in „🎓 Tricks & Art“ & Trick-Studio */
+.detail-tricks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.detail-trick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 16px;
+  background: #fdf9f2;
+  border: 1.5px solid rgba(114, 78, 49, 0.12);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.detail-trick-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(224, 151, 56, 0.45);
+}
+.detail-trick-card.is-learned {
+  background: #fffaf0;
+  border-color: rgba(224, 151, 56, 0.36);
+}
+.detail-trick-card.is-mastered {
+  background: linear-gradient(180deg, #f3fbf2 0%, #fffaf0 100%);
+  border-color: rgba(98, 168, 108, 0.5);
+}
+.dtc-stage-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.trick-art-stage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 120 / 82;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f8f1e4;
+}
+.trick-art-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.trick-studio-art {
+  margin-bottom: 6px;
+  border: 1px solid rgba(114, 78, 49, 0.1);
+}
+.dtc-master-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #f5b935;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 5px rgba(124, 74, 18, 0.28);
+}
+.dtc-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  text-align: center;
+  padding: 0 2px;
+}
+.dtc-name {
+  font-size: 0.77rem;
+  font-weight: 820;
+  color: var(--wood-dark);
+  line-height: 1.18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.dtc-meta .dtc-stars {
+  font-size: 0.74rem;
+  line-height: 1.1;
+}
+.dtc-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+}
+.dtc-action-btn {
+  flex: 1 1 auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 820;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.dtc-action-btn:active {
+  transform: scale(0.96);
+}
+.dtc-action-btn.is-start {
+  background: #f6ead6;
+  color: #7c4b1e;
+}
+.dtc-action-btn.is-train {
+  background: linear-gradient(180deg, #f3a642 0%, #e08825 100%);
+  color: #ffffff;
+}
+.dtc-action-btn.is-show {
+  background: linear-gradient(180deg, #62a86c 0%, #4b8e57 100%);
+  color: #ffffff;
+}
+.dtc-action-btn.is-play {
+  flex: 0 0 30px;
+  padding: 4px 0;
+  background: #e5f3e6;
+  color: #2f6e3b;
+}
+
+/* Sanfte GPU-Bewegung für die 6 Trick-Illustrationen */
+@keyframes trGentle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8px); }
+}
+@keyframes trWave {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-11deg); }
+  65% { transform: rotate(7deg); }
+}
+@keyframes trSpin {
+  0%, 100% { transform: rotate(-5deg) scale(1); }
+  50% { transform: rotate(6deg) scale(1.03); }
+}
+@keyframes trHop {
+  0%, 100% { transform: translateY(1.5px); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes trRoll {
+  0%, 100% { transform: rotate(-9deg); }
+  50% { transform: rotate(10deg); }
+}
+.tr-anim-gentle { animation: trGentle 3.1s ease-in-out infinite; }
+.tr-anim-wave { animation: trWave 2.4s ease-in-out infinite; }
+.tr-anim-spin { animation: trSpin 2.8s ease-in-out infinite; }
+.tr-anim-hop { animation: trHop 2.2s ease-in-out infinite; }
+.tr-anim-roll { animation: trRoll 2.6s ease-in-out infinite; }
+
+@media (max-width: 540px) {
+  .detail-tricks-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .dtc-name {
+    font-size: 0.75rem;
+  }
+}
 .detail-traits-row {
   display: flex;
   flex-wrap: wrap;
@@ -7765,6 +7937,11 @@
   .ca-twinkle,
   .ca-pulse,
   .ca-wiggle,
+  .tr-anim-gentle,
+  .tr-anim-wave,
+  .tr-anim-spin,
+  .tr-anim-hop,
+  .tr-anim-roll,
   .shop-icon-stage > span,
   .shop-icon-stage > .shop-icon-float,
   .shop-icon-stage > .shop-stage-emoji,

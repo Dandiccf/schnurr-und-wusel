@@ -10,7 +10,7 @@ import {
   createStarSpriteTexture,
   createMysteryVeilTexture,
   createRoundedRectShape
-} from './houseHelpers.js?v=40';
+} from './houseHelpers.js?v=41';
 
 export const groundFloorMethods = {
   _buildLivingRoom() {

@@ -11,7 +11,7 @@ import {
   createSkyGlowTexture,
   createStarryWallpaperTexture,
   createRoundedRectShape
-} from './houseHelpers.js?v=40';
+} from './houseHelpers.js?v=41';
 
 export const upperFloorsMethods = {
   _buildLoft() {

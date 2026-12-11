@@ -1250,3 +1250,257 @@ export function renderMasterPathHtml(sim, { houseLevel = 1, petAvatarSvg = '', c
     </section>
   `;
 }
+
+// ============================================================================
+// 5) Visuelle Trick-Illustrationen (6 animierte Bilderbuch-Piktogramme)
+//    Dynamisch eingefärbt in Fellfarbe & Ohrenform des gewählten Haustiers!
+// ============================================================================
+
+function _safeHex(color, fallback = '#d98448') {
+  return typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color.trim())
+    ? color.trim()
+    : fallback;
+}
+
+function _trickEarsSvg(species, cx, cy, coat, inner = '#f6c7cc') {
+  if (species === 'rabbit') {
+    return `
+      <ellipse cx="${cx - 5.5}" cy="${cy - 14.5}" rx="3.4" ry="9.5" transform="rotate(-12 ${cx - 5.5} ${cy - 14.5})" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+      <ellipse cx="${cx - 5.5}" cy="${cy - 14.5}" rx="1.6" ry="6.2" transform="rotate(-12 ${cx - 5.5} ${cy - 14.5})" fill="${inner}"/>
+      <ellipse cx="${cx + 5.5}" cy="${cy - 14.5}" rx="3.4" ry="9.5" transform="rotate(12 ${cx + 5.5} ${cy - 14.5})" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+      <ellipse cx="${cx + 5.5}" cy="${cy - 14.5}" rx="1.6" ry="6.2" transform="rotate(12 ${cx + 5.5} ${cy - 14.5})" fill="${inner}"/>
+    `;
+  }
+  if (species === 'dog') {
+    return `
+      <ellipse cx="${cx - 11.5}" cy="${cy - 1.5}" rx="4.2" ry="7.8" transform="rotate(18 ${cx - 11.5} ${cy - 1.5})" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+      <ellipse cx="${cx + 11.5}" cy="${cy - 1.5}" rx="4.2" ry="7.8" transform="rotate(-18 ${cx + 11.5} ${cy - 1.5})" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+    `;
+  }
+  if (species === 'hamster') {
+    return `
+      <circle cx="${cx - 8.5}" cy="${cy - 8.5}" r="4.3" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+      <circle cx="${cx - 8.5}" cy="${cy - 8.5}" r="2.2" fill="${inner}"/>
+      <circle cx="${cx + 8.5}" cy="${cy - 8.5}" r="4.3" fill="${coat}" stroke="#6c452b" stroke-width="1.4"/>
+      <circle cx="${cx + 8.5}" cy="${cy - 8.5}" r="2.2" fill="${inner}"/>
+    `;
+  }
+  if (species === 'bird') {
+    return `
+      <path d="M${cx - 2} ${cy - 10} Q${cx} ${cy - 17} ${cx + 3} ${cy - 11} Q${cx + 6} ${cy - 15} ${cx + 5} ${cy - 9}" fill="none" stroke="${coat}" stroke-width="2.4" stroke-linecap="round"/>
+    `;
+  }
+  // Katze (Standard)
+  return `
+    <path d="M${cx - 10.5} ${cy - 5} L${cx - 8.5} ${cy - 14.5} L${cx - 2.5} ${cy - 9.2} Z" fill="${coat}" stroke="#6c452b" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M${cx - 8.8} ${cy - 6.6} L${cx - 7.8} ${cy - 11.8} L${cx - 4.4} ${cy - 8.8} Z" fill="${inner}"/>
+    <path d="M${cx + 10.5} ${cy - 5} L${cx + 8.5} ${cy - 14.5} L${cx + 2.5} ${cy - 9.2} Z" fill="${coat}" stroke="#6c452b" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M${cx + 8.8} ${cy - 6.6} L${cx + 7.8} ${cy - 11.8} L${cx + 4.4} ${cy - 8.8} Z" fill="${inner}"/>
+  `;
+}
+
+function _trickFaceSvg(species, cx, cy, { happy = false } = {}) {
+  const eyes = happy
+    ? `<path d="M${cx - 6} ${cy - 1.2} Q${cx - 4} ${cy - 3.6} ${cx - 2} ${cy - 1.2}" fill="none" stroke="#4a2c1a" stroke-width="1.6" stroke-linecap="round"/>
+       <path d="M${cx + 2} ${cy - 1.2} Q${cx + 4} ${cy - 3.6} ${cx + 6} ${cy - 1.2}" fill="none" stroke="#4a2c1a" stroke-width="1.6" stroke-linecap="round"/>`
+    : `<circle cx="${cx - 4.2}" cy="${cy - 1.5}" r="1.9" fill="#3a2114"/>
+       <circle cx="${cx - 4.8}" cy="${cy - 2.2}" r="0.65" fill="#ffffff"/>
+       <circle cx="${cx + 4.2}" cy="${cy - 1.5}" r="1.9" fill="#3a2114"/>
+       <circle cx="${cx + 3.6}" cy="${cy - 2.2}" r="0.65" fill="#ffffff"/>`;
+
+  const mouth = species === 'bird'
+    ? `<path d="M${cx - 2.5} ${cy + 1} L${cx} ${cy + 4.5} L${cx + 2.5} ${cy + 1} Z" fill="#f3a63b" stroke="#854b14" stroke-width="1" stroke-linejoin="round"/>`
+    : `<ellipse cx="${cx}" cy="${cy + 2.8}" rx="4.5" ry="3.1" fill="#fff4e4" opacity="0.92"/>
+       <circle cx="${cx}" cy="${cy + 1.4}" r="1.35" fill="#e57f8e"/>
+       <path d="M${cx - 2.2} ${cy + 3.4} Q${cx} ${cy + 4.8} ${cx + 2.2} ${cy + 3.4}" fill="none" stroke="#6c452b" stroke-width="1.15" stroke-linecap="round"/>`;
+
+  return `
+    ${eyes}
+    <circle cx="${cx - 7.2}" cy="${cy + 1.5}" r="2.1" fill="#f497a9" opacity="0.5"/>
+    <circle cx="${cx + 7.2}" cy="${cy + 1.5}" r="2.1" fill="#f497a9" opacity="0.5"/>
+    ${mouth}
+  `;
+}
+
+export function getTrickArtSvg(trickId, { coat = '#d98448', species = 'cat', level = 0 } = {}) {
+  const c = _safeHex(coat, '#d98448');
+  const sp = species || 'cat';
+  const learned = Number(level) >= 1;
+  const mastered = Number(level) >= 3;
+
+  const palettes = {
+    sit: { bg1: '#fff5dc', bg2: '#fae6be', ground: '#e9cf9f', accent: '#e59a32' },
+    paw: { bg1: '#ffeff2', bg2: '#fbdbe4', ground: '#ecc1cd', accent: '#df6b8a' },
+    spin: { bg1: '#eaf7fb', bg2: '#d5eef7', ground: '#b6dce8', accent: '#4895b8' },
+    bow: { bg1: '#f5effc', bg2: '#e7dbf7', ground: '#d2c0ea', accent: '#7c5cb0' },
+    jump: { bg1: '#eef8ea', bg2: '#d9efd3', ground: '#b9deb0', accent: '#5a9b5e' },
+    roll: { bg1: '#fff2e6', bg2: '#fce0c7', ground: '#edc6a3', accent: '#d97b43' }
+  };
+  const pal = palettes[trickId] || palettes.sit;
+
+  const sparkles = `
+    <g class="ca-twinkle" fill="${mastered ? '#f3b229' : pal.accent}" opacity="${learned ? '0.95' : '0.68'}">
+      <path d="M22 18 l1.6 3.6 3.6 1.6 -3.6 1.6 -1.6 3.6 -1.6 -3.6 -3.6 -1.6 3.6 -1.6 Z"/>
+      <path d="M98 15 l1.2 2.8 2.8 1.2 -2.8 1.2 -1.2 2.8 -1.2 -2.8 -2.8 -1.2 2.8 -1.2 Z"/>
+    </g>
+  `;
+
+  let scene = '';
+  if (trickId === 'sit') {
+    // Stolzes aufrechtes Sitzen mit wippendem Schwänzchen & Glanz-Krönchen
+    scene = `
+      <ellipse cx="60" cy="69" rx="22" ry="5.2" fill="${pal.ground}" opacity="0.72"/>
+      <g class="tr-anim-gentle">
+        <!-- Schwänzchen -->
+        <path d="M72 62 Q86 58 84 46" fill="none" stroke="${c}" stroke-width="5.2" stroke-linecap="round"/>
+        <path d="M72 62 Q86 58 84 46" fill="none" stroke="#6c452b" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>
+        <!-- Aufrechter Körper -->
+        <ellipse cx="60" cy="54" rx="14.5" ry="15.5" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="60" cy="57" rx="8.2" ry="9.5" fill="#fff5e6" opacity="0.88"/>
+        <!-- Ordentliche Vorderpfötchen -->
+        <ellipse cx="53.5" cy="66.5" rx="4.4" ry="3.3" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <ellipse cx="66.5" cy="66.5" rx="4.4" ry="3.3" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <!-- Kopf -->
+        ${_trickEarsSvg(sp, 60, 32, c)}
+        <circle cx="60" cy="32" r="12.2" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        ${_trickFaceSvg(sp, 60, 33, { happy: learned })}
+      </g>
+      <!-- Kleiner Stolz-Stern über dem Kopf -->
+      <path d="M60 7 l1.8 4.2 4.4 0.4 -3.3 2.8 1 4.3 -3.9 -2.3 -3.9 2.3 1 -4.3 -3.3 -2.8 4.4 -0.4 Z" fill="#f7be38" stroke="#9e6712" stroke-width="0.9" class="ca-pulse"/>
+    `;
+  } else if (trickId === 'paw') {
+    // Freundliches Pfötchen heben + kleines Herzchen
+    scene = `
+      <ellipse cx="56" cy="69" rx="22" ry="5.2" fill="${pal.ground}" opacity="0.72"/>
+      <g>
+        <!-- Körper -->
+        <ellipse cx="54" cy="55" rx="14.5" ry="14" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="55" cy="57" rx="8" ry="8.5" fill="#fff5e6" opacity="0.86"/>
+        <!-- Standpfote -->
+        <ellipse cx="47.5" cy="66.5" rx="4.5" ry="3.3" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <!-- Erhobenes winkendes Pfötchen -->
+        <g class="tr-anim-wave" style="transform-origin: 65px 52px">
+          <path d="M63 54 Q74 47 79 40" fill="none" stroke="${c}" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M63 54 Q74 47 79 40" fill="none" stroke="#6c452b" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>
+          <circle cx="80.5" cy="38.5" r="4.8" fill="#fff5e6" stroke="#6c452b" stroke-width="1.5"/>
+          <circle cx="80.5" cy="38.8" r="1.9" fill="#f29cb0"/>
+        </g>
+        <!-- Kopf -->
+        ${_trickEarsSvg(sp, 54, 34, c)}
+        <circle cx="54" cy="34" r="12" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        ${_trickFaceSvg(sp, 54, 35, { happy: true })}
+      </g>
+      <!-- Schwebendes Herzchen über dem Pfötchen -->
+      <path d="M88 26 c0-2.8 3.6-4.2 5.4-1.7 c1.8-2.5 5.4-1.1 5.4 1.7 c0 3.6-5.4 6.6-5.4 6.6 s-5.4-3-5.4-6.6 Z" fill="#ef7995" stroke="#993b55" stroke-width="0.9" class="ca-float"/>
+    `;
+  } else if (trickId === 'spin') {
+    // 360°-Pirouette mit geschwungenen Wirbel-Pfeilen
+    scene = `
+      <ellipse cx="60" cy="69" rx="23" ry="5" fill="${pal.ground}" opacity="0.72"/>
+      <!-- Hinterer Wirbelbogen -->
+      <path d="M26 48 C22 36 42 29 66 31 C86 33 96 40 92 48" fill="none" stroke="#6db9d6" stroke-width="2.4" stroke-dasharray="4 3" stroke-linecap="round" opacity="0.75"/>
+      <g class="tr-anim-spin" style="transform-origin: 60px 48px">
+        <!-- Fliegender Körper in Drehung -->
+        <ellipse cx="60" cy="52" rx="14" ry="12.5" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="60" cy="54" rx="7.8" ry="7.2" fill="#fff5e6" opacity="0.86"/>
+        <ellipse cx="48" cy="59" rx="4.2" ry="3.2" fill="#fff5e6" stroke="#6c452b" stroke-width="1.3"/>
+        <ellipse cx="72" cy="59" rx="4.2" ry="3.2" fill="#fff5e6" stroke="#6c452b" stroke-width="1.3"/>
+        ${_trickEarsSvg(sp, 60, 32, c)}
+        <circle cx="60" cy="32" r="11.8" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        ${_trickFaceSvg(sp, 60, 33, { happy: true })}
+      </g>
+      <!-- Vorderer 360°-Pfeil -->
+      <path d="M92 50 C88 61 42 64 28 53" fill="none" stroke="#3c8eb0" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M25 57 L27.5 51 L33.5 53.5" fill="none" stroke="#3c8eb0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `;
+  } else if (trickId === 'bow') {
+    // Elegante Künstler-Verbeugung mit Zylinder & Bühnenlicht
+    scene = `
+      <!-- Warmes Bühnen-Spotlight -->
+      <polygon points="46,4 74,4 94,72 26,72" fill="#fff6d6" opacity="0.48"/>
+      <ellipse cx="60" cy="69" rx="26" ry="5" fill="${pal.ground}" opacity="0.76"/>
+      <g class="tr-anim-gentle">
+        <!-- Hinterteil hoch, Vorderpfoten tief in Verbeugung -->
+        <path d="M74 44 Q88 38 89 28" fill="none" stroke="${c}" stroke-width="4.8" stroke-linecap="round"/>
+        <ellipse cx="68" cy="49" rx="14.5" ry="11.5" transform="rotate(-16 68 49)" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="76" cy="64" rx="4.5" ry="3.4" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <!-- Tief ausgestreckte Vorderpfoten -->
+        <path d="M52 57 L35 65" stroke="${c}" stroke-width="6" stroke-linecap="round"/>
+        <ellipse cx="34" cy="65.5" rx="4.6" ry="3" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <!-- Tief geneigter Kopf -->
+        ${_trickEarsSvg(sp, 46, 46, c)}
+        <circle cx="46" cy="46" r="11.2" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        ${_trickFaceSvg(sp, 46, 47, { happy: true })}
+        <!-- Kleiner Künstler-Zylinderhut -->
+        <g transform="rotate(-18 46 31)">
+          <rect x="38.5" y="21" width="14" height="10" rx="2.2" fill="#4b3a63" stroke="#2c1e40" stroke-width="1.2"/>
+          <rect x="38.5" y="27.8" width="14" height="2.4" fill="#f3b63a"/>
+          <rect x="34.5" y="30.2" width="22" height="3" rx="1.5" fill="#4b3a63" stroke="#2c1e40" stroke-width="1.1"/>
+        </g>
+      </g>
+    `;
+  } else if (trickId === 'jump') {
+    // Federleichter Sternen-Sprung hoch über dem Boden!
+    scene = `
+      <!-- Kleiner Bodenschatten weit unten -->
+      <ellipse cx="60" cy="72" rx="15" ry="3.4" fill="${pal.ground}" opacity="0.72"/>
+      <!-- Sprungbogen -->
+      <path d="M22 68 Q60 22 98 66" fill="none" stroke="#7bc27e" stroke-width="2.2" stroke-dasharray="4 4" stroke-linecap="round" opacity="0.8"/>
+      <!-- Funkelnde Sterne unter dem Sprung -->
+      <g class="ca-twinkle" fill="#f7be38">
+        <path d="M40 57 l1.3 3 3 1.3 -3 1.3 -1.3 3 -1.3 -3 -3 -1.3 3 -1.3 Z"/>
+        <path d="M80 55 l1.5 3.4 3.4 1.5 -3.4 1.5 -1.5 3.4 -1.5 -3.4 -3.4 -1.5 3.4 -1.5 Z"/>
+      </g>
+      <!-- Springendes Tier hoch in der Luft -->
+      <g class="tr-anim-hop">
+        <path d="M74 36 Q86 30 88 22" fill="none" stroke="${c}" stroke-width="4.8" stroke-linecap="round"/>
+        <ellipse cx="62" cy="38" rx="14.5" ry="10.5" transform="rotate(-12 62 38)" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="62" cy="40" rx="8" ry="5.5" transform="rotate(-12 62 40)" fill="#fff5e6" opacity="0.82"/>
+        <!-- Gestreckte Sprung-Pfötchen -->
+        <ellipse cx="45" cy="43" rx="4.5" ry="3" transform="rotate(-24 45 43)" fill="#fff5e6" stroke="#6c452b" stroke-width="1.3"/>
+        <ellipse cx="75" cy="46" rx="4.5" ry="3" transform="rotate(24 75 46)" fill="#fff5e6" stroke="#6c452b" stroke-width="1.3"/>
+        ${_trickEarsSvg(sp, 50, 26, c)}
+        <circle cx="50" cy="26" r="11" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        ${_trickFaceSvg(sp, 50, 27, { happy: true })}
+      </g>
+    `;
+  } else {
+    // 'roll' – Fröhliche Kuller-Rolle über den Rücken!
+    scene = `
+      <ellipse cx="60" cy="70" rx="25" ry="4.8" fill="${pal.ground}" opacity="0.72"/>
+      <!-- Roll-Bewegungsbögen rund ums Tier -->
+      <path d="M30 40 A30 26 0 0 1 88 36" fill="none" stroke="#e48b53" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="5 3"/>
+      <path d="M84 31 L89.5 36.5 L83.5 40" fill="none" stroke="#e48b53" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Kullerndes rundes Tier auf dem Rücken -->
+      <g class="tr-anim-roll" style="transform-origin: 60px 49px">
+        <circle cx="60" cy="49" r="16.5" fill="${c}" stroke="#6c452b" stroke-width="1.6"/>
+        <ellipse cx="60" cy="47" rx="10" ry="8.5" fill="#fff5e6" opacity="0.88"/>
+        <!-- Lustig in die Luft gestreckte Pfötchen -->
+        <ellipse cx="47" cy="36" rx="4.2" ry="3.2" transform="rotate(-30 47 36)" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <ellipse cx="73" cy="36" rx="4.2" ry="3.2" transform="rotate(30 73 36)" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <ellipse cx="49" cy="60" rx="4.2" ry="3.1" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <ellipse cx="71" cy="60" rx="4.2" ry="3.1" fill="#fff5e6" stroke="#6c452b" stroke-width="1.4"/>
+        <!-- Fröhliches Gesicht -->
+        ${_trickFaceSvg(sp, 60, 49, { happy: true })}
+      </g>
+      <!-- Konfetti-Pünktchen -->
+      <circle cx="24" cy="54" r="2.6" fill="#ef7995" class="ca-float"/>
+      <circle cx="96" cy="52" r="2.6" fill="#59b5c9" class="ca-float" style="animation-delay:-1.4s"/>
+      <circle cx="90" cy="22" r="2.2" fill="#f7be38" class="ca-twinkle"/>
+    `;
+  }
+
+  return `
+    <svg class="trick-art-svg" viewBox="0 0 120 82" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="tr-bg-${trickId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${pal.bg1}"/>
+          <stop offset="100%" stop-color="${pal.bg2}"/>
+        </linearGradient>
+      </defs>
+      <rect width="120" height="82" rx="12" fill="url(#tr-bg-${trickId})"/>
+      ${sparkles}
+      ${scene}
+    </svg>
+  `;
+}

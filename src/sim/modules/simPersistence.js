@@ -6,7 +6,7 @@ import {
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=40';
+} from '../../data/catalog.js?v=41';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -34,7 +34,7 @@ import {
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=40';
+} from '../simShared.js?v=41';
 
 const ACTIVE_SLOT_KEY = 'schnurr-wusel.v2.activeSlot';
 const SAVE_SLOT_IDS = [1, 2, 3];

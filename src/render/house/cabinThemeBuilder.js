@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { createFeltTexture } from '../textures.js';
-import { tagTree, setShadows, createSkyGlowTexture } from './houseHelpers.js?v=40';
+import { tagTree, setShadows, createSkyGlowTexture } from './houseHelpers.js?v=41';
 
 /**
  * Prozedurales kleines gerahmtes Tannen-Bildchen für die Kaminkonsole.

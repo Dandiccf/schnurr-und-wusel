@@ -8,7 +8,7 @@ import {
   HOUSE_LEVELS,
   STARTER_CHOICES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=40';
+} from '../data/catalog.js?v=41';
 import {
   getOnboardingData,
   coinIcon,
@@ -29,8 +29,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=40';
-import { hudSheetMethods } from './hudSheets.js?v=40';
+} from './hudViewModels.js?v=41';
+import { hudSheetMethods } from './hudSheets.js?v=41';
 
 export { coinIcon, createPetAvatarSvg };
 

@@ -10,9 +10,9 @@ import {
   TOOLS,
   ONBOARDING_STEPS,
   STORY_CHAPTERS
-} from '../../data/catalog.js?v=40';
-import { VET_CONDITIONS } from '../petMind.js?v=40';
-import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=40';
+} from '../../data/catalog.js?v=41';
+import { VET_CONDITIONS } from '../petMind.js?v=41';
+import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=41';
 import {
   HOUSE_LEVEL_GIFTS,
   BOWL_POSITIONS,
@@ -31,7 +31,7 @@ import {
   lerpAngle,
   distXZ,
   uid
-} from '../simShared.js?v=40';
+} from '../simShared.js?v=41';
 
 export const simProgressMethods = {
   // ---------------------------------------------------------------------------

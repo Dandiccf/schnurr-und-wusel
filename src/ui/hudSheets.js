@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=39';
+} from '../data/catalog.js?v=40';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,15 +40,15 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=39';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=39';
-import { renderAccountSheet } from './accountSheet.js?v=39';
+} from './hudViewModels.js?v=40';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=40';
+import { renderAccountSheet } from './accountSheet.js?v=40';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
   getRoomPictogramsHtml,
   renderMasterPathHtml
-} from './cardArt.js?v=39';
+} from './cardArt.js?v=40';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',
@@ -1114,6 +1114,7 @@ export const hudSheetMethods = {
               subtitle: pet
                 ? `${meta?.desc || 'Ein schickes neues Extra!'} Direkt an ${pet.name} ausprobieren?`
                 : (meta?.desc || 'Ein zauberhaftes Accessoire für deine Tiere!'),
+              whereHint: '📍 Zu finden in: 🐾 Tiere → Tier wählen → Accessoires',
               accent: 'rose',
               primaryLabel: pet ? `${meta?.icon || '👑'} Direkt aufsetzen!` : '✨ Super!',
               onPrimary: pet
@@ -1771,6 +1772,7 @@ export const hudSheetMethods = {
               : null,
             title: `${meta?.name || styleId} erhalten!`,
             subtitle: `${meta?.desc || 'Ein frischer neuer Look für dein Puppenhaus!'} Direkt in ${targetRoom.name} ausprobieren?`,
+            whereHint: '📍 Zu finden in: 🛋️ Einrichten → 🎨 Stile',
             accent: 'mint',
             primaryLabel: '🎨 Direkt anwenden!',
             onPrimary: () => {

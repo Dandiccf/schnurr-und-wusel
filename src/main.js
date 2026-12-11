@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=39';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=39';
-import { WorldSim } from './sim/worldSim.js?v=39';
-import { HouseBuilder } from './render/houseBuilder.js?v=39';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=39';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=39';
-import * as PetMeshMod from './render/petMesh.js?v=39';
-import { PetMesh } from './render/petMesh.js?v=39';
-import { EffectsManager } from './render/effects.js?v=39';
-import { CameraRig } from './render/cameraRig.js?v=39';
-import { SoundEngine } from './audio/soundEngine.js?v=39';
-import { HudController } from './ui/hud.js?v=39';
-import { createIdleManager } from './app/idleManager.js?v=39';
-import { SceneManager } from './app/sceneManager.js?v=39';
+import * as Catalog from './data/catalog.js?v=40';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=40';
+import { WorldSim } from './sim/worldSim.js?v=40';
+import { HouseBuilder } from './render/houseBuilder.js?v=40';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=40';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=40';
+import * as PetMeshMod from './render/petMesh.js?v=40';
+import { PetMesh } from './render/petMesh.js?v=40';
+import { EffectsManager } from './render/effects.js?v=40';
+import { CameraRig } from './render/cameraRig.js?v=40';
+import { SoundEngine } from './audio/soundEngine.js?v=40';
+import { HudController } from './ui/hud.js?v=40';
+import { createIdleManager } from './app/idleManager.js?v=40';
+import { SceneManager } from './app/sceneManager.js?v=40';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1800,6 +1800,7 @@ const hud = new HudController(sim, {
         title: isNew ? `${def.name} gebaut!` : `${def.name} · Stufe ${level}!`,
         subtitle: tier?.perk || tier?.desc || def.desc || `Hilft ab sofort fleißig in ${roomName}!`,
         rewardPill: `📍 ${roomIcon} ${roomName} · Stufe ${level}`,
+        whereHint: '📍 Steht sichtbar im Raum · Upgrades: 🛋️ Einrichten → 🤖 Helfer',
         accent: 'gold',
         primaryLabel: '👀 Helfer anschauen!',
         onPrimary: () => {
@@ -2520,6 +2521,7 @@ sim.on('musicUnlocked', ({ track, unlockedCount, totalCount } = {}) => {
       ? `${track.genre} · Deine Haus-Jukebox hat eine neue Lieblingsplatte!`
       : 'Eine zauberhafte neue Melodie für deine Haus-Jukebox!',
     rewardPill: countPill,
+    whereHint: '📍 Zu finden in: 🎵 Musik-Button (oben) → Haus-Jukebox',
     accent: 'mint',
     primaryLabel: '🎵 Direkt anhören!',
     onPrimary: () => {
@@ -2544,7 +2546,8 @@ sim.on('musicUnlocked', ({ track, unlockedCount, totalCount } = {}) => {
       }
       hud.toast(`🎶 Jetzt läuft „${title}“!`, 'reward');
     },
-    secondaryLabel: 'Später',
+    secondaryLabel: '💿 Jukebox öffnen',
+    onSecondary: () => hud.openSheet('jukebox'),
     soundKind: 'track'
   });
   if (!revealed) {
@@ -2640,16 +2643,23 @@ sim.on('houseLevelUp', (payload = {}) => {
   const title = payload.title || sim.getHouseProgress?.()?.title || `Stufe ${lvl}`;
   const icon = payload.icon || sim.getHouseProgress?.()?.icon || '🌟';
   hud.syncKnownHouseLevel?.(lvl);
+  const unlockInfo = hud.getHouseLevelUnlockSummary?.(lvl) || {
+    subtitle: `Dein Puppenhaus ist jetzt „${title}“! Neue Möbel, Accessoires & Abenteuer warten auf dich.`,
+    whereHint: '📍 Entdecken in: 🏆 Fortschritt (Stern oben) · 🗺️ Weltkarte · 🛋️ Einrichten',
+    primaryLabel: '🏆 Neuheiten ansehen!',
+    primarySheet: 'progress'
+  };
   const revealed = hud.showCelebrationReveal?.({
     eyebrow: '🌟 Neue Haus-Stufe!',
     icon,
-    title: `Haus-Stufe ${lvl} erreicht!`,
-    subtitle: `Dein Puppenhaus ist jetzt „${title}“! Neue Möbel, Accessoires & Abenteuer warten auf dich.`,
+    title: `Haus-Stufe ${lvl}: ${title}!`,
+    subtitle: unlockInfo.subtitle,
     rewardPill: `⭐ Haus-Stufe ${lvl}`,
+    whereHint: unlockInfo.whereHint,
     accent: 'gold',
-    primaryLabel: '✨ Weiter!',
-    secondaryLabel: '🏆 Fortschritt ansehen',
-    onSecondary: () => hud.openSheet('progress'),
+    primaryLabel: unlockInfo.primaryLabel,
+    onPrimary: () => hud.openSheet(unlockInfo.primarySheet || 'progress'),
+    secondaryLabel: '✨ Weiter spielen',
     soundKind: 'levelUp'
   });
   if (!revealed) {
@@ -2669,7 +2679,7 @@ sim.on('levelUp', (payload) => {
     effects.spawnHearts([pet.x, pet.y + 0.7, pet.z], 8);
     effects.spawnSparkles([pet.x, pet.y + 0.6, pet.z], 10, '#ff9eb5');
   }
-  hud.toast(`💖 ${name} erreicht Bindungs-Stufe ${level}!`, 'reward');
+  hud.toast(`💖 ${name} erreicht Bindungs-Stufe ${level}! (Details & Tricks: 🐾 Tiere → ${name})`, 'reward');
   hud.refreshAll();
 });
 
@@ -2732,7 +2742,25 @@ sim.on('chapterCompleted', ({ chapter, nextChapter } = {}) => {
   }
   const rewardSuffix = rewards.length ? ` (${rewards.join(' · ')})` : '';
   const nextSuffix = nextChapter?.title ? ` · Weiter geht’s: ${nextChapter.title}` : '';
-  hud.toast(`🏆 ${chapter?.icon || '📖'} ${chapter?.title || 'Kapitel'} abgeschlossen!${rewardSuffix}${nextSuffix}`, 'reward');
+  const revealed = hud.showCelebrationReveal?.({
+    eyebrow: '🏆 Kapitel abgeschlossen!',
+    icon: chapter?.icon || '📖',
+    title: chapter?.title || 'Kapitel geschafft!',
+    subtitle: nextChapter?.title
+      ? `Super gemacht! Weiter geht’s mit: ${nextChapter.icon || '✨'} ${nextChapter.title}`
+      : 'Du hast alle Einzugs-Kapitel gemeistert – dein Tierparadies blüht auf!',
+    rewardPill: rewards.length ? rewards.join(' · ') : '✨ Kapitel-Meilenstein!',
+    whereHint: '📍 Nächste Ziele: 🏆 Fortschritt (Stern oben) & 🗺️ Weltkarte',
+    accent: 'gold',
+    primaryLabel: '🏆 Fortschritt ansehen',
+    onPrimary: () => hud.openSheet('progress'),
+    secondaryLabel: '✨ Weiter spielen',
+    confettiPos: pos,
+    soundKind: 'fanfare'
+  });
+  if (!revealed) {
+    hud.toast(`🏆 ${chapter?.icon || '📖'} ${chapter?.title || 'Kapitel'} abgeschlossen!${rewardSuffix}${nextSuffix}`, 'reward');
+  }
   hud.renderToolBar();
   hud.refreshAll();
 });
@@ -2751,6 +2779,7 @@ sim.on('roomUnlocked', ({ roomId, room, upgrade } = {}) => {
       icon: '🏮',
       title: 'Baumhaus & Teich-Pavillon!',
       subtitle: 'Ein gemütliches Baumhaus und ein schimmernder Teich-Pavillon schmücken jetzt deinen Sonnengarten!',
+      whereHint: '📍 Direkt erreichbar über die Raum-Leiste oben (🌿 Garten)!',
       accent: 'gold',
       primaryLabel: '🏡 Garten entdecken!',
       onPrimary: () => {
@@ -2787,6 +2816,7 @@ sim.on('roomUnlocked', ({ roomId, room, upgrade } = {}) => {
       icon: roomMeta?.icon || '🏡',
       title: `${roomMeta?.name || roomId} eröffnet!`,
       subtitle: roomMeta?.description || 'Ein brandneuer Bereich deines Puppenhauses wartet auf dich und deine Tiere!',
+      whereHint: '📍 Direkt erreichbar über die Raum-Leiste oben!',
       accent: roomId === 'atelier' ? 'mint' : 'gold',
       primaryLabel: '🏡 Raum entdecken!',
       onPrimary: () => {
@@ -2858,6 +2888,7 @@ sim.on('petAdopted', ({ pet }) => {
     petSpecies: pet.species,
     title: `Willkommen, ${pet.name}!`,
     subtitle: `${spMeta.label} ist gerade in ${roomName} eingezogen und freut sich riesig auf dich!`,
+    whereHint: `📍 Zu finden in: 🐾 Tiere & im Zimmer ${roomName}`,
     accent: 'rose',
     primaryLabel: '💛 Hallo sagen!',
     onPrimary: () => {
@@ -2951,7 +2982,8 @@ const onMailArrived = (payload) => {
   if (typeof sound.playMailDing === 'function') sound.playMailDing();
   else sound.playCoin(2);
   const msg = payload?.notice || 'Opa Emil hat Post in deinen Briefkasten gelegt!';
-  hud.toast(`📮 ${msg}`, 'reward');
+  const locSuffix = /briefkasten|zaun/i.test(msg) ? '' : ' (📍 Briefkasten am Gartenzaun)';
+  hud.toast(`📮 ${msg}${locSuffix}`, 'reward');
   hud.refreshAll();
 };
 sim.on('mailArrived', onMailArrived);
@@ -3125,6 +3157,7 @@ function handleClaimHouseEvent(eventIdOverride = null) {
       title,
       subtitle,
       rewardPill,
+      whereHint: '📍 Direkt auf dein Konto gutgeschrieben (Leiste oben)',
       accent,
       primaryLabel: '✨ Juhu!',
       confettiPos,
@@ -3193,15 +3226,16 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
     hud.bumpCurrency('bells');
     rewards.push(`+${ev.rewardBells} 🔔`);
   }
+  let treatTargetRoom = null;
   if (ev.treatsToSpawn > 0) {
     rewards.push(`+${ev.treatsToSpawn} 🍪 Leckerlis`);
-    const targetRoom = sim.unlockedRooms?.has('garden') ? 'garden' : 'living';
-    const rc = ROOMS[targetRoom]?.center || { x: -5.5, z: 0.4 };
-    const fy = ROOMS[targetRoom]?.floorY ?? 0;
+    treatTargetRoom = sim.unlockedRooms?.has('garden') ? 'garden' : 'living';
+    const rc = ROOMS[treatTargetRoom]?.center || { x: -5.5, z: 0.4 };
+    const fy = ROOMS[treatTargetRoom]?.floorY ?? 0;
     for (let i = 0; i < Math.min(3, ev.treatsToSpawn); i++) {
       const tx = rc.x + (i - 1) * 0.75;
       const tz = rc.z + 0.55;
-      const spawned = sim.spawnTreatAt?.(tx, fy, tz, targetRoom);
+      const spawned = sim.spawnTreatAt?.(tx, fy, tz, treatTargetRoom);
       if (spawned && spawned.ok !== false) {
         const dest = new THREE.Vector3(spawned.x ?? tx, spawned.y ?? fy, spawned.z ?? tz);
         const from = new THREE.Vector3(gx, fy + 1.9, gz);
@@ -3214,14 +3248,30 @@ sim.on('neighborhoodShopGoodie', (ev = {}) => {
 
   const accentTheme =
     ev.shopId === 'florist' ? 'rose' : ev.shopId === 'iceCream' ? 'mint' : 'gold';
+  const treatRoomMeta = treatTargetRoom ? ROOMS[treatTargetRoom] : null;
   const revealed = hud.showCelebrationReveal?.({
     eyebrow: '🎁 Nachbarschafts-Überraschung!',
     icon: ev.icon || '🎁',
     title: ev.title || 'Kleine Überraschung!',
     subtitle: ev.subtitle || `${ev.senderName || 'Ein Nachbar'} hat dir etwas vorbeigebracht!`,
     rewardPill: rewards.length ? rewards.join(' · ') : '💛 Freude für alle Tiere!',
+    whereHint: treatRoomMeta
+      ? `📍 Leckerlis gelandet in: ${treatRoomMeta.icon || '🏡'} ${treatRoomMeta.name}`
+      : '📍 Direkt auf dein Konto gutgeschrieben (Leiste oben)',
     accent: accentTheme,
-    primaryLabel: '✨ Juhu!',
+    primaryLabel: treatRoomMeta ? `👀 Leckerlis in ${treatRoomMeta.name} ansehen!` : '✨ Juhu!',
+    onPrimary: treatRoomMeta
+      ? () => {
+          hud.closeSheet?.();
+          cameraRig.focusRoom(treatTargetRoom);
+          sim.notifyPlayerRoomChange?.(treatTargetRoom);
+          hud.setActiveViewPill(treatTargetRoom);
+          hud.setActivePetIndicator(null);
+          const rc = treatRoomMeta.center || { x: -5.5, z: 0.4 };
+          effects.spawnSparkles([rc.x, (treatRoomMeta.floorY ?? 0) + 0.65, rc.z + 0.4], 14, '#ffe07d');
+        }
+      : null,
+    secondaryLabel: treatRoomMeta ? '✨ Klasse!' : null,
     confettiPos: [gx, 1.4, gz],
     soundKind: 'fanfare'
   });
@@ -3306,7 +3356,7 @@ sim.on('relationshipLevelUp', (ev = {}) => {
   const tierIcon = ev.tier?.icon || '💕';
   const tierLabel = ev.tier?.label || 'Beste Freunde';
   const pairText = nameB ? `${nameA} & ${nameB}` : nameA;
-  hud.toast(`${tierIcon} Freundschaft gewachsen: ${pairText} sind jetzt „${tierLabel}“!`, 'reward');
+  hud.toast(`${tierIcon} Freundschaft gewachsen: ${pairText} sind jetzt „${tierLabel}“! (📍 🐾 Tiere)`, 'reward');
   hud.refreshAll();
 });
 
@@ -3328,6 +3378,7 @@ sim.on('stickerUnlocked', ({ sticker, unlockedCount, totalCount } = {}) => {
     title: `${sticker.title || 'Entdecker-Sticker'} entdeckt!`,
     subtitle: sticker.desc || sticker.hint || 'Ein glänzender neuer Sticker für dein Sammel-Album!',
     rewardPill,
+    whereHint: '📍 Zu finden in: 📖 Buch → 🏅 Sticker',
     accent: 'gold',
     primaryLabel: '🏅 Im Album ansehen',
     onPrimary: () => {
@@ -3570,6 +3621,7 @@ sim.on('photoCommissionCompleted', (ev = {}) => {
     title: '📸 Foto-Auftrag erfüllt!',
     subtitle: ev.message || `${titleText} – die ganze Schnurr-Allee ist begeistert!`,
     rewardPill: rewardParts.join(' · '),
+    whereHint: '📍 Gespeichert in: 📖 Buch → 📷 Galerie',
     accent: 'gold',
     primaryLabel: '✨ Wunderbar!',
     secondaryLabel: '📸 Galerie öffnen',
@@ -3617,19 +3669,27 @@ sim.on('houseLevelGift', (ev = {}) => {
       ? `Als Dankeschön wartet ${accObj.icon || '👑'} ${accObj.name} auf deine Lieblinge!`
       : 'Deine Tiere feiern euer wunderschönes Zuhause!'),
     rewardPill: rewardParts.join(' · '),
+    whereHint: accObj
+      ? '📍 Accessoires: 🐾 Tiere → Tier wählen → Pflege'
+      : '📍 Direkt auf dein Konto gutgeschrieben (Leiste oben)',
     accent: 'gold',
-    primaryLabel: canEquipNow ? '👑 Direkt aufsetzen!' : '🎁 Geschenk annehmen!',
+    primaryLabel: canEquipNow ? '👑 Direkt aufsetzen & ansehen!' : '🎁 Geschenk annehmen!',
     onPrimary: canEquipNow
       ? () => {
           sim.equipAccessory?.(targetPet.id, accObj.id);
           const mesh = petMeshes.get(targetPet.id);
           if (mesh) applyPetVisualAccessory(mesh, accObj.id);
+          hud.closeSheet?.();
+          cameraRig.focusPet(targetPet.id, targetPet);
+          if (targetPet.room && ROOMS[targetPet.room]) hud.setActiveViewPill(targetPet.room);
+          hud.setActivePetIndicator(targetPet);
           effects.spawnSparkles([targetPet.x, targetPet.y + 0.72, targetPet.z], 14, '#ffe07d');
           hud.toast(`👑 ${targetPet.name} trägt jetzt ${accObj.name}!`, 'reward');
           hud.refreshAll();
         }
       : null,
-    secondaryLabel: canEquipNow ? 'Später anprobieren' : null,
+    secondaryLabel: canEquipNow ? '🐾 Im Tier-Menü ansehen' : null,
+    onSecondary: canEquipNow ? () => hud.openSheet('pets', 'roster') : null,
     soundKind: 'fanfare'
   });
   if (!revealed) {
@@ -3709,6 +3769,9 @@ sim.on('outingCompleted', (ev = {}) => {
     title: revealTitle,
     subtitle,
     rewardPill: rewardParts.join(' · '),
+    whereHint: souvenirId
+      ? '📍 Mitbringsel: 🗺️ Weltkarte → 🎁 Mitbringsel & 🎨 Basteln'
+      : '📍 Erinnerungen: 📖 Buch → 📷 Momente',
     accent,
     primaryLabel,
     onPrimary: souvenirId ? () => handleUseSouvenir(souvenirId) : null,
@@ -3735,10 +3798,12 @@ sim.on('diyCrafted', (ev = {}) => {
     title: `${itemName} fertig!`,
     subtitle: `Dein selbstgebasteltes Erinnerungsstück wartet kostenlos in deinem 📦 Möbel-Lager!`,
     rewardPill: `📦 1× im Lager · 0 🪙`,
+    whereHint: '📍 Zu finden in: 🛋️ Einrichten → 📦 Lager (kostenlos!)',
     accent: 'mint',
     primaryLabel: itemId ? '📦 Direkt im Haus aufstellen!' : '✨ Wunderbar!',
     onPrimary: itemId ? () => hud.actions?.onStartPlace?.(itemId) : null,
-    secondaryLabel: itemId ? 'Im Lager behalten' : null,
+    secondaryLabel: itemId ? '📦 Lager öffnen' : null,
+    onSecondary: itemId ? () => hud.openSheet('decorate', 'furniture') : null,
     soundKind: 'fanfare'
   });
   if (!revealed) {
@@ -3763,6 +3828,7 @@ sim.on('houseSwitched', (ev = {}) => {
       subtitle:
         'Alle deine Tiere und dein 📦 Möbel-Lager sind ans Meer gezogen! Bewundere den rot-weißen Leuchtturm, die schaukelnden Segelboote, das Kapitäns-Regal und +3 extra Möbelplätze in jedem Raum!',
       rewardPill: '+3 Möbelplätze/Raum · 🗼 Leuchtturm · ⛵ Kapitäns-Regal',
+      whereHint: '📍 Häuser wechseln jederzeit über: 🗺️ Weltkarte → 🏡 Häuser',
       accent: 'mint',
       primaryLabel: '⛵ Wohnzimmer & Kapitäns-Regal ansehen!',
       onPrimary: () => {
@@ -3786,6 +3852,7 @@ sim.on('houseSwitched', (ev = {}) => {
       subtitle:
         'Alle deine Tiere und dein 📦 Möbel-Lager sind sicher eingezogen! Genieße den knisternden Steinkamin, das Eichhörnchen am Fenster, den Wald-Garten und +2 extra Möbelplätze in jedem Raum!',
       rewardPill: '+2 Möbelplätze/Raum · 🔥 Steinkamin · 🌲 Wald-Garten',
+      whereHint: '📍 Häuser wechseln jederzeit über: 🗺️ Weltkarte → 🏡 Häuser',
       accent: 'gold',
       primaryLabel: '🔥 Wohnzimmer & Kamin ansehen!',
       onPrimary: () => {
@@ -3833,6 +3900,7 @@ sim.on('friendVisitCompleted', (ev = {}) => {
     title: `${petName} & ${hostPetName}`,
     subtitle: `${petName} hat bei ${ev.friend?.houseName || friendName} gespielt, Blumen gegossen und einen lieben Gästebuch-Gruß hinterlassen!`,
     rewardPill: rewardParts.join(' · '),
+    whereHint: '📍 Zu finden in: 📖 Buch → 📷 Chronik & 🗺️ Weltkarte → 🤝 Freunde',
     accent: 'rose',
     primaryLabel: '📖 In der Chronik ansehen',
     onPrimary: () => hud.openSheet?.('album', 'photos'),
@@ -6951,16 +7019,16 @@ async function toggleFullscreenMode() {
           }
         }
       }
-      // Prüfe kurz danach, ob Safari das Web-Vollbild tatsächlich aktiviert hat (iPadOS Safari blockt oft!)
+      // Prüfe kurz danach, ob der Browser das Web-Vollbild tatsächlich aktiviert hat
       setTimeout(() => {
         syncFullscreenBtn();
         if (!getFullscreenEl()) {
-          hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
+          hud.toast('📱 Vollbild-Tipp: Im Browser-Menü „Zum Home-Bildschirm“ (oder F11 am PC) nutzen – dann startet das Spiel randlos wie eine App!');
         }
       }, tried ? 220 : 10);
     }
   } catch {
-    hud.toast('📱 iPad-Vollbild-Tipp: In Safari auf „Teilen“ (□↑) → „Zum Home-Bildschirm“ tippen – dann startet es randlos wie eine echte App!');
+    hud.toast('📱 Vollbild-Tipp: Im Browser-Menü „Zum Home-Bildschirm“ (oder F11 am PC) nutzen – dann startet das Spiel randlos wie eine App!');
   }
   syncFullscreenBtn();
 }

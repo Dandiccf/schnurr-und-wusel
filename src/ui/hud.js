@@ -5,9 +5,10 @@ import {
   TOOLS,
   QUEST_TEMPLATES,
   HOUSE_EVENTS,
+  HOUSE_LEVELS,
   STARTER_CHOICES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=39';
+} from '../data/catalog.js?v=40';
 import {
   getOnboardingData,
   coinIcon,
@@ -28,8 +29,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=39';
-import { hudSheetMethods } from './hudSheets.js?v=39';
+} from './hudViewModels.js?v=40';
+import { hudSheetMethods } from './hudSheets.js?v=40';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -2260,6 +2261,31 @@ export class HudController {
     return Boolean(this._activeCelebration && this.el.celebrationBackdrop && !this.el.celebrationBackdrop.hidden);
   }
 
+  getHouseLevelUnlockSummary(lvl) {
+    const level = Math.max(1, Number(lvl) || 1);
+    const def = Array.isArray(HOUSE_LEVELS) ? HOUSE_LEVELS.find((h) => h.level === level) : null;
+    const worldExtras = {
+      2: '✂️ Pfoten-Salon auf der Weltkarte',
+      3: '🌲 Flüsterwald auf der Weltkarte',
+      4: '🪵 Waldhaus & 🏖️ Sonnen-Strand',
+      5: '🌊 Küsten-Villa am Meer'
+    };
+    const parts = [];
+    if (def?.rewardHint) parts.push(def.rewardHint);
+    if (worldExtras[level]) parts.push(`Neu: ${worldExtras[level]}`);
+    const hasWorldUnlock = Boolean(worldExtras[level]);
+    return {
+      subtitle: parts.length
+        ? parts.join(' · ')
+        : 'Neue Möbel, Accessoires & Abenteuer warten auf dich.',
+      whereHint: hasWorldUnlock
+        ? '📍 Entdecken in: 🗺️ Weltkarte · 🛋️ Einrichten · 🏆 Fortschritt'
+        : '📍 Entdecken in: 🏆 Fortschritt (Stern oben) · 🛋️ Einrichten',
+      primaryLabel: hasWorldUnlock ? '🗺️ Neuheiten auf Weltkarte!' : '🏆 Neuheiten ansehen!',
+      primarySheet: hasWorldUnlock ? 'worldMap' : 'progress'
+    };
+  }
+
   showCelebrationReveal(opts = {}) {
     const el = this.el.celebrationBackdrop;
     if (!el || !opts || !opts.title) return false;
@@ -2276,6 +2302,7 @@ export class HudController {
       title: String(opts.title),
       subtitle: opts.subtitle ? String(opts.subtitle) : '',
       rewardPill: opts.rewardPill ? String(opts.rewardPill) : '',
+      whereHint: opts.whereHint ? String(opts.whereHint) : '',
       accent,
       primaryLabel: opts.primaryLabel || '✨ Super!',
       onPrimary: typeof opts.onPrimary === 'function' ? opts.onPrimary : null,
@@ -2384,6 +2411,7 @@ export class HudController {
           ${item.subtitle ? `<p class="celeb-subtitle">${formatWithCoins(item.subtitle)}</p>` : ''}
           ${swatchHtml}
           ${item.rewardPill ? `<div class="celeb-reward-pill">${formatWithCoins(item.rewardPill)}</div>` : ''}
+          ${item.whereHint ? `<div class="celeb-where-hint">${formatWithCoins(item.whereHint)}</div>` : ''}
           <div class="celeb-actions">
             <button type="button" class="sheet-btn btn-gold full celeb-primary-btn" id="celeb-primary-btn">${formatWithCoins(item.primaryLabel)}</button>
             ${item.secondaryLabel ? `<button type="button" class="sheet-btn btn-soft full celeb-secondary-btn" id="celeb-secondary-btn">${formatWithCoins(item.secondaryLabel)}</button>` : ''}
@@ -2463,18 +2491,20 @@ export class HudController {
       const prevLvl = this._lastKnownHouseLevel;
       this._lastKnownHouseLevel = curLvl;
       if (this.sim?.storyStarted !== false && (performance.now() - this._bootAt >= 2000)) {
+        const unlockInfo = this.getHouseLevelUnlockSummary(curLvl);
         this.showCelebrationReveal({
           eyebrow: '🌟 Neue Haus-Stufe!',
           icon: p.icon || '🌟',
-          title: `Haus-Stufe ${curLvl} erreicht!`,
-          subtitle: `Dein Puppenhaus ist jetzt „${p.title}“! Neue Möbel, Accessoires & Abenteuer warten auf dich.`,
+          title: `Haus-Stufe ${curLvl}: ${p.title}!`,
+          subtitle: unlockInfo.subtitle,
           rewardPill: p.nextMilestone?.title
             ? `🎯 Nächstes Ziel: ${p.nextMilestone.title}`
             : `⭐ Stufe ${prevLvl} → Stufe ${curLvl}`,
+          whereHint: unlockInfo.whereHint,
           accent: 'gold',
-          primaryLabel: '✨ Weiter!',
-          secondaryLabel: '🏆 Fortschritt ansehen',
-          onSecondary: () => this.openSheet('progress'),
+          primaryLabel: unlockInfo.primaryLabel,
+          onPrimary: () => this.openSheet(unlockInfo.primarySheet),
+          secondaryLabel: '✨ Weiter spielen',
           soundKind: 'levelUp'
         });
       }

@@ -1,12 +1,12 @@
 // Schlanke, visuelle „👤 Mein Konto & Spielstände“-Karte
-// Hausname bearbeiten, Spielstand-Übersicht, 3 lokale Slots, JSON-Backup (Mac ↔ iPad) & sicherer 2-Stufen-Neustart
+// Hausname bearbeiten, Spielstand-Übersicht, 3 lokale Slots, JSON-Backup (Geräte-Wechsel) & sicherer 2-Stufen-Neustart
 
 import {
   createPetAvatarSvg,
   escapeHtml,
   getHouseProgressData,
   getStickerProgressData
-} from './hudViewModels.js?v=39';
+} from './hudViewModels.js?v=40';
 
 function formatSavedTime(ts) {
   if (!ts || !Number.isFinite(ts)) return '';
@@ -149,10 +149,10 @@ export function renderAccountSheet(hud, bodyEl) {
         </div>
       </section>
 
-      <!-- 3. Backup & Gerät wechseln (Mac ↔ iPad) -->
+      <!-- 3. Backup & Geräte-Wechsel -->
       <section class="detail-flat-card acc-backup-card" aria-label="Backup speichern und laden">
         <div class="dfc-head">
-          <h4>📲 Backup · Mac ↔ iPad</h4>
+          <h4>💾 Backup &amp; Geräte-Wechsel</h4>
           <span class="dfc-pill warm">Platz ${activeSlot}</span>
         </div>
 

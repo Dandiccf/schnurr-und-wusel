@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { SHOP_ITEMS, SMART_MACHINES } from '../../data/catalog.js?v=38';
+import { SHOP_ITEMS, SMART_MACHINES } from '../../data/catalog.js?v=39';
 
 export const ITEM_MAP = new Map(SHOP_ITEMS.map((item) => [item.id, item]));
 export const MACHINE_MAP = new Map(SMART_MACHINES.map((item) => [item.id, item]));

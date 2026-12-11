@@ -149,8 +149,10 @@ export class SoundEngine {
     // Rate-Limiting für sanfte, ermüdungsfreie Effekte
     this._lastPurrMs = 0;
     this._lastPetSoundMs = 0;
+    this._lastAutoPetSoundMs = 0;
     this._lastPopMs = 0;
     this._lastCoinMs = 0;
+    this._voiceVariantCounter = 0;
     this._musicPauseAfterBar = false;
 
     this._idlePaused = false;
@@ -3268,39 +3270,78 @@ export class SoundEngine {
   // Liebevolle prozedurale Tier- & Interaktions-Sounds
   // ---------------------------------------------------------------------------
 
-  playPetSound(species, mood = 'happy') {
+  /**
+   * Ausdrucksstarke, zustandsabhängige Tierstimmen mit echter Varianz:
+   * - happy / greet: kurzes fröhliches Begrüßungs-„Mrrp?“ (3 Varianten)
+   * - play / excited / zoomies: verspieltes Doppel-Trillern / Chirpen
+   * - beg / hungry / sad: sanft fallendes fragendes „Miau…“
+   * - curious: zartes kurzes Aufmerksamkeits-„Müp?“
+   * - sleepy / tired / sleep: leiser gemütlicher Seufzer
+   * - eat: sanftes Schmatz-/Knusper-Geräusch (statt Dauer-Miauen!)
+   * - warn / sick / scolded: kurzes dunkles Brummen
+   */
+  playPetSound(species, moodOrKind = 'happy', opts = null) {
     if (!this._canPlaySfx()) return;
     const nowMs = performance.now();
-    // Sanfter Cooldown gegen nerviges Stimmen-Gewitter bei schnellen Klicks
-    if (nowMs - this._lastPetSoundMs < 420) return;
+    const isAutonomous = Boolean(opts && opts.autonomous);
+
+    // Autonome Hintergrund-Laute streng drosseln (mind. 4,8 s Ruhe dazwischen!), direkte Spieler-Aktionen sofort reagieren lassen
+    if (isAutonomous) {
+      if (nowMs - this._lastAutoPetSoundMs < 4800) return;
+      if (nowMs - this._lastPetSoundMs < 1400) return;
+      this._lastAutoPetSoundMs = nowMs;
+    } else {
+      if (nowMs - this._lastPetSoundMs < 360) return;
+    }
     this._lastPetSoundMs = nowMs;
+
+    const raw = String(moodOrKind || 'happy').toLowerCase();
+    const state =
+      raw === 'eat' || raw === 'treat' ? 'eat'
+      : raw === 'beg' || raw === 'hungry' || raw === 'thirsty' || raw === 'sad' ? 'beg'
+      : raw === 'play' || raw === 'playful' || raw === 'excited' || raw === 'zoomies' || raw === 'sing' ? 'play'
+      : raw === 'curious' || raw === 'sniff' ? 'curious'
+      : raw === 'sleepy' || raw === 'tired' || raw === 'sleep' ? 'sleepy'
+      : raw === 'warn' || raw === 'angry' || raw === 'scolded' || raw === 'sick' ? 'warn'
+      : raw === 'greet' ? 'greet'
+      : 'happy';
+
+    // Beim Fressen immer ein weiches Knuspern statt Miauen spielen!
+    if (state === 'eat') {
+      this.playCrunch();
+      return;
+    }
+
+    const variant = (this._voiceVariantCounter = (this._voiceVariantCounter + 1) % 3);
+    const volScale = isAutonomous ? 0.72 : 1.0;
 
     try {
       const moodFactor =
-        mood === 'excited' || mood === 'playful'
-          ? 1.1
-          : mood === 'sleepy' || mood === 'tired'
-          ? 0.88
-          : 1.0;
+        state === 'play' ? 1.12
+        : state === 'curious' ? 1.06
+        : state === 'sleepy' ? 0.84
+        : state === 'beg' ? 0.94
+        : state === 'warn' ? 0.78
+        : 1.0;
 
       switch (species) {
         case 'cat':
-          this._playCatMeow(moodFactor, mood);
+          this._playCatMeow(moodFactor, state, variant, volScale);
           break;
         case 'dog':
-          this._playDogWoof(moodFactor, mood);
+          this._playDogWoof(moodFactor, state, variant, volScale);
           break;
         case 'rabbit':
-          this._playRabbitSniffle(moodFactor);
+          this._playRabbitSniffle(moodFactor, state, variant, volScale);
           break;
         case 'hamster':
-          this._playHamsterSqueak(moodFactor);
+          this._playHamsterSqueak(moodFactor, state, variant, volScale);
           break;
         case 'bird':
-          this._playBirdTrill(moodFactor);
+          this._playBirdTrill(moodFactor, state, variant, volScale);
           break;
         default:
-          this._playCatMeow(moodFactor, mood);
+          this._playCatMeow(moodFactor, state, variant, volScale);
           break;
       }
     } catch {
@@ -3308,77 +3349,250 @@ export class SoundEngine {
     }
   }
 
-  _playCatMeow(moodFactor, mood) {
+  _playCatMeow(moodFactor, state = 'happy', variant = 0, volScale = 1.0) {
     const t = this.ctx.currentTime;
-    const jitter = 0.95 + Math.random() * 0.1;
-    const fBase = 345 * moodFactor * jitter;
-    const dur = mood === 'sleepy' ? 0.28 : 0.32;
+    const jitter = 0.93 + Math.random() * 0.14;
+    const pitchShift = variant === 0 ? 1.0 : variant === 1 ? 1.09 : 0.92;
+    const fBase = 360 * moodFactor * jitter * pitchShift;
 
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
+    // 1) SPIELEN / AUFGEREGT: Typisches kurzes Katzen-Chirpen / Trillern („Brr-ip!“ — zwei schnelle spritzige Hüpfer!)
+    if (state === 'play') {
+      const chirps = variant === 2 ? [0, 0.11, 0.21] : [0, 0.115];
+      chirps.forEach((off, i) => {
+        const s = t + off;
+        const dur = 0.085;
+        const f = fBase * (1.12 + i * 0.12);
+        const osc = this.ctx.createOscillator();
+        const lp = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f * 0.85, s);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.42, s + dur);
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1350, s);
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.linearRampToValueAtTime(0.09 * volScale, s + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.sfxGain);
+        osc.start(s);
+        osc.stop(s + dur + 0.02);
+      });
+      return;
+    }
+
+    // 2) MÜDE / SCHLÄFRIG: Ganz leiser, weicher Ausatem-Seufzer („Hmm…“)
+    if (state === 'sleepy') {
+      const dur = 0.34;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(fBase * 0.82, t);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 0.62, t + dur);
+      lp.type = 'lowpass';
+      lp.frequency.value = 540;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.055 * volScale, t + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+      return;
+    }
+
+    // 3) WARNUNG / ERMAHNT / KRANK: Kurzes, tiefes, warmes Brummeln („Mrr…“)
+    if (state === 'warn') {
+      const dur = 0.24;
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoG = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(215 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(165 * jitter, t + dur);
+      lfo.type = 'sine';
+      lfo.frequency.value = 24;
+      lfoG.gain.value = 14;
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095 * volScale, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + dur + 0.03);
+      lfo.stop(t + dur + 0.03);
+      return;
+    }
+
+    // 4) NEUGIERIG / BEGRÜSSUNG: Knackiges, freundliches Frage-Trillerchen („Mrrp?“)
+    if (state === 'curious' || state === 'greet') {
+      const dur = 0.16;
+      const osc = this.ctx.createOscillator();
+      const tr = this.ctx.createOscillator();
+      const trG = this.ctx.createGain();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(fBase * 0.88, t);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 1.38, t + dur);
+      tr.type = 'sine';
+      tr.frequency.value = 28;
+      trG.gain.value = 18;
+      tr.connect(trG);
+      trG.connect(osc.frequency);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1150, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.085 * volScale, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      tr.start(t);
+      osc.stop(t + dur + 0.03);
+      tr.stop(t + dur + 0.03);
+      return;
+    }
+
+    // 5) HUNGRIG / BETTELN / TRAURIG: Sanft fallendes, weiches „Mi-au…“ (deutlich erkennbare Bitte)
+    if (state === 'beg') {
+      const dur = 0.34;
+      const osc = this.ctx.createOscillator();
+      const bp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(fBase * 1.18, t);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 1.26, t + dur * 0.25);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 0.78, t + dur);
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1120, t);
+      bp.frequency.exponentialRampToValueAtTime(660, t + dur);
+      bp.Q.value = 1.15;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.10 * volScale, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+      return;
+    }
+
+    // 6) FRÖHLICH (happy): 3 unterschiedliche freundliche Varianten (kurzes Mrrp, Doppel-Miep oder sanfter Gurr-Ton)
+    if (variant === 1) {
+      // Kurzes zartes „Miep!“
+      const dur = 0.14;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(fBase * 1.02, t);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 1.32, t + dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(fBase * 1.12, t + dur);
+      lp.type = 'lowpass';
+      lp.frequency.value = 1150;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.085 * volScale, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+      return;
+    }
+
+    // Variante 0 & 2: Sanftes musikalisches Triller-Gurr („Prr-mrrp!“)
+    const dur = variant === 2 ? 0.24 : 0.20;
+    const osc = this.ctx.createOscillator();
+    const tr = this.ctx.createOscillator();
+    const trG = this.ctx.createGain();
     const lp = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc1.type = 'sine';
-    osc2.type = 'sine';
-
-    // Kurzes, samtiges „Mrrp“ statt langer schriller Sirene
-    osc1.frequency.setValueAtTime(fBase * 0.92, t);
-    osc1.frequency.exponentialRampToValueAtTime(fBase * 1.24, t + dur * 0.42);
-    osc1.frequency.exponentialRampToValueAtTime(fBase * 0.98, t + dur);
-
-    osc2.frequency.setValueAtTime(fBase * 1.84, t);
-    osc2.frequency.exponentialRampToValueAtTime(fBase * 2.48, t + dur * 0.42);
-    osc2.frequency.exponentialRampToValueAtTime(fBase * 1.96, t + dur);
-
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(fBase * 0.82, t);
+    osc.frequency.exponentialRampToValueAtTime(fBase * (variant === 2 ? 1.28 : 1.18), t + dur * 0.72);
+    osc.frequency.exponentialRampToValueAtTime(fBase * 1.04, t + dur);
+    tr.type = 'sine';
+    tr.frequency.value = variant === 2 ? 25 : 30;
+    trG.gain.value = 15;
+    tr.connect(trG);
+    trG.connect(osc.frequency);
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(980, t);
-    lp.frequency.exponentialRampToValueAtTime(640, t + dur);
-    lp.Q.value = 0.8;
-
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.12, t + 0.045);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-    const mix2 = this.ctx.createGain();
-    mix2.gain.value = 0.16;
-
-    osc1.connect(lp);
-    osc2.connect(mix2);
-    mix2.connect(lp);
-    lp.connect(gain);
-    gain.connect(this.sfxGain);
-
-    osc1.start(t);
-    osc2.start(t);
-    osc1.stop(t + dur + 0.03);
-    osc2.stop(t + dur + 0.03);
+    lp.frequency.setValueAtTime(1020, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.09 * volScale, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(t);
+    tr.start(t);
+    osc.stop(t + dur + 0.03);
+    tr.stop(t + dur + 0.03);
   }
 
-  _playDogWoof(moodFactor, mood) {
+  _playDogWoof(moodFactor, state = 'happy', variant = 0, volScale = 1.0) {
     const t = this.ctx.currentTime;
-    const barks = mood === 'excited' || mood === 'playful' ? 2 : 1;
+    const barks = state === 'play' ? 2 : 1;
+    const pitchShift = variant === 0 ? 1.0 : variant === 1 ? 1.08 : 0.93;
+
+    // Müde oder bettelnd: sanftes kleines Winsel-/Seufz-Brummen statt Bellen
+    if (state === 'sleepy' || state === 'beg') {
+      const dur = 0.24;
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      const f = (state === 'beg' ? 320 : 210) * pitchShift;
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * (state === 'beg' ? 1.18 : 0.76), t + dur);
+      lp.type = 'lowpass';
+      lp.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.08 * volScale, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+      return;
+    }
 
     for (let i = 0; i < barks; i++) {
-      const start = t + i * 0.19;
-      const jitter = 0.95 + Math.random() * 0.1;
-      const dur = 0.14;
+      const start = t + i * 0.18;
+      const jitter = 0.94 + Math.random() * 0.12;
+      const dur = state === 'warn' ? 0.18 : 0.13;
 
-      // Kurzes, warmes gedämpftes „Wuff“
       const osc = this.ctx.createOscillator();
       const lp = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
 
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(220 * moodFactor * jitter, start);
-      osc.frequency.exponentialRampToValueAtTime(112 * moodFactor * jitter, start + dur);
+      const baseF = (state === 'warn' ? 175 : 225) * moodFactor * jitter * pitchShift * (i === 1 ? 1.12 : 1.0);
+      osc.frequency.setValueAtTime(baseF, start);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.52, start + dur);
 
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(520, start);
-      lp.frequency.exponentialRampToValueAtTime(260, start + dur);
+      lp.frequency.setValueAtTime(state === 'warn' ? 420 : 540, start);
+      lp.frequency.exponentialRampToValueAtTime(240, start + dur);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.15, start + 0.02);
+      gain.gain.linearRampToValueAtTime(0.13 * volScale, start + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
       osc.connect(lp);
@@ -3411,71 +3625,98 @@ export class SoundEngine {
     }
   }
 
-  _playRabbitSniffle(moodFactor) {
+  _playRabbitSniffle(moodFactor, state = 'happy', variant = 0, volScale = 1.0) {
     const t = this.ctx.currentTime;
-    // Zartes kleines „Müp“
+    const pitchShift = variant === 0 ? 1.0 : variant === 1 ? 1.08 : 0.93;
+
+    // Warnung beim Kaninchen: weiches kleines Aufstampfen („Klopf!“)
+    if (state === 'warn') {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, t);
+      osc.frequency.exponentialRampToValueAtTime(58, t + 0.08);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.14 * volScale, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.11);
+      return;
+    }
+
+    // Zartes kleines „Müp“ (variierend je nach Zustand)
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    const f = 610 * moodFactor * (0.95 + Math.random() * 0.1);
-    osc.frequency.setValueAtTime(f * 0.9, t);
-    osc.frequency.exponentialRampToValueAtTime(f * 1.24, t + 0.055);
-    osc.frequency.exponentialRampToValueAtTime(f * 0.95, t + 0.12);
+    const f = 540 * moodFactor * pitchShift * (0.95 + Math.random() * 0.1);
+    const dur = state === 'sleepy' ? 0.16 : 0.11;
+    osc.frequency.setValueAtTime(f * (state === 'beg' ? 1.05 : 0.9), t);
+    osc.frequency.exponentialRampToValueAtTime(f * (state === 'play' ? 1.32 : state === 'sleepy' ? 0.8 : 1.18), t + dur * 0.55);
+    osc.frequency.exponentialRampToValueAtTime(f * (state === 'beg' ? 0.82 : 0.96), t + dur);
 
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.11, t + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    gain.gain.linearRampToValueAtTime(0.085 * volScale, t + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(t);
-    osc.stop(t + 0.15);
+    osc.stop(t + dur + 0.02);
 
-    // Zwei winzige Schnüffel-Laute
-    if (this._noiseBuffer) {
+    // Zwei winzige Schnüffel-Laute bei neugierig/fröhlich
+    if (this._noiseBuffer && state !== 'sleepy') {
       for (let i = 0; i < 2; i++) {
-        const s = t + 0.09 + i * 0.085;
+        const s = t + 0.08 + i * 0.08;
         const n = this.ctx.createBufferSource();
         n.buffer = this._noiseBuffer;
         const bp = this.ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.value = 2300 + i * 260;
-        bp.Q.value = 3.2;
+        bp.frequency.value = 1750 + i * 220;
+        bp.Q.value = 2.4;
 
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, s);
-        g.gain.linearRampToValueAtTime(0.06, s + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.055);
+        g.gain.linearRampToValueAtTime(0.045 * volScale, s + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, s + 0.05);
 
         n.connect(bp);
         bp.connect(g);
         g.connect(this.sfxGain);
-        n.start(s, Math.random() * 0.5, 0.065);
+        n.start(s, Math.random() * 0.5, 0.06);
       }
     }
   }
 
-  _playHamsterSqueak(moodFactor) {
+  _playHamsterSqueak(moodFactor, state = 'happy', variant = 0, volScale = 1.0) {
     const t = this.ctx.currentTime;
     const jitter = 0.94 + Math.random() * 0.12;
+    const pitchShift = variant === 0 ? 1.0 : variant === 1 ? 1.07 : 0.93;
 
-    // Sanftes, warmes „Miep-Miep“ (ohne schrilles 2400-Hz-Pfeifen!)
-    const notes = [
-      { offset: 0, startF: 820, peakF: 1080, endF: 920, dur: 0.075 },
-      { offset: 0.10, startF: 920, peakF: 1200, endF: 1020, dur: 0.08 }
-    ];
+    const notes =
+      state === 'sleepy'
+        ? [{ offset: 0, startF: 680, peakF: 720, endF: 580, dur: 0.12 }]
+        : state === 'beg'
+          ? [{ offset: 0, startF: 900, peakF: 980, endF: 740, dur: 0.11 }]
+          : state === 'play'
+            ? [
+                { offset: 0, startF: 840, peakF: 1120, endF: 960, dur: 0.065 },
+                { offset: 0.085, startF: 960, peakF: 1240, endF: 1080, dur: 0.07 }
+              ]
+            : [{ offset: 0, startF: 820, peakF: 1050, endF: 900, dur: 0.08 }];
 
     for (const n of notes) {
       const s = t + n.offset;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.startF * moodFactor * jitter, s);
-      osc.frequency.exponentialRampToValueAtTime(n.peakF * moodFactor * jitter, s + n.dur * 0.55);
-      osc.frequency.exponentialRampToValueAtTime(n.endF * moodFactor * jitter, s + n.dur);
+      osc.frequency.setValueAtTime(n.startF * moodFactor * jitter * pitchShift, s);
+      osc.frequency.exponentialRampToValueAtTime(n.peakF * moodFactor * jitter * pitchShift, s + n.dur * 0.55);
+      osc.frequency.exponentialRampToValueAtTime(n.endF * moodFactor * jitter * pitchShift, s + n.dur);
 
       gain.gain.setValueAtTime(0.0001, s);
-      gain.gain.linearRampToValueAtTime(0.085, s + 0.015);
+      gain.gain.linearRampToValueAtTime(0.075 * volScale, s + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, s + n.dur);
 
       osc.connect(gain);
@@ -3485,26 +3726,35 @@ export class SoundEngine {
     }
   }
 
-  _playBirdTrill(moodFactor) {
+  _playBirdTrill(moodFactor, state = 'happy', variant = 0, volScale = 1.0) {
     const t = this.ctx.currentTime;
     const jitter = 0.95 + Math.random() * 0.1;
+    const pitchShift = variant === 0 ? 1.0 : variant === 1 ? 1.08 : 0.92;
 
-    // Zarter, holzflöten-ähnlicher Zwitscher-Ruf (ohne grelles 3200-Hz-Piepen!)
-    for (let i = 0; i < 2; i++) {
-      const s = t + i * 0.14;
-      const dur = 0.11;
-      const base = (i === 0 ? 1050 : 1220) * moodFactor * jitter;
+    const pattern =
+      state === 'sleepy'
+        ? [920]
+        : state === 'beg'
+          ? [1080, 940]
+          : state === 'play'
+            ? [1020, 1220, 1360]
+            : [1040, 1180];
+
+    pattern.forEach((baseRaw, i) => {
+      const s = t + i * 0.125;
+      const dur = state === 'sleepy' ? 0.14 : 0.095;
+      const base = baseRaw * moodFactor * jitter * pitchShift;
 
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(base, s);
-      osc.frequency.exponentialRampToValueAtTime(base * 1.24, s + dur * 0.48);
-      osc.frequency.exponentialRampToValueAtTime(base * 1.06, s + dur);
+      osc.frequency.exponentialRampToValueAtTime(base * (state === 'beg' ? 0.88 : 1.22), s + dur * 0.52);
+      osc.frequency.exponentialRampToValueAtTime(base * (state === 'beg' ? 0.84 : 1.04), s + dur);
 
       gain.gain.setValueAtTime(0.0001, s);
-      gain.gain.linearRampToValueAtTime(0.08, s + 0.018);
+      gain.gain.linearRampToValueAtTime(0.072 * volScale, s + 0.016);
       gain.gain.exponentialRampToValueAtTime(0.0001, s + dur);
 
       osc.connect(gain);
@@ -3512,22 +3762,24 @@ export class SoundEngine {
 
       osc.start(s);
       osc.stop(s + dur + 0.02);
-    }
+    });
   }
 
   /**
-   * Warmes, wohliges, tiefes Katzen-Schnurren (~26 Hz AM-moduliertes gefiltertes Brummen).
+   * Warmes, wohliges, tiefes Katzen-Schnurren (ohne hartes Sägezahn-Rasseln, mit Anti-Spam-Cooldown).
    */
-  playPurr(intensity = 0.5) {
+  playPurr(intensity = 0.5, opts = null) {
     if (!this._canPlaySfx()) return;
     const nowMs = performance.now();
-    if (nowMs - this._lastPurrMs < 320) return;
+    const isAutonomous = Boolean(opts && opts.autonomous);
+    const minGap = isAutonomous ? 4200 : 750;
+    if (nowMs - this._lastPurrMs < minGap) return;
     this._lastPurrMs = nowMs;
 
     try {
       const t = this.ctx.currentTime;
-      const amt = Math.max(0.2, Math.min(1.0, intensity));
-      const dur = 0.62 + amt * 0.25;
+      const amt = Math.max(0.2, Math.min(0.9, intensity)) * (isAutonomous ? 0.65 : 0.85);
+      const dur = 0.56 + amt * 0.2;
 
       const oscLow = this.ctx.createOscillator();
       const oscHarm = this.ctx.createOscillator();
@@ -3537,30 +3789,30 @@ export class SoundEngine {
       const lfo = this.ctx.createOscillator();
       const lfoDepth = this.ctx.createGain();
 
-      oscLow.type = 'sawtooth';
-      oscLow.frequency.setValueAtTime(52, t);
-      oscHarm.type = 'triangle';
-      oscHarm.frequency.setValueAtTime(78, t);
+      oscLow.type = 'triangle';
+      oscLow.frequency.setValueAtTime(50 + Math.random() * 6, t);
+      oscHarm.type = 'sine';
+      oscHarm.frequency.setValueAtTime(102 + Math.random() * 8, t);
 
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(215 + amt * 70, t);
-      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(185 + amt * 45, t);
+      lp.Q.value = 0.9;
 
-      // ~26 Hz Amplitudenmodulation für typisches Schnurr-Ratteln
-      amGain.gain.setValueAtTime(0.55, t);
+      // ~24 Hz sanftes organisches Schnurr-Pulsieren
+      amGain.gain.setValueAtTime(0.62, t);
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(26, t);
-      lfoDepth.gain.setValueAtTime(0.45, t);
+      lfo.frequency.setValueAtTime(24, t);
+      lfoDepth.gain.setValueAtTime(0.32, t);
       lfo.connect(lfoDepth);
       lfoDepth.connect(amGain.gain);
 
       envGain.gain.setValueAtTime(0.0001, t);
-      envGain.gain.linearRampToValueAtTime(0.14 * amt, t + 0.12);
-      envGain.gain.setValueAtTime(0.13 * amt, t + dur * 0.62);
+      envGain.gain.linearRampToValueAtTime(0.105 * amt, t + 0.14);
+      envGain.gain.setValueAtTime(0.095 * amt, t + dur * 0.6);
       envGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
       const harmMix = this.ctx.createGain();
-      harmMix.gain.value = 0.45;
+      harmMix.gain.value = 0.35;
 
       oscLow.connect(lp);
       oscHarm.connect(harmMix);

@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=38';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=38';
-import { WorldSim } from './sim/worldSim.js?v=38';
-import { HouseBuilder } from './render/houseBuilder.js?v=38';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=38';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=38';
-import * as PetMeshMod from './render/petMesh.js?v=38';
-import { PetMesh } from './render/petMesh.js?v=38';
-import { EffectsManager } from './render/effects.js?v=38';
-import { CameraRig } from './render/cameraRig.js?v=38';
-import { SoundEngine } from './audio/soundEngine.js?v=38';
-import { HudController } from './ui/hud.js?v=38';
-import { createIdleManager } from './app/idleManager.js?v=38';
-import { SceneManager } from './app/sceneManager.js?v=38';
+import * as Catalog from './data/catalog.js?v=39';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=39';
+import { WorldSim } from './sim/worldSim.js?v=39';
+import { HouseBuilder } from './render/houseBuilder.js?v=39';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=39';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=39';
+import * as PetMeshMod from './render/petMesh.js?v=39';
+import { PetMesh } from './render/petMesh.js?v=39';
+import { EffectsManager } from './render/effects.js?v=39';
+import { CameraRig } from './render/cameraRig.js?v=39';
+import { SoundEngine } from './audio/soundEngine.js?v=39';
+import { HudController } from './ui/hud.js?v=39';
+import { createIdleManager } from './app/idleManager.js?v=39';
+import { SceneManager } from './app/sceneManager.js?v=39';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -2552,9 +2552,13 @@ sim.on('musicUnlocked', ({ track, unlockedCount, totalCount } = {}) => {
     hud.toast(`🎶 Neues Stück freigeschaltet: „${title}“ (${unlockedCount}/${totalCount})!`, 'reward');
   }
 });
-sim.on('petSound', ({ species, mood, purr }) => {
-  if (purr) sound.playPurr(0.55);
-  else sound.playPetSound(species, mood || 'happy');
+sim.on('petSound', ({ species, mood, kind, purr } = {}) => {
+  if (purr || kind === 'purr') {
+    sound.playPurr(0.45, { autonomous: true });
+    return;
+  }
+  const resolvedState = kind || mood || 'happy';
+  sound.playPetSound(species, resolvedState, { autonomous: true });
 });
 
 sim.on('particles', (payload) => {

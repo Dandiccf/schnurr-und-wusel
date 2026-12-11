@@ -6,7 +6,7 @@ import {
   escapeHtml,
   getHouseProgressData,
   getStickerProgressData
-} from './hudViewModels.js?v=38';
+} from './hudViewModels.js?v=39';
 
 function formatSavedTime(ts) {
   if (!ts || !Number.isFinite(ts)) return '';

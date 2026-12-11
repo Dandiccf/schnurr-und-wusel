@@ -7,7 +7,7 @@ import {
   createDigSignTexture,
   createSkyGlowTexture,
   createStarSpriteTexture
-} from './houseHelpers.js?v=36';
+} from './houseHelpers.js?v=37';
 
 export const gardenMethods = {
   _buildGarden() {
@@ -181,6 +181,43 @@ export const gardenMethods = {
 
     // Gartenteich bei (14.2, 0.02, -1.8)
     group.add(this._buildPond(14.2, 0.02, -1.8));
+
+    // Üppiger Hortensien-Gartenbusch auf trockenem Rasen direkt neben dem Teich (15.65, 0, 0.95) – echtes Versteckspiel-Gebüsch!
+    const hideBush = new THREE.Group();
+    hideBush.name = 'GardenHydrangeaBush';
+    hideBush.position.set(15.65, 0, 0.95);
+    const bushLobes = [
+      [0, 0.42, 0, 0.56, 0.44, 0.48, 0],
+      [-0.36, 0.34, 0.08, 0.38, 0.34, 0.36, 1],
+      [0.35, 0.36, 0.04, 0.40, 0.35, 0.36, 1],
+      [-0.14, 0.58, -0.04, 0.34, 0.28, 0.32, 0],
+      [0.18, 0.56, 0.06, 0.32, 0.28, 0.30, 1]
+    ];
+    for (const [bx, by, bz, sx, sy, sz, mIdx] of bushLobes) {
+      const lobe = new THREE.Mesh(
+        foliageGeo,
+        mIdx === 0
+          ? (this.outdoorFoliageMats.bushA || this.sharedMaterials.leafGreen)
+          : (this.outdoorFoliageMats.bushB || this.sharedMaterials.leafLight)
+      );
+      lobe.position.set(bx, by, bz);
+      lobe.scale.set(sx, sy, sz);
+      hideBush.add(lobe);
+    }
+    const hydrangeaBloomGeo = new THREE.SphereGeometry(0.11, 10, 8);
+    const hydrangeaPositions = [
+      [-0.24, 0.64, 0.26, 2],
+      [0.06, 0.76, 0.18, 3],
+      [0.32, 0.54, 0.24, 2],
+      [-0.42, 0.42, 0.22, 0]
+    ];
+    for (const [hx, hy, hz, pIdx] of hydrangeaPositions) {
+      const bloom = new THREE.Mesh(hydrangeaBloomGeo, petalMats[pIdx % petalMats.length]);
+      bloom.position.set(hx, hy, hz);
+      hideBush.add(bloom);
+    }
+    setShadows(hideBush, true, true);
+    group.add(hideBush);
 
     // Flauschiger Apfelbaum harmonisch an der hinteren rechten Gartenecke (16.95, 0, -2.95)
     group.add(this._buildAppleTree(16.95, 0, -2.95));

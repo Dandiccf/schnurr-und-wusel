@@ -11,7 +11,7 @@ import {
   createSkyGlowTexture,
   createStarryWallpaperTexture,
   createRoundedRectShape
-} from './houseHelpers.js?v=36';
+} from './houseHelpers.js?v=37';
 
 export const upperFloorsMethods = {
   _buildLoft() {
@@ -2155,6 +2155,34 @@ export const upperFloorsMethods = {
     // 7. 🎁 ÜBERRASCHUNG #3: Sternen-Teleskop (interact: 'starTelescope', x = 3.85, z = -1.75)
     this.starTelescopeGroup = this._buildStarTelescope(3.85, floorY, -1.75);
     group.add(this.starTelescopeGroup);
+
+    // 7b. Üppige Wintergarten-Zauberpflanze im großen Terrakotta-Kübel am Boden (x = 3.45, z = 0.35) – echtes Versteck!
+    const atelierPlanter = new THREE.Group();
+    atelierPlanter.name = 'AtelierFloorPlanter';
+    atelierPlanter.position.set(3.45, floorY, 0.35);
+    const planterPot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.44, 16), this.sharedMaterials.terracotta);
+    planterPot.position.y = 0.22;
+    const planterRim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.43, 0.07, 16), this.sharedMaterials.terracotta);
+    planterRim.position.y = 0.44;
+    const planterSoil = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.04, 14), this.sharedMaterials.soil);
+    planterSoil.position.y = 0.43;
+    atelierPlanter.add(planterPot, planterRim, planterSoil);
+    const fernGeo = new THREE.SphereGeometry(0.26, 10, 8);
+    const leafPositions = [
+      [0, 0.66, 0, 1.35, 0.95, 1.15],
+      [-0.28, 0.58, 0.10, 1.05, 0.72, 0.92],
+      [0.28, 0.60, 0.08, 1.08, 0.75, 0.92],
+      [0.02, 0.84, -0.04, 0.95, 0.85, 0.90]
+    ];
+    for (let li = 0; li < leafPositions.length; li++) {
+      const [lx, ly, lz, sx, sy, sz] = leafPositions[li];
+      const tuft = new THREE.Mesh(fernGeo, li % 2 === 0 ? this.sharedMaterials.leafGreen : this.sharedMaterials.leafLight);
+      tuft.position.set(lx, ly, lz);
+      tuft.scale.set(sx, sy, sz);
+      atelierPlanter.add(tuft);
+    }
+    setShadows(atelierPlanter, true, true);
+    group.add(atelierPlanter);
 
     // 8. Hübsche Wintergarten-Hängelaterne (interact: 'roomLight', lightRoom: 'atelier')
     this.atelierLightSwitchGroup = this._buildAtelierLantern(2.45, floorY + 3.35, -0.15);

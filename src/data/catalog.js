@@ -1854,69 +1854,139 @@ export const ROOM_STYLES = [
 ];
 
 // Gemütliche 3D-Verstecke pro Raum für das Versteckspiel („Wo hat sich [Tier] versteckt?“)
+// Gemütliche 3D-Verstecke für das Versteckspiel („Wo hat sich [Tier] versteckt?“)
+// Jedes Versteck liegt exakt HINTER oder IN einem realen 3D-Objekt (aus Kamera-Sicht +Z → -Z),
+// sodass die Tiere wirklich versteckt sind und nur mit Öhrchen/Näschen hervorlugen!
 export const HIDE_SPOTS = [
   {
     id: 'living_couch_corner',
     room: 'living',
+    furnitureItemId: 'plushCouch',
+    coverMode: 'behindWorld',
+    offsetX: 1.32,
+    offsetZ: -0.48,
+    peekYaw: 0.38,
     label: 'hinter dem blauen Sofa',
     hint: 'Ein leises Rascheln hinter dem blauen Sofa im Wohnzimmer…',
-    x: -6.7,
-    y: 0.4,
-    z: -2.3
+    x: -5.38,
+    y: 0,
+    z: -2.9
   },
   {
     id: 'living_box_spot',
     room: 'living',
-    label: 'bei den gemütlichen Kissen/Kartons im Wohnzimmer',
-    hint: 'Bei den gemütlichen Kissen & Kartons im Wohnzimmer wackelt verdächtig ein Öhrchen!',
-    x: -4.2,
-    y: 0.3,
-    z: 0.8
+    furnitureItemId: 'cardboardBox',
+    coverMode: 'inside',
+    offsetX: 0,
+    offsetZ: -0.08,
+    peekYaw: 0.12,
+    label: 'im gemütlichen Pappkarton im Wohnzimmer',
+    hint: 'Aus dem gemütlichen Pappkarton im Wohnzimmer spitzt verdächtig ein Öhrchen!',
+    x: -4.8,
+    y: 0,
+    z: 0.82
   },
   {
-    id: 'kitchen_herb_nook',
+    id: 'living_plant_hide',
+    room: 'living',
+    furnitureItemId: 'pottedPlant',
+    coverMode: 'behindWorld',
+    offsetX: 0.24,
+    offsetZ: -0.46,
+    peekYaw: 0.32,
+    label: 'hinter der grünen Zimmerpflanze',
+    hint: 'Hinter der grünen Zimmerpflanze im Wohnzimmer wackelt es geheimnisvoll…',
+    x: -8.36,
+    y: 0,
+    z: -2.46
+  },
+  {
+    id: 'kitchen_pantry_hide',
     room: 'kitchen',
-    label: 'beim duftenden Kräutertisch in der Küche',
-    hint: 'Beim duftenden Kräutertisch in der Küche kichert jemand ganz leise…',
-    x: 0.3,
-    y: 0.35,
-    z: -2.0
+    peekYaw: 0.45,
+    label: 'hinter der Küchen-Vorratstruhe',
+    hint: 'Hinter der gemütlichen Vorratstruhe in der Küche kichert jemand ganz leise…',
+    x: -0.18,
+    y: 0,
+    z: 1.88
   },
   {
     id: 'garden_bush_nook',
     room: 'garden',
-    label: 'hinter dem grünen Busch am Teich',
-    hint: 'Draußen im Garten raschelt es geheimnisvoll hinter dem grünen Busch am Teich!',
-    x: 15.2,
-    y: 0.35,
-    z: -2.3
+    peekYaw: -0.35,
+    label: 'hinter dem Hortensien-Busch am Teich',
+    hint: 'Draußen im Garten raschelt es geheimnisvoll hinter dem blühenden Busch am Teich!',
+    x: 15.52,
+    y: 0,
+    z: 0.36
+  },
+  {
+    id: 'garden_tree_hide',
+    room: 'garden',
+    peekYaw: -0.42,
+    label: 'hinter dem Apfelbaum-Stamm',
+    hint: 'Hinter dem dicken Apfelbaum-Stamm im Garten lugt ein neugieriges Näschen hervor!',
+    x: 17.12,
+    y: 0,
+    z: -3.42
   },
   {
     id: 'loft_tent_hide',
     room: 'loft',
+    furnitureItemId: 'loftTent',
+    coverMode: 'inside',
+    offsetX: 0.14,
+    offsetZ: -0.3,
+    peekYaw: 0.18,
     label: 'im geheimen Dachboden-Tipi',
     hint: 'Oben im 1. OG spitzt ein kleines Näschen aus dem geheimen Dachboden-Tipi!',
-    x: 3.15,
+    x: 3.29,
     y: 4.55,
-    z: -0.95
+    z: -1.25
+  },
+  {
+    id: 'loft_cushions_hide',
+    room: 'loft',
+    furnitureItemId: 'loftCushions',
+    coverMode: 'behindWorld',
+    offsetX: 0.18,
+    offsetZ: -0.68,
+    peekYaw: 0.22,
+    label: 'hinter dem Kissen-Fort oben',
+    hint: 'Hinter dem kuscheligen Kissen-Fort im Dachboden zuckt ein Schwänzchen!',
+    x: -6.82,
+    y: 4.55,
+    z: -2.03
   },
   {
     id: 'bedroom_closet_hide',
     room: 'bedroom',
-    label: 'beim geheimen Socken-Schrank im 2. OG',
-    hint: 'Im 2. OG klappert der geheime Socken-Schrank im Traum-Schlafzimmer…',
-    x: -2.85,
-    y: 8.65,
-    z: -1.85
+    peekYaw: 0.42,
+    label: 'hinter dem geheimen Socken-Schrank',
+    hint: 'Im 2. OG lugt jemand frech hinter dem geheimen Socken-Schrank hervor…',
+    x: -1.96,
+    y: 8.35,
+    z: -2.54
   },
   {
     id: 'atelier_plants_hide',
     room: 'atelier',
-    label: 'zwischen den Zauberpflanzen im Atelier',
-    hint: 'Im Glas-Atelier (2. OG) wackeln die Blätter zwischen den Zauberpflanzen!',
-    x: 2.4,
-    y: 8.65,
-    z: -1.2
+    peekYaw: -0.34,
+    label: 'hinter der Zauberpflanze im Atelier',
+    hint: 'Im Glas-Atelier (2. OG) wackeln die Blätter der großen Zauberpflanze!',
+    x: 3.48,
+    y: 8.35,
+    z: -0.06
+  },
+  {
+    id: 'atelier_bubbles_hide',
+    room: 'atelier',
+    peekYaw: -0.36,
+    label: 'hinter der Seifenblasen-Maschine',
+    hint: 'Hinter der glitzernden Seifenblasen-Maschine im 2. OG kichert jemand leise!',
+    x: 1.32,
+    y: 8.35,
+    z: -2.18
   }
 ];
 

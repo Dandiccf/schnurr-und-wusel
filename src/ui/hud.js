@@ -7,7 +7,7 @@ import {
   HOUSE_EVENTS,
   STARTER_CHOICES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=36';
+} from '../data/catalog.js?v=37';
 import {
   getOnboardingData,
   coinIcon,
@@ -28,8 +28,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=36';
-import { hudSheetMethods } from './hudSheets.js?v=36';
+} from './hudViewModels.js?v=37';
+import { hudSheetMethods } from './hudSheets.js?v=37';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -3273,6 +3273,8 @@ export class HudController {
     for (const item of projections) {
       const { pet, x, y, visible } = item;
       if (!visible || !pet) continue;
+      // Während des Versteckspiels keine verräterische Sprechblase oder Action-Pille direkt über dem Tier zeigen!
+      if (pet.state === 'hiding') continue;
 
       const actionShortcut = resolvePetActionShortcut(pet, time, this.sim);
       const thoughtData = resolvePetThoughtBubble(pet, time, isPhone);

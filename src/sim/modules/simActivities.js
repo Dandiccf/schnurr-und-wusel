@@ -6,9 +6,9 @@ import {
   HOUSE_EVENTS,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../../data/catalog.js?v=36';
-import { VET_CONDITIONS } from '../petMind.js?v=36';
-import { getFloorHeightAt } from '../navGraph.js?v=36';
+} from '../../data/catalog.js?v=37';
+import { VET_CONDITIONS } from '../petMind.js?v=37';
+import { getFloorHeightAt } from '../navGraph.js?v=37';
 import {
   SEASONS,
   WEATHERS,
@@ -36,19 +36,75 @@ import {
   formatGameTime,
   distXZ,
   uid
-} from '../simShared.js?v=36';
+} from '../simShared.js?v=37';
 
 export const simActivitiesMethods = {
   // ---------------------------------------------------------------------------
   // Versteckspiel-Mini-Loop („Wo hat sich [Tier] versteckt?“)
   // ---------------------------------------------------------------------------
 
+  _resolveAvailableHideSpots() {
+    const resolved = [];
+    const furnList = Array.isArray(this.furniture) ? this.furniture : [];
+    for (const def of HIDE_SPOTS || []) {
+      if (!def) continue;
+      if (def.furnitureItemId) {
+        // Dynamisch an das TATSÄCHLICH im Haus platzierte Möbelstück binden (falls eingelagert -> überspringen!)
+        const furn = furnList.find(
+          (f) => f && f.itemId === def.furnitureItemId && f.room && this.unlockedRooms.has(f.room)
+        );
+        if (!furn) continue;
+        const r = ROOMS[furn.room];
+        if (!r) continue;
+        const floorY = r.floorY ?? 0;
+        const offX = Number(def.offsetX) || 0;
+        const offZ = Number(def.offsetZ) || 0;
+        let wx = furn.x;
+        let wz = furn.z;
+        if (def.coverMode === 'inside') {
+          const c = Math.cos(furn.rot || 0);
+          const s = Math.sin(furn.rot || 0);
+          wx = furn.x + offX * c + offZ * s;
+          wz = furn.z - offX * s + offZ * c;
+        } else {
+          // Immer in Welt-Richtung -Z hinter dem Möbelstück bleiben (weg von der +Z-Kamera!), selbst nach Drehen!
+          wx = furn.x + offX;
+          wz = furn.z + offZ;
+        }
+        // Sanft innerhalb der Raumgrenzen halten, ohne vor das Versteck-Möbel zu rutschen
+        const minX = (r.bounds?.minX ?? -9.2) + 0.35;
+        const maxX = (r.bounds?.maxX ?? 17.8) - 0.35;
+        const minZ = (r.bounds?.minZ ?? -3.35) + 0.25;
+        const maxZ = (r.bounds?.maxZ ?? 3.35) - 0.35;
+        wx = clamp(wx, minX, maxX);
+        wz = clamp(wz, minZ, maxZ);
+        resolved.push({
+          ...def,
+          room: furn.room,
+          x: Math.round(wx * 100) / 100,
+          y: floorY,
+          z: Math.round(wz * 100) / 100,
+          peekYaw: Number.isFinite(def.peekYaw) ? def.peekYaw : 0.25
+        });
+      } else {
+        if (!this.unlockedRooms.has(def.room)) continue;
+        const floorY = ROOMS[def.room]?.floorY ?? (def.y ?? 0);
+        resolved.push({
+          ...def,
+          y: floorY,
+          peekYaw: Number.isFinite(def.peekYaw) ? def.peekYaw : 0.25
+        });
+      }
+    }
+    return resolved;
+  },
+
   startHideAndSeek(petId = null) {
     if (this.activeHideAndSeek) {
       return { ok: false, reason: 'already_active', hideAndSeek: this.activeHideAndSeek };
     }
 
-    const unlockedSpots = (HIDE_SPOTS || []).filter((s) => this.unlockedRooms.has(s.room));
+    const unlockedSpots = this._resolveAvailableHideSpots();
     if (unlockedSpots.length === 0) {
       return { ok: false, reason: 'no_spots' };
     }
@@ -98,11 +154,12 @@ export const simActivitiesMethods = {
     pet.x = spot.x;
     pet.y = spot.y;
     pet.z = spot.z;
+    pet.yaw = Number.isFinite(spot.peekYaw) ? spot.peekYaw : 0.25;
     pet.state = 'hiding';
     pet.stateTimer = 95;
     pet.actionLabel = `Versteckt sich kichernd (${spot.label})`;
     pet.reason = 'Spielt Versteckspiel – findest du es?';
-    this._setThought(pet, '🙈', 'Psst… findest du mich?', 4.6);
+    pet.thought = { icon: '', text: '', until: 0 };
 
     const hs = {
       petId: pet.id,
@@ -140,7 +197,7 @@ export const simActivitiesMethods = {
         const dSpot = distXZ(x, z, hs.x, hs.z);
         const dPet = pet ? distXZ(x, z, pet.x, pet.z) : Infinity;
         const dyOk = !Number.isFinite(y) || Math.abs(y - hs.y) < 2.2;
-        if (dyOk && Math.min(dSpot, dPet) < 1.65) {
+        if (dyOk && Math.min(dSpot, dPet) < 1.85) {
           coordHit = true;
         }
       }

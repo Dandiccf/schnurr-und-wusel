@@ -10,7 +10,7 @@ import {
   createStarSpriteTexture,
   createMysteryVeilTexture,
   createRoundedRectShape
-} from './houseHelpers.js?v=36';
+} from './houseHelpers.js?v=37';
 
 export const groundFloorMethods = {
   _buildLivingRoom() {
@@ -998,6 +998,30 @@ export const groundFloorMethods = {
     // Süßes interaktives 3D-Katzenklo in der rechten hinteren Küchen-Ecke (x = 5.1, y = 0, z = -2.05)
     this.litterGroup = this._buildLitterBox(5.1, 0, -2.05);
     group.add(this.litterGroup);
+
+    // Gemütliche Küchen-Vorratstruhe mit Brotkorb in der vorderen linken Ecke (x = -0.15, z = 2.45) – ideales Versteck!
+    const pantryChest = new THREE.Group();
+    pantryChest.name = 'KitchenPantryChest';
+    pantryChest.position.set(-0.15, 0, 2.45);
+    const chestBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.62, 0.64), this.sharedMaterials.woodWarm);
+    chestBody.position.y = 0.31;
+    const chestLid = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.09, 0.70), this.sharedMaterials.woodLight);
+    chestLid.position.y = 0.655;
+    const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.04), this.sharedMaterials.sageCabinet);
+    chestStripe.position.set(0, 0.33, 0.315);
+    const chestHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.20, 8), this.sharedMaterials.brass);
+    chestHandle.rotation.z = Math.PI / 2;
+    chestHandle.position.set(0, 0.44, 0.35);
+    const breadBasket = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.14, 14), this.sharedMaterials.cardboardPlain);
+    breadBasket.position.set(-0.22, 0.77, 0.0);
+    const loaf = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), this.sharedMaterials.woodWarm);
+    loaf.scale.set(1.25, 0.72, 0.88);
+    loaf.position.set(-0.22, 0.85, 0.0);
+    const herbJar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.075, 0.22, 12), this.sharedMaterials.ceramicCream);
+    herbJar.position.set(0.22, 0.81, -0.04);
+    pantryChest.add(chestBody, chestLid, chestStripe, chestHandle, breadBasket, loaf, herbJar);
+    setShadows(pantryChest, true, true);
+    group.add(pantryChest);
 
     // Offene Garten-Terrassentür mit Holzbogen bei x = 6.5 (Portal z = 0.3) mit eigenem Cutaway-Material
     const gardenWallMat = this.sharedMaterials.wallKitchen.clone();

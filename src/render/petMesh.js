@@ -3219,6 +3219,7 @@ export class PetMesh {
     const unwellWalkMult = isUnwell ? 0.58 : isVeryTired ? 0.74 : 1.0;
     const isStalk =
       mode === 'stalk' || mode === 'stalking' || mode === 'sneak' || mode === 'pounceprep' || gait === 'stalk';
+    const isHiding = mode === 'hiding' || mode === 'hide';
     const isScurry = mode === 'scurry' || mode === 'scurrying' || gait === 'scurry';
     const isDrink = mode === 'drink' || mode === 'drinking';
     const isEat = mode === 'eat' || mode === 'eating' || mode === 'treat';
@@ -3257,7 +3258,7 @@ export class PetMesh {
       !isBinky && !isStandUp && !isShakeOff && !isSing && !isStretch &&
       !isRub && !isGroom && !isMutualGroom && !isScratch && !isToilet && !isPlayBow &&
       !isPawTap && !isFetchReturn && !isSniffTrail && !isSitWait && !isGuardWatch && !isSheepish && !isAngryBark && !isThump &&
-      !isNoseGreet && !isStalk && !isEat && !isDrink && !isDig &&
+      !isNoseGreet && !isStalk && !isHiding && !isEat && !isDrink && !isDig &&
       !isJump && !isClimb && !isFly && !isWatchTv && !isPlayObject &&
       !isKnead && !isTailChase && !isRequestPlayer && !isStairs &&
       (isScurry || isGallop || isStrut || mode === 'walk' || mode === 'walking' ||
@@ -4486,6 +4487,34 @@ export class PetMesh {
       targetWhiskerYaw = 0.22;
       inferredTailMood = this.species === 'dog' ? 'wagSlow' : 'questionMark';
       inferredEarMood = 'curious';
+    } else if (isHiding) {
+      // VERSTECKSPIEL („Kuckuck!“): Tief hinter der Deckung geduckt + alle ~3s vorsichtiges Hervorlugen mit zuckenden Öhrchen!
+      const peekWave = Math.sin(t * 1.45);
+      const peekLift = Math.pow(Math.max(0, peekWave), 1.6);
+      const giggle = Math.sin(t * 9.5) * 0.008 * peekLift;
+
+      targetY = -0.14 + peekLift * 0.055 + giggle;
+      targetPitch = 0.08 - peekLift * 0.07;
+      midY = this._bodyBaseY - 0.025;
+      chestY = this._chestBasePos.y - 0.032 + peekLift * 0.02;
+      chestZ = this._chestBasePos.z * 1.06;
+      pelvisY = this._pelvisBasePos.y - 0.02;
+
+      // Beinchen eng unter dem Körper angezogen
+      flX = -0.58; flLow = 0.96;
+      frX = -0.58; frLow = 0.96;
+      blX = -0.62; blLow = 0.96;
+      brX = -0.62; brLow = 0.96;
+
+      // Kopf lugt beim „Kuckuck“-Zyklus frech ein Stückchen hervor und schaut seitlich um die Ecke!
+      headOffY = -0.03 + peekLift * 0.09;
+      headOffZ = 0.025 + peekLift * 0.04;
+      animHeadPitch = -0.06 + peekLift * 0.08;
+      animHeadYaw = peekWave * 0.32;
+      animHeadRoll = peekWave * 0.14;
+      targetWhiskerYaw = 0.24;
+      inferredTailMood = 'twitch';
+      inferredEarMood = 'curious';
     } else if (isStalk) {
       // SCHLEICHEN: Körper deutlich tiefer geduckt (targetY = -0.09, targetPitch = 0.14), Kopf auf Schulterhöhe,
       // super langsame bedächtige Einzelschritte (pace = 4.2), deutliches Po-Wackeln & riesige Jagd-Pupillen!
@@ -5532,8 +5561,8 @@ export class PetMesh {
       mode === 'socialplay';
     const targetPupilScale = explicitPupilScale !== null
       ? explicitPupilScale
-      : isStalk
-        ? 1.48
+      : isStalk || isHiding
+        ? 1.44
         : isWallReach
           ? 1.44
           : isHuntingOrPlay

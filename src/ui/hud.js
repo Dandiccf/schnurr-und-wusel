@@ -7,7 +7,7 @@ import {
   HOUSE_EVENTS,
   STARTER_CHOICES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=35';
+} from '../data/catalog.js?v=36';
 import {
   getOnboardingData,
   coinIcon,
@@ -28,8 +28,8 @@ import {
   getCompactAlertLabel,
   getHouseholdAlertsData,
   createPetAvatarSvg
-} from './hudViewModels.js?v=35';
-import { hudSheetMethods } from './hudSheets.js?v=35';
+} from './hudViewModels.js?v=36';
+import { hudSheetMethods } from './hudSheets.js?v=36';
 
 export { coinIcon, createPetAvatarSvg };
 
@@ -162,6 +162,7 @@ export class HudController {
       btnMobileMenu: document.getElementById('btn-mobile-menu'),
       mobileMenuDot: document.getElementById('mobile-menu-dot'),
       mobileQuickMenu: document.getElementById('mobile-quick-menu'),
+      mqAccountSub: document.getElementById('mq-account-sub'),
       mqWeatherIcon: document.getElementById('mq-weather-icon'),
       mqSeasonIcon: document.getElementById('mq-season-icon'),
       mqMusicDot: document.getElementById('mq-music-dot'),
@@ -300,6 +301,11 @@ export class HudController {
       this.el.btnMobileMenu.setAttribute('aria-expanded', next ? 'true' : 'false');
     }
     if (next) {
+      if (this.el.mqAccountSub) {
+        const hName = this.sim?.houseProfile?.houseName || 'Mein Pfoten-Haus';
+        const slot = typeof this.sim?.getActiveSaveSlot === 'function' ? this.sim.getActiveSaveSlot() : 1;
+        this.el.mqAccountSub.textContent = `${hName} · Platz ${slot}`;
+      }
       this.closeRadialMenu();
       this.hideHoverTooltip(true);
       if (this.el.petDrawer) this.el.petDrawer.hidden = true;
@@ -692,7 +698,11 @@ export class HudController {
       e.stopPropagation();
       const action = btn.dataset.mqAction;
       this.closeMobileMenu();
-      if (action === 'photo') this.actions.onTakePhoto();
+      if (action === 'account') {
+        this._accountResetArmed = false;
+        this._accountDeleteArmedSlot = null;
+        this.openSheet('account');
+      } else if (action === 'photo') this.actions.onTakePhoto();
       else if (action === 'weather') this.openSheet('atmosphere');
       else if (action === 'season') this.actions.onCycleSeason?.();
       else if (action === 'music') this.openSheet('jukebox');

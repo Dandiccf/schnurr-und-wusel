@@ -12,11 +12,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="stylesheet" href="styles/base.css?v=35">
-  <link rel="stylesheet" href="styles/hud.css?v=35">
-  <link rel="stylesheet" href="styles/sheets.css?v=35">
-  <link rel="stylesheet" href="styles/overlays.css?v=35">
-  <link rel="stylesheet" href="styles/responsive.css?v=35">
+  <link rel="stylesheet" href="styles/base.css?v=36">
+  <link rel="stylesheet" href="styles/hud.css?v=36">
+  <link rel="stylesheet" href="styles/sheets.css?v=36">
+  <link rel="stylesheet" href="styles/overlays.css?v=36">
+  <link rel="stylesheet" href="styles/responsive.css?v=36">
 </head>
 <body>
   <div id="app" class="app">
@@ -145,8 +145,16 @@
       </button>
     </div>
 
-    <!-- Schlankes Mobile-/Tablet-Schnellmenü-Popover (<= 900px) -->
+    <!-- Schlankes Schnellmenü-Popover (⚙️) -->
     <div class="mobile-quick-menu ui-chrome" id="mobile-quick-menu" hidden role="menu" aria-label="Schnellmenü">
+      <button class="mq-account-btn" id="mq-btn-account" data-mq-action="account" type="button" role="menuitem">
+        <span class="mq-acc-icon" aria-hidden="true">👤</span>
+        <span class="mq-acc-copy">
+          <strong class="mq-acc-title">Mein Konto</strong>
+          <span class="mq-acc-sub" id="mq-account-sub">Mein Pfoten-Haus · Platz 1</span>
+        </span>
+        <span class="mq-acc-arrow" aria-hidden="true">›</span>
+      </button>
       <div class="mq-grid">
         <button class="mq-item" id="mq-btn-photo" data-mq-action="photo" type="button" role="menuitem">
           <span class="mq-icon">📸</span><span class="mq-label">Foto</span><span class="mq-dot" id="mq-photo-dot" hidden></span>
@@ -381,6 +389,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=35"></script>
+  <script type="module" src="src/main.js?v=36"></script>
 </body>
 </html>

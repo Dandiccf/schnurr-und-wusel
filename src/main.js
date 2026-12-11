@@ -1,18 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import * as Catalog from './data/catalog.js?v=35';
-import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=35';
-import { WorldSim } from './sim/worldSim.js?v=35';
-import { HouseBuilder } from './render/houseBuilder.js?v=35';
-import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=35';
-import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=35';
-import * as PetMeshMod from './render/petMesh.js?v=35';
-import { PetMesh } from './render/petMesh.js?v=35';
-import { EffectsManager } from './render/effects.js?v=35';
-import { CameraRig } from './render/cameraRig.js?v=35';
-import { SoundEngine } from './audio/soundEngine.js?v=35';
-import { HudController } from './ui/hud.js?v=35';
-import { createIdleManager } from './app/idleManager.js?v=35';
-import { SceneManager } from './app/sceneManager.js?v=35';
+import * as Catalog from './data/catalog.js?v=36';
+import { ROOMS, SHOP_ITEMS, SPECIES, TOOLS, MUSIC_TRACKS, SMART_MACHINES, TRICKS, HOUSE_EVENTS } from './data/catalog.js?v=36';
+import { WorldSim } from './sim/worldSim.js?v=36';
+import { HouseBuilder } from './render/houseBuilder.js?v=36';
+import { NeighborhoodBuilder } from './render/neighborhoodBuilder.js?v=36';
+import { optimizeStaticWorld } from './render/sceneOptimizer.js?v=36';
+import * as PetMeshMod from './render/petMesh.js?v=36';
+import { PetMesh } from './render/petMesh.js?v=36';
+import { EffectsManager } from './render/effects.js?v=36';
+import { CameraRig } from './render/cameraRig.js?v=36';
+import { SoundEngine } from './audio/soundEngine.js?v=36';
+import { HudController } from './ui/hud.js?v=36';
+import { createIdleManager } from './app/idleManager.js?v=36';
+import { SceneManager } from './app/sceneManager.js?v=36';
 
 const FALLBACK_PET_ACCESSORIES = [
   { id: 'bow', name: 'Rosa Schleife', icon: '🎀', price: 55, currency: 'coins', minHouseLevel: 1, color: '#f08aa8', desc: 'Eine flauschige Schleife fürs Köpfchen.' },
@@ -1889,6 +1889,7 @@ const hud = new HudController(sim, {
     hud.closeSheet();
     if (typeof sim.resetToFreshStory === 'function') {
       sim.resetToFreshStory();
+      syncActiveHouseTheme();
       syncPetMeshes();
       house.syncFurniture(sim.furniture);
       house.syncMachines?.(sim.machines);
@@ -1897,16 +1898,135 @@ const hud = new HudController(sim, {
       syncCarryItemsIfNeeded(true);
       syncAllRoomStates();
       syncAllRoomStyles();
+      house.setGardenUpgraded(sim.gardenUpgraded);
+      house.setMusicBoxActive?.(Boolean(sim.loftMusicBoxActive));
+      house.setBubbleMachineActive?.(Boolean(sim.bubbleMachineActive));
+      house.setRoomLights?.(sim.roomLights || { loft: true, bedroom: true, atelier: true });
       cameraRig.setIntroView?.(true);
       setActiveTool('camera', { silent: true });
       hud.setActivePetIndicator(null);
       hud.syncKnownHouseLevel?.(1);
+      hud.renderToolBar();
       hud.refreshAll();
       hud.showIntroModal?.();
     } else {
       sim.resetSave();
       window.location.reload();
     }
+  },
+  onSetHouseName(rawName) {
+    sound.unlock();
+    const res = sim.setHouseProfileName?.(rawName);
+    if (res?.ok) {
+      sound.playPop();
+      hud.toast(`🏡 Hausname gespeichert: „${res.houseName}“!`, 'reward');
+      hud.refreshAll();
+    }
+  },
+  onSwitchSaveSlot(slotId) {
+    sound.unlock();
+    const res = sim.switchSaveSlot?.(slotId);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || 'Spielstand konnte nicht gewechselt werden.');
+      return;
+    }
+    if (res.unchanged) return;
+    hud.closeSheet();
+    syncActiveHouseTheme();
+    syncPetMeshes();
+    house.syncFurniture(sim.furniture);
+    house.syncMachines?.(sim.machines);
+    syncMachinesIfNeeded(true);
+    syncMischiefPropsIfNeeded(true);
+    syncCarryItemsIfNeeded(true);
+    syncAllRoomStates();
+    syncAllRoomStyles();
+    house.setGardenUpgraded(sim.gardenUpgraded);
+    house.setMusicBoxActive?.(Boolean(sim.loftMusicBoxActive));
+    house.setBubbleMachineActive?.(Boolean(sim.bubbleMachineActive));
+    house.setRoomLights?.(sim.roomLights || { loft: true, bedroom: true, atelier: true });
+    setActiveTool('camera', { silent: true });
+    hud.setActivePetIndicator(null);
+    hud.syncKnownHouseLevel?.();
+    hud.renderToolBar();
+    hud.refreshAll();
+    if (res.isEmpty || sim.storyStarted === false) {
+      cameraRig.setIntroView?.(true);
+      hud.showIntroModal?.();
+      hud.toast(`✨ Neuer Spielstand auf Platz ${res.slot} gestartet!`, 'reward');
+    } else {
+      cameraRig.setOverview();
+      hud.setActiveViewPill('overview');
+      sound.playBell();
+      hud.toast(`📂 Platz ${res.slot} („${sim.houseProfile?.houseName || 'Mein Pfoten-Haus'}“) geladen!`, 'reward');
+    }
+  },
+  onDeleteSaveSlot(slotId) {
+    sound.unlock();
+    const res = sim.deleteSaveSlot?.(slotId);
+    if (res?.ok) {
+      sound.playPop();
+      hud.toast(`🗑️ Spielstand auf Platz ${res.slot} gelöscht.`);
+      hud.refreshAll();
+    }
+  },
+  onExportSaveBackup() {
+    sound.unlock();
+    const json = sim.exportSaveBackupJson?.();
+    if (!json) {
+      hud.toast('❌ Backup konnte nicht erstellt werden.');
+      return;
+    }
+    const slot = typeof sim.getActiveSaveSlot === 'function' ? sim.getActiveSaveSlot() : 1;
+    const today = new Date().toISOString().slice(0, 10);
+    const filename = `schnurr-und-wusel-platz${slot}-${today}.json`;
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      sound.playBell();
+      hud.toast(`⬇️ Backup gespeichert (${filename})!`, 'reward');
+    } catch {
+      hud.toast('❌ Download im Browser blockiert.');
+    }
+  },
+  onImportSaveBackup(rawText) {
+    sound.unlock();
+    const res = sim.importSaveBackupJson?.(rawText);
+    if (!res?.ok) {
+      sound.playPop();
+      hud.toast(res?.message || '❌ Backup konnte nicht geladen werden.');
+      return false;
+    }
+    syncActiveHouseTheme();
+    syncPetMeshes();
+    house.syncFurniture(sim.furniture);
+    house.syncMachines?.(sim.machines);
+    syncMachinesIfNeeded(true);
+    syncMischiefPropsIfNeeded(true);
+    syncCarryItemsIfNeeded(true);
+    syncAllRoomStates();
+    syncAllRoomStyles();
+    house.setGardenUpgraded(sim.gardenUpgraded);
+    house.setMusicBoxActive?.(Boolean(sim.loftMusicBoxActive));
+    house.setBubbleMachineActive?.(Boolean(sim.bubbleMachineActive));
+    house.setRoomLights?.(sim.roomLights || { loft: true, bedroom: true, atelier: true });
+    cameraRig.setOverview();
+    hud.setActiveViewPill('overview');
+    hud.setActivePetIndicator(null);
+    hud.syncKnownHouseLevel?.();
+    hud.renderToolBar();
+    hud.refreshAll();
+    sound.playBell();
+    hud.toast(res.message || '✨ Backup erfolgreich geladen!', 'reward');
+    return true;
   },
   onTrickTrainerHit(petId, quality) {
     sound.unlock();

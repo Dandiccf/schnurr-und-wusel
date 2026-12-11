@@ -6,7 +6,7 @@ import {
   GARDEN_UPGRADE,
   MUSIC_TRACKS,
   TRICKS
-} from '../data/catalog.js?v=35';
+} from '../data/catalog.js?v=36';
 import {
   getPetAccessoriesCatalog,
   getRoomStylesCatalog,
@@ -40,14 +40,15 @@ import {
   getMachineStatusesData,
   formatMachineCostHtml,
   createPetAvatarSvg
-} from './hudViewModels.js?v=35';
-import { renderWorldMapSheet } from './worldMapSheet.js?v=35';
+} from './hudViewModels.js?v=36';
+import { renderWorldMapSheet } from './worldMapSheet.js?v=36';
+import { renderAccountSheet } from './accountSheet.js?v=36';
 import {
   getVetBadgeArtSvg,
   getCompactConditionLabel,
   getRoomPictogramsHtml,
   renderMasterPathHtml
-} from './cardArt.js?v=35';
+} from './cardArt.js?v=36';
 
 const SHORT_ACCESSORY_NAMES = {
   bow: 'Schleife',
@@ -778,6 +779,9 @@ export const hudSheetMethods = {
     } else if (kind === 'worldMap') {
       this.el.modalTitle.textContent = '🗺️ Weltkarte';
       renderWorldMapSheet(this, this.el.modalBody);
+    } else if (kind === 'account') {
+      this.el.modalTitle.textContent = '👤 Mein Konto';
+      renderAccountSheet(this, this.el.modalBody);
     }
 
     const nextModalTabKey = `${kind || ''}:${this.modalSubTab || ''}:${this.petDetailId || ''}:${this.petDetailTab || ''}`;
@@ -1565,7 +1569,7 @@ export const hudSheetMethods = {
           <div class="atmo-extras-grid">
             <button type="button" class="sheet-btn btn-gold" id="btn-open-jukebox">🎵 Jukebox</button>
             <button type="button" class="sheet-btn ${this.sim.tvOn ? 'btn-sage-soft' : 'btn-soft'}" id="btn-toggle-tv">${this.sim.tvOn ? '📺 TV: An' : '📺 TV: Aus'}</button>
-            <button type="button" class="sheet-btn btn-coral-soft full atmo-reset-btn" id="btn-reset-fresh-story">✨ Neues Spiel</button>
+            <button type="button" class="sheet-btn btn-soft full atmo-reset-btn" id="btn-open-account-from-weather">👤 Konto &amp; Spielstand</button>
           </div>
         </section>
       </div>
@@ -1615,20 +1619,10 @@ export const hudSheetMethods = {
       this.sim.toggleTv();
       this.renderModalContent();
     });
-    this.el.modalBody.querySelector('#btn-reset-fresh-story')?.addEventListener('click', () => {
-      if (confirm('Wirklich ein ganz neues Spiel starten? Dein aktueller Spielstand wird dabei zurückgesetzt.')) {
-        if (typeof this.actions.onResetFreshStory === 'function') {
-          this.actions.onResetFreshStory();
-        } else if (typeof this.sim.resetToFreshStory === 'function') {
-          this.sim.resetToFreshStory();
-          this.closeSheet();
-          this.renderToolBar();
-          this.refreshAll();
-          this.showIntroModal();
-        } else {
-          this.actions.onReset();
-        }
-      }
+    this.el.modalBody.querySelector('#btn-open-account-from-weather')?.addEventListener('click', () => {
+      this._accountResetArmed = false;
+      this._accountDeleteArmedSlot = null;
+      this.openSheet('account');
     });
   },
 

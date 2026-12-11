@@ -1,17 +1,17 @@
 // Unified v16 „🗺️ Weltkarte“-Sheet: Begleit-Tier-Auswahl, illustrierte Orts-Postkarten, Mitbringsel & Bastel-Ecke
 
-import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=35';
+import { WORLD_LOCATIONS, DIY_RECIPES, SOUVENIRS } from '../data/catalog.js?v=36';
 import {
   createPetAvatarSvg,
   escapeHtml,
   getPetAccessoryMeta,
   getHouseProgressData
-} from './hudViewModels.js?v=35';
+} from './hudViewModels.js?v=36';
 import {
   getWorldLocationArtSvg,
   getDiyRecipeArtSvg,
   renderMasterPathHtml
-} from './cardArt.js?v=35';
+} from './cardArt.js?v=36';
 
 const SOUVENIR_CATALOG_MAP = new Map((SOUVENIRS || []).map((s) => [s.id, s]));
 

@@ -12,9 +12,9 @@ import {
   CARRY_ITEMS,
   STARTER_CHOICES,
   ONBOARDING_STEPS
-} from '../data/catalog.js?v=35';
-import { PetMind, VET_CONDITIONS } from './petMind.js?v=35';
-import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=35';
+} from '../data/catalog.js?v=36';
+import { PetMind, VET_CONDITIONS } from './petMind.js?v=36';
+import { NeighborhoodSim, MAILBOX_POS } from './neighborhoodSim.js?v=36';
 import {
   NAV_SURFACE_NODES,
   LOFT_ATTRACTIONS,
@@ -37,7 +37,7 @@ import {
   findClimbPlan,
   findBestNodeForTarget,
   isCouchSurfaceNode
-} from './navGraph.js?v=35';
+} from './navGraph.js?v=36';
 import {
   LOFT_ATTRACTION_ITEM_MAP,
   SAVE_KEY,
@@ -83,11 +83,11 @@ import {
   WEATHERS,
   UPPER_LIGHT_ROOMS,
   SEASON_META
-} from './simShared.js?v=35';
-import { simPersistenceMethods } from './modules/simPersistence.js?v=35';
-import { simFurnitureMethods } from './modules/simFurniture.js?v=35';
-import { simProgressMethods } from './modules/simProgress.js?v=35';
-import { simActivitiesMethods } from './modules/simActivities.js?v=35';
+} from './simShared.js?v=36';
+import { simPersistenceMethods } from './modules/simPersistence.js?v=36';
+import { simFurnitureMethods } from './modules/simFurniture.js?v=36';
+import { simProgressMethods } from './modules/simProgress.js?v=36';
+import { simActivitiesMethods } from './modules/simActivities.js?v=36';
 
 export {
   LOFT_ATTRACTIONS,
@@ -129,7 +129,7 @@ export {
   FRIEND_HOUSE_MAP,
   GUESTBOOK_STICKERS,
   GUESTBOOK_STICKER_MAP
-} from './simShared.js?v=35';
+} from './simShared.js?v=36';
 
 export class WorldSim {
   constructor(options = {}) {
@@ -654,7 +654,8 @@ export class WorldSim {
   resetToFreshStory() {
     if (typeof localStorage !== 'undefined') {
       try {
-        localStorage.removeItem(SAVE_KEY);
+        const key = typeof this._getActiveSaveKey === 'function' ? this._getActiveSaveKey() : SAVE_KEY;
+        localStorage.removeItem(key);
       } catch {
         // ignore
       }

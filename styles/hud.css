@@ -1601,6 +1601,66 @@
   from { opacity: 0; transform: translateY(-6px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+.mq-account-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 9px 11px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #fff6df, #fbe5b2);
+  border: 1.5px solid #e0a749;
+  color: var(--wood-dark);
+  text-align: left;
+  box-shadow: 0 3px 10px rgba(196, 132, 38, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.mq-account-btn:hover {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+}
+.mq-account-btn:active {
+  transform: scale(0.97);
+}
+.mq-acc-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 253, 248, 0.9);
+  border: 1.3px solid rgba(212, 148, 52, 0.45);
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  flex: 0 0 auto;
+}
+.mq-acc-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mq-acc-title {
+  font-size: 0.83rem;
+  font-weight: 850;
+  color: var(--wood-dark);
+  line-height: 1.15;
+}
+.mq-acc-sub {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7d5324;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mq-acc-arrow {
+  font-size: 1.1rem;
+  font-weight: 850;
+  color: #9e621c;
+  flex: 0 0 auto;
+}
 .mq-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

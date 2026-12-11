@@ -1,5 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { ROOMS } from '../../data/catalog.js?v=35';
+import { ROOMS } from '../../data/catalog.js?v=36';
 import { createFeltTexture } from '../textures.js';
 import {
   ITEM_MAP,
@@ -8,7 +8,7 @@ import {
   disposeObject3D,
   createRoundedRectShape,
   createSkyGlowTexture
-} from './houseHelpers.js?v=35';
+} from './houseHelpers.js?v=36';
 
 /**
  * Handgewebte Chalet-Teppich-Textur (Creme, Terrakotta & Tannengrün mit gesticktem Zierstich-Rand).

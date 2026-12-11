@@ -1,17 +1,17 @@
 import * as THREE from '../../../vendor/three.module.min.js';
-import { PetMesh } from '../petMesh.js?v=35';
+import { PetMesh } from '../petMesh.js?v=36';
 import {
   createFeltTexture,
   createFeltBumpMap,
   createWallpaperTexture,
   createWoodFloorTexture,
   createSoftShadowTexture
-} from '../textures.js?v=35';
+} from '../textures.js?v=36';
 import {
   tagTree,
   setShadows,
   disposeObject3D
-} from '../house/houseHelpers.js?v=35';
+} from '../house/houseHelpers.js?v=36';
 
 // --- Kleine Mathe- & Canvas-Helfer ---
 

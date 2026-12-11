@@ -5,8 +5,8 @@ import {
   STAIR_SPINE,
   STAIR_SPINE_UPPER,
   SPECIES
-} from '../../data/catalog.js?v=35';
-import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=35';
+} from '../../data/catalog.js?v=36';
+import { getFloorHeightAt, getPointStaticClearance } from '../navGraph.js?v=36';
 import {
   ROOM_FURNITURE_CAP,
   ROOM_WALKABLE_CAP,
@@ -28,7 +28,7 @@ import {
   randRange,
   distXZ,
   uid
-} from '../simShared.js?v=35';
+} from '../simShared.js?v=36';
 
 export const simFurnitureMethods = {
   // ---------------------------------------------------------------------------

@@ -2,12 +2,12 @@
 // Isoliert Beleuchtung, Kamera & Draw-Calls beim Ausflug (z. B. 🥐 Bäckerei Krümel) vollständig.
 
 import * as THREE from '../../vendor/three.module.min.js';
-import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=35';
-import { SalonOutingScene } from '../render/outings/salonOuting.js?v=35';
-import { ForestOutingScene } from '../render/outings/forestOuting.js?v=35';
-import { BeachOutingScene } from '../render/outings/beachOuting.js?v=35';
-import { FriendVisitScene } from '../render/outings/friendVisitOuting.js?v=35';
-import { WORLD_LOCATIONS } from '../data/catalog.js?v=35';
+import { BakeryOutingScene } from '../render/outings/bakeryOuting.js?v=36';
+import { SalonOutingScene } from '../render/outings/salonOuting.js?v=36';
+import { ForestOutingScene } from '../render/outings/forestOuting.js?v=36';
+import { BeachOutingScene } from '../render/outings/beachOuting.js?v=36';
+import { FriendVisitScene } from '../render/outings/friendVisitOuting.js?v=36';
+import { WORLD_LOCATIONS } from '../data/catalog.js?v=36';
 
 const LOCATION_MAP = new Map((WORLD_LOCATIONS || []).map((loc) => [loc.id, loc]));
 

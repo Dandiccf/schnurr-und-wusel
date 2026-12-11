@@ -6,7 +6,7 @@ import {
   CARRY_ITEMS,
   SMART_MACHINES,
   ONBOARDING_STEPS
-} from '../../data/catalog.js?v=35';
+} from '../../data/catalog.js?v=36';
 import {
   LEGACY_STARTER_FURNITURE_UIDS,
   NEW_STARTER_FURNITURE_UIDS_V27,
@@ -34,9 +34,260 @@ import {
   clamp,
   randRange,
   uid
-} from '../simShared.js?v=35';
+} from '../simShared.js?v=36';
+
+const ACTIVE_SLOT_KEY = 'schnurr-wusel.v2.activeSlot';
+const SAVE_SLOT_IDS = [1, 2, 3];
 
 export const simPersistenceMethods = {
+  // ---------------------------------------------------------------------------
+  // Mehrere Speicher-Slots (1–3), Profilname & Backup (Export/Import)
+  // ---------------------------------------------------------------------------
+
+  getActiveSaveSlot() {
+    if (typeof localStorage === 'undefined') return 1;
+    try {
+      const raw = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+      if (SAVE_SLOT_IDS.includes(raw)) return raw;
+    } catch {
+      // ignore
+    }
+    return 1;
+  },
+
+  _getSaveKeyForSlot(slotId = 1) {
+    const id = SAVE_SLOT_IDS.includes(Number(slotId)) ? Number(slotId) : 1;
+    return id === 1 ? SAVE_KEY : `${SAVE_KEY}.slot${id}`;
+  },
+
+  _getActiveSaveKey() {
+    return this._getSaveKeyForSlot(this.getActiveSaveSlot());
+  },
+
+  setHouseProfileName(rawName) {
+    const cleaned = typeof rawName === 'string'
+      ? rawName.replace(/[<>|:\r\n]/g, '').trim().slice(0, 28)
+      : '';
+    const finalName = cleaned || 'Mein Pfoten-Haus';
+    if (!this.houseProfile || typeof this.houseProfile !== 'object') {
+      this.houseProfile = {
+        houseCode: this._generateHouseCode(),
+        houseName: finalName
+      };
+    } else {
+      this.houseProfile.houseName = finalName;
+    }
+    this.save();
+    this.emit('stateChanged', { reason: 'houseProfileUpdated', houseName: finalName });
+    return { ok: true, houseName: finalName };
+  },
+
+  getSaveSlotsSummary() {
+    const activeSlot = this.getActiveSaveSlot();
+    return SAVE_SLOT_IDS.map((slot) => {
+      const isActive = slot === activeSlot;
+      if (isActive) {
+        const curHouse = HOUSE_MAP.get(this.currentHouseId || 'home') || HOUSE_MAP.get('home');
+        const pets = Array.isArray(this.pets) ? this.pets : [];
+        return {
+          slot,
+          isActive: true,
+          isEmpty: this.storyStarted === false && pets.length === 0,
+          houseName: this.houseProfile?.houseName || 'Mein Pfoten-Haus',
+          houseCode: this.houseProfile?.houseCode || 'PFOTE-1000',
+          currentHouseId: this.currentHouseId || 'home',
+          houseIcon: curHouse?.icon || '🏡',
+          houseShortName: curHouse?.shortName || 'Stadthaus',
+          coins: Math.floor(this.coins || 0),
+          bells: Math.floor(this.bells || 0),
+          petCount: pets.length,
+          petPreviews: pets.slice(0, 3).map((p) => ({
+            id: p.id,
+            name: p.name,
+            species: p.species,
+            coat: p.coat,
+            coat2: p.coat2,
+            earInner: p.earInner
+          })),
+          unlockedRoomCount: this.unlockedRooms instanceof Set ? this.unlockedRooms.size : 1,
+          unlockedHouseCount: this.unlockedHouses instanceof Set ? this.unlockedHouses.size : 1,
+          stickerCount: this.unlockedStickers instanceof Set ? this.unlockedStickers.size : 0,
+          savedAt: Date.now()
+        };
+      }
+
+      let data = null;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          const raw = localStorage.getItem(this._getSaveKeyForSlot(slot));
+          if (raw) data = JSON.parse(raw);
+        } catch {
+          data = null;
+        }
+      }
+
+      if (!data || typeof data !== 'object') {
+        return {
+          slot,
+          isActive: false,
+          isEmpty: true,
+          houseName: `Spielstand ${slot}`,
+          houseCode: null,
+          currentHouseId: 'home',
+          houseIcon: '✨',
+          houseShortName: 'Freier Platz',
+          coins: 0,
+          bells: 0,
+          petCount: 0,
+          petPreviews: [],
+          unlockedRoomCount: 0,
+          unlockedHouseCount: 0,
+          stickerCount: 0,
+          savedAt: 0
+        };
+      }
+
+      const hId = typeof data.currentHouseId === 'string' && HOUSE_MAP.has(data.currentHouseId) ? data.currentHouseId : 'home';
+      const hDef = HOUSE_MAP.get(hId) || HOUSE_MAP.get('home');
+      const rawPets = Array.isArray(data.pets) ? data.pets : [];
+      return {
+        slot,
+        isActive: false,
+        isEmpty: false,
+        houseName:
+          typeof data.houseProfile?.houseName === 'string' && data.houseProfile.houseName.trim()
+            ? data.houseProfile.houseName.trim().slice(0, 28)
+            : `Spielstand ${slot}`,
+        houseCode: typeof data.houseProfile?.houseCode === 'string' ? data.houseProfile.houseCode : null,
+        currentHouseId: hId,
+        houseIcon: hDef?.icon || '🏡',
+        houseShortName: hDef?.shortName || 'Stadthaus',
+        coins: Math.max(0, Math.floor(Number(data.coins) || 0)),
+        bells: Math.max(0, Math.floor(Number(data.bells) || 0)),
+        petCount: rawPets.length,
+        petPreviews: rawPets.slice(0, 3).map((p, idx) => ({
+          id: p?.id || `pet_${idx}`,
+          name: p?.name || 'Tier',
+          species: p?.species && SPECIES[p.species] ? p.species : 'cat',
+          coat: p?.coat || '#f3a148',
+          coat2: p?.coat2 || '#ffffff',
+          earInner: p?.earInner || '#f4a4b8'
+        })),
+        unlockedRoomCount: Array.isArray(data.unlockedRooms) ? data.unlockedRooms.length : 1,
+        unlockedHouseCount: Array.isArray(data.unlockedHouses) ? data.unlockedHouses.length : 1,
+        stickerCount: Array.isArray(data.unlockedStickers) ? data.unlockedStickers.length : 0,
+        savedAt: typeof data.savedAt === 'number' && Number.isFinite(data.savedAt) ? data.savedAt : 0
+      };
+    });
+  },
+
+  switchSaveSlot(targetSlot) {
+    const slot = Number(targetSlot);
+    if (!SAVE_SLOT_IDS.includes(slot)) {
+      return { ok: false, reason: 'invalid_slot', message: 'Ungültiger Spielstand-Platz.' };
+    }
+    const prevSlot = this.getActiveSaveSlot();
+    if (slot === prevSlot) {
+      return { ok: true, slot, unchanged: true };
+    }
+    // Aktuellen Spielstand sauber sichern, falls bereits begonnen
+    if (this.storyStarted !== false) {
+      this.save();
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(ACTIVE_SLOT_KEY, String(slot));
+      } catch {
+        return { ok: false, reason: 'storage_error', message: 'Speicher-Wechsel konnte nicht gesichert werden.' };
+      }
+    }
+    this._initDefaultState();
+    const loaded = this.load();
+    this.emit('stateChanged', { reason: 'slotSwitched', slot, isEmpty: !loaded });
+    return { ok: true, slot, isEmpty: !loaded };
+  },
+
+  deleteSaveSlot(targetSlot) {
+    const slot = Number(targetSlot);
+    if (!SAVE_SLOT_IDS.includes(slot)) {
+      return { ok: false, reason: 'invalid_slot' };
+    }
+    const isActive = slot === this.getActiveSaveSlot();
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(this._getSaveKeyForSlot(slot));
+      } catch {
+        // ignore
+      }
+    }
+    if (isActive) {
+      this._initDefaultState();
+      this.emit('stateChanged', { reason: 'resetToFreshStory', slot });
+    } else {
+      this.emit('stateChanged', { reason: 'slotDeleted', slot });
+    }
+    return { ok: true, slot, wasActive: isActive };
+  },
+
+  exportSaveBackupJson() {
+    const payload = this._buildSavePayload(this.album.slice(0, 18));
+    return JSON.stringify(
+      {
+        app: 'schnurr-und-wusel',
+        backupVersion: 1,
+        exportedAt: Date.now(),
+        slot: this.getActiveSaveSlot(),
+        data: payload
+      },
+      null,
+      2
+    );
+  },
+
+  importSaveBackupJson(rawText) {
+    if (typeof rawText !== 'string' || !rawText.trim()) {
+      return { ok: false, reason: 'empty', message: 'Die Backup-Datei ist leer.' };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      return { ok: false, reason: 'invalid_json', message: 'Ungültige Backup-Datei (kein gültiges JSON).' };
+    }
+    const payload =
+      parsed && typeof parsed === 'object' && parsed.app === 'schnurr-und-wusel' && parsed.data && typeof parsed.data === 'object'
+        ? parsed.data
+        : parsed;
+
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      (!Array.isArray(payload.pets) && !Array.isArray(payload.unlockedRooms) && typeof payload.coins !== 'number')
+    ) {
+      return { ok: false, reason: 'invalid_schema', message: 'Diese Datei enthält keinen gültigen Schnurr-&-Wusel-Spielstand.' };
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(this._getActiveSaveKey(), JSON.stringify(payload));
+      } catch {
+        return { ok: false, reason: 'quota', message: 'Speicherplatz im Browser ist voll – Backup konnte nicht eingelesen werden.' };
+      }
+    }
+    this._initDefaultState();
+    const ok = this.load();
+    if (!ok) {
+      return { ok: false, reason: 'load_failed', message: 'Spielstand konnte nicht geladen werden.' };
+    }
+    this.save();
+    this.emit('stateChanged', { reason: 'backupImported' });
+    return {
+      ok: true,
+      houseName: this.houseProfile?.houseName || 'Mein Pfoten-Haus',
+      message: `✨ Spielstand „${this.houseProfile?.houseName || 'Mein Pfoten-Haus'}“ erfolgreich geladen!`
+    };
+  },
+
   // ---------------------------------------------------------------------------
   // Save / Load / Offline-Fortschritt („Während du weg warst“)
   // ---------------------------------------------------------------------------
@@ -303,11 +554,12 @@ export const simPersistenceMethods = {
 
   save() {
     if (typeof localStorage === 'undefined') return false;
+    const key = this._getActiveSaveKey();
     let albumCopy = this.album.slice(0, 18);
     while (true) {
       try {
         const json = JSON.stringify(this._buildSavePayload(albumCopy));
-        localStorage.setItem(SAVE_KEY, json);
+        localStorage.setItem(key, json);
         return true;
       } catch {
         if (albumCopy.length > 0) {
@@ -322,9 +574,10 @@ export const simPersistenceMethods = {
 
   load() {
     if (typeof localStorage === 'undefined') return false;
+    const key = this._getActiveSaveKey();
     let raw = null;
     try {
-      raw = localStorage.getItem(SAVE_KEY);
+      raw = localStorage.getItem(key);
     } catch {
       return false;
     }
@@ -1064,7 +1317,7 @@ export const simPersistenceMethods = {
   resetSave() {
     if (typeof localStorage !== 'undefined') {
       try {
-        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(this._getActiveSaveKey());
       } catch {
         // ignore
       }

@@ -7536,6 +7536,228 @@
   border-radius: 999px;
 }
 
+/* ============================================================================
+   Mein Konto & 3 Spielstände (accountSheet.js)
+   ============================================================================ */
+.acc-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.acc-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.acc-name-input {
+  flex: 1 1 170px;
+  min-width: 140px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(186, 152, 114, 0.45);
+  background: #ffffff;
+  color: var(--wood-dark);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+.acc-name-input:focus {
+  outline: none;
+  border-color: #df9534;
+  box-shadow: 0 0 0 3px rgba(223, 149, 52, 0.2);
+}
+.acc-save-name-btn,
+.acc-share-code-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 13px;
+}
+.acc-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 7px;
+}
+.acc-stat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 6px;
+  border-radius: 16px;
+  background: #fffcf5;
+  border: 1.3px solid rgba(212, 166, 98, 0.28);
+}
+.acc-stat-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.acc-stat-val {
+  font-size: 0.88rem;
+  font-weight: 850;
+  color: var(--wood-dark);
+}
+.acc-stat-lbl {
+  font-size: 0.67rem;
+  font-weight: 760;
+  color: var(--wood-mid);
+}
+
+.acc-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.acc-slot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 18px;
+  background: #fffdf9;
+  border: 1.5px solid rgba(186, 152, 114, 0.3);
+}
+.acc-slot-row.is-active {
+  background: linear-gradient(180deg, #f5fcf7, #e9f6ee);
+  border-color: rgba(88, 164, 120, 0.55);
+}
+.acc-slot-row.is-empty {
+  border-style: dashed;
+  background: #fcfaf4;
+}
+.acc-slot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.acc-slot-avatars {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.acc-slot-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fffaf0;
+  border: 2px solid #e5cba4;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.acc-slot-avatar + .acc-slot-avatar {
+  margin-left: -10px;
+}
+.acc-slot-avatar svg {
+  width: 30px;
+  height: 30px;
+}
+.acc-slot-empty-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f5efe3;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  flex: 0 0 auto;
+}
+.acc-slot-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.acc-slot-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.acc-slot-num {
+  font-size: 0.68rem;
+  font-weight: 850;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f3e5ce;
+  color: #7d4f1d;
+  flex: 0 0 auto;
+}
+.acc-slot-name {
+  font-size: 0.88rem;
+  font-weight: 850;
+  color: var(--wood-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acc-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.acc-slot-chip {
+  font-size: 0.7rem;
+  font-weight: 780;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(244, 232, 212, 0.78);
+  color: var(--wood-dark);
+}
+.acc-slot-chip.soft {
+  background: rgba(235, 226, 212, 0.65);
+  color: var(--wood-mid);
+}
+.acc-slot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.acc-slot-btn {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 0.78rem;
+}
+.acc-slot-del-btn {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  font-size: 0.88rem;
+}
+
+.acc-backup-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.acc-reset-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: #fff2ef;
+  border: 1.5px solid rgba(226, 108, 92, 0.45);
+}
+.acc-reset-warn {
+  font-size: 0.82rem;
+  font-weight: 820;
+  color: #8f281f;
+}
+.acc-reset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acc-reset-btns .sheet-btn {
+  flex: 1 1 130px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ca-float,
   .ca-bubble,

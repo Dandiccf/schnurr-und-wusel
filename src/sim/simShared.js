@@ -24,8 +24,8 @@ import {
   DIY_RECIPES,
   FRIEND_HOUSES,
   GUESTBOOK_STICKERS
-} from '../data/catalog.js?v=37';
-import { NAV_SURFACE_NODES } from './navGraph.js?v=37';
+} from '../data/catalog.js?v=38';
+import { NAV_SURFACE_NODES } from './navGraph.js?v=38';
 
 export const ROOM_FURNITURE_CAP = {
   living: 9,

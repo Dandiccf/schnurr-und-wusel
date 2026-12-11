@@ -108,8 +108,8 @@ export class SoundEngine {
 
     this.sfxEnabled = true;
     this.musicEnabled = true;
-    this.volume = 0.6;
-    this.musicVolume = 0.72;
+    this.volume = 0.56;
+    this.musicVolume = 0.54;
     this.muted = false;
 
     this._unlocked = false;
@@ -146,9 +146,12 @@ export class SoundEngine {
     this._rainGain = null;
     this._rainLowpass = null;
 
-    // Rate-Limiting für sanftes Dauer-Streicheln
+    // Rate-Limiting für sanfte, ermüdungsfreie Effekte
     this._lastPurrMs = 0;
     this._lastPetSoundMs = 0;
+    this._lastPopMs = 0;
+    this._lastCoinMs = 0;
+    this._musicPauseAfterBar = false;
 
     this._idlePaused = false;
 
@@ -195,15 +198,36 @@ export class SoundEngine {
         this.musicGain = this.ctx.createGain();
         this.ambienceGain = this.ctx.createGain();
 
-        // Musik-Bus mit trockener Bühne + seidigem Stereo-Raumhall (Convolver-Reverb)
+        // Musik-Bus mit warmem „Filz & Holz“-Tape-Filter (entfernt alles Schrille) + seidigem Raumhall
         this._musicBus = this.ctx.createGain();
         this._musicBus.gain.value = 1.0;
+
+        this._musicWarmShelf = this.ctx.createBiquadFilter();
+        this._musicWarmShelf.type = 'lowshelf';
+        this._musicWarmShelf.frequency.value = 230;
+        this._musicWarmShelf.gain.value = 2.4;
+
+        this._musicWarmLP = this.ctx.createBiquadFilter();
+        this._musicWarmLP.type = 'lowpass';
+        this._musicWarmLP.frequency.value = 1680;
+        this._musicWarmLP.Q.value = 0.52;
+
         this._musicDryGain = this.ctx.createGain();
-        this._musicDryGain.gain.value = 0.88;
-        this._musicBus.connect(this._musicDryGain);
+        this._musicDryGain.gain.value = 0.76;
+
+        this._musicBus.connect(this._musicWarmShelf);
+        this._musicWarmShelf.connect(this._musicWarmLP);
+        this._musicWarmLP.connect(this._musicDryGain);
         this._musicDryGain.connect(this.musicGain);
 
-        this.sfxGain.connect(this.masterGain);
+        // SFX-Bus über samtigen Holzspielzeug-Warmth-Filter (nie wieder grelles Piepen!)
+        this._sfxWarmLP = this.ctx.createBiquadFilter();
+        this._sfxWarmLP.type = 'lowpass';
+        this._sfxWarmLP.frequency.value = 2350;
+        this._sfxWarmLP.Q.value = 0.55;
+        this.sfxGain.connect(this._sfxWarmLP);
+        this._sfxWarmLP.connect(this.masterGain);
+
         this.musicGain.connect(this.masterGain);
         this.ambienceGain.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
@@ -567,7 +591,7 @@ export class SoundEngine {
   }
 
   _getMusicTargetGain() {
-    return this.musicEnabled ? 0.64 * Math.max(0, Math.min(1, this.musicVolume)) : 0.0;
+    return this.musicEnabled ? 0.44 * Math.max(0, Math.min(1, this.musicVolume)) : 0.0;
   }
 
   _syncGains() {
@@ -579,7 +603,7 @@ export class SoundEngine {
       this.masterGain.gain.setTargetAtTime(masterTarget, now, 0.04);
 
       this.sfxGain.gain.cancelScheduledValues(now);
-      this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? 1.0 : 0.0, now, 0.03);
+      this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? 0.64 : 0.0, now, 0.03);
 
       this.musicGain.gain.cancelScheduledValues(now);
       this.musicGain.gain.setTargetAtTime(this._getMusicTargetGain(), now, 0.12);
@@ -700,17 +724,26 @@ export class SoundEngine {
       convolver.buffer = impulse;
 
       const send = this.ctx.createGain();
-      send.gain.value = 0.28; // ~28 % seidiger Wet-Raumanteil
+      send.gain.value = 0.38; // ~38 % samtiger Wohnzimmer-Hall für weichen Klang
 
       const wetLP = this.ctx.createBiquadFilter();
       wetLP.type = 'lowpass';
-      wetLP.frequency.value = 3000;
-      wetLP.Q.value = 0.55;
+      wetLP.frequency.value = 1950;
+      wetLP.Q.value = 0.5;
 
-      this._musicBus.connect(send);
+      (this._musicWarmLP || this._musicBus).connect(send);
       send.connect(convolver);
       convolver.connect(wetLP);
       wetLP.connect(this.musicGain);
+
+      // Dezenter Raumhall-Anteil (~14 %) auch für SFX, damit sie im selben Holzhaus wohnen
+      if (this._sfxWarmLP) {
+        const sfxRevSend = this.ctx.createGain();
+        sfxRevSend.gain.value = 0.14;
+        this._sfxWarmLP.connect(sfxRevSend);
+        sfxRevSend.connect(convolver);
+        this._sfxReverbSend = sfxRevSend;
+      }
 
       this._reverbImpulse = impulse;
       this._musicReverb = convolver;
@@ -852,23 +885,27 @@ export class SoundEngine {
   _getBarDurationMs(comp) {
     const bpm = comp?.bpm || 100;
     const beats = comp?.beatsPerBar || 4;
-    return Math.round(((60 / bpm) * beats) * 1000);
+    // Sanft 14 % gemächlicher für echte Cozy-Entspannung (kein gehetztes Gedudel!)
+    return Math.round(((60 / bpm) * 1.14 * beats) * 1000);
   }
 
-  _startMusicLoop(initialDelayMs = 450) {
+  _startMusicLoop(initialDelayMs = 650) {
     if (this._musicTimer !== null || this._musicStartTimeout !== null) return;
     const stepBar = () => {
       if (!this.musicEnabled || this.muted || this._tabHidden) return;
       const comp = COMPOSITIONS[this._currentTrackId] || COMPOSITIONS.pfoten_morgen;
       const barDurMs = this._getBarDurationMs(comp);
+      this._musicPauseAfterBar = false;
       if (this.ctx && this.ctx.state === 'running') {
         this._playCurrentTrackBar();
       }
       if (this.musicEnabled && !this.muted && !this._tabHidden) {
+        // Nach einem abgeschlossenen 16-Takt-Stück 8 Sek. ruhige Atempause (wie Minecraft / Stardew Valley!)
+        const nextDelay = this._musicPauseAfterBar ? barDurMs + 7500 : barDurMs;
         this._musicTimer = setTimeout(() => {
           this._musicTimer = null;
           stepBar();
-        }, barDurMs);
+        }, nextDelay);
       }
     };
 
@@ -898,7 +935,7 @@ export class SoundEngine {
 
       const idx = this._barIndex % bars.length;
       const bar = bars[idx];
-      const beatSec = 60 / (comp.bpm || 100);
+      const beatSec = (60 / (comp.bpm || 100)) * 1.14;
       const now = this.ctx.currentTime + 0.04;
 
       switch (comp.style) {
@@ -943,8 +980,9 @@ export class SoundEngine {
       this._barIndex = (this._barIndex + 1) % bars.length;
       if (this._barIndex === 0) {
         this._cycleCount += 1;
-        // Im Auto-Mix nach 2 vollen Song-Durchläufen (32 Takte) sanft zum nächsten freigeschalteten Stück wechseln
-        if (this._playlistMode === 'auto' && this._cycleCount >= 2 && this._getOrderedUnlockedIds().length > 1) {
+        this._musicPauseAfterBar = true;
+        // Im Auto-Mix nach 1 ruhigen Durchlauf + Atempause sanft zum nächsten freigeschalteten Stück wechseln
+        if (this._playlistMode === 'auto' && this._cycleCount >= 1 && this._getOrderedUnlockedIds().length > 1) {
           const nextId = this._pickNextAutoTrack();
           if (nextId && nextId !== this._currentTrackId) {
             this._currentTrackId = nextId;
@@ -976,19 +1014,19 @@ export class SoundEngine {
       }
     }
 
-    // Nylon-Akustikgitarre (Fingerpicking-Arpeggio leicht links im Stereo-Panorama)
-    const pickPattern = [0, 2, 3, 4, 2, 3, 4, 1];
-    for (let i = 0; i < 8; i++) {
+    // Nylon-Akustikgitarre (luftiges, ruhiges Viertel-Fingerpicking statt dichtem Achtel-Gedudel)
+    const pickPattern = [0, 2, 3, 4];
+    for (let i = 0; i < 4; i++) {
       const noteName = bar.chord[pickPattern[i] % bar.chord.length];
       const f = noteToFreq(noteName);
       if (f) {
-        const baseAmp = i % 2 === 0 ? 0.027 : 0.019;
+        const baseAmp = i === 0 ? 0.024 : 0.017;
         this._playAcousticGuitar(
-          this._humanizeTime(now + i * 0.5 * beat, 8),
+          this._humanizeTime(now + i * beat, 9),
           f,
           this._humanizeVel(baseAmp * dyn),
-          beat * 1.05,
-          -0.26 + (i % 3) * 0.03
+          beat * 1.45,
+          -0.24 + (i % 3) * 0.03
         );
       }
     }
@@ -1049,13 +1087,10 @@ export class SoundEngine {
       });
     }
 
-    // Sanfter Holz-Shaker & weiches Cajon-Fundament ab A'
-    for (let i = 0; i < 8; i++) {
-      this._playShaker(
-        this._humanizeTime(now + i * 0.5 * beat, 6),
-        (i % 2 === 0 ? 0.007 : 0.011) * dyn,
-        0.24
-      );
+    // Nur noch 2 hauchzarte Holz-Akzente statt dauerhaftem Achtel-Shaker-Zischen
+    if (barIdx >= 4 && barIdx < 14) {
+      this._playShaker(this._humanizeTime(now + 1 * beat, 8), 0.005 * dyn, 0.22);
+      this._playShaker(this._humanizeTime(now + 3 * beat, 8), 0.006 * dyn, 0.22);
     }
     if (barIdx >= 4 && barIdx < 15) {
       this._playSoftKick(this._humanizeTime(now, 4), 0.024 * dyn);
@@ -1957,9 +1992,10 @@ export class SoundEngine {
     this._playNoiseTransient(start, 0.011, 'bandpass', Math.min(2800, freq * 2.6 + 700), 1.5, peak * 0.09, pan);
   }
 
-  // Warme Holzflöte / Okarina: Reine luftige Grundschwingung + zartes Blasgeräusch + verzögertes Vibrato!
+  // Warme Holzflöte / Alt-Okarina: Keine schrillen Pieps-Höhen (>680 Hz eine warme Oktave tiefer!)
   _playFlute(start, freq, peak, dur, pan = -0.05) {
     if (!Number.isFinite(freq) || freq <= 20 || !Number.isFinite(dur) || dur <= 0.02) return;
+    const warmFreq = freq > 680 ? freq * 0.5 : freq;
     const osc = this.ctx.createOscillator();
     const warm2 = this.ctx.createOscillator();
     const warm2G = this.ctx.createGain();
@@ -1969,28 +2005,28 @@ export class SoundEngine {
     const gain = this.ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, start);
+    osc.frequency.setValueAtTime(warmFreq, start);
 
     // Sanfter hölzerner 2. Oberton für runden Querflöten-/Okarina-Körper
     warm2.type = 'sine';
-    warm2.frequency.setValueAtTime(freq * 2, start);
-    warm2G.gain.value = 0.14;
+    warm2.frequency.setValueAtTime(warmFreq * 2, start);
+    warm2G.gain.value = 0.09;
 
-    // Musikalisches Vibrato setzt erst nach ~150 ms sanft ein!
+    // Sanftes musikalisches Vibrato setzt erst nach ~180 ms ein
     vib.type = 'sine';
-    vib.frequency.setValueAtTime(5.1, start);
-    const vibDelay = Math.min(0.15, dur * 0.36);
-    const vibBloom = Math.min(dur * 0.85, vibDelay + 0.22);
+    vib.frequency.setValueAtTime(4.6, start);
+    const vibDelay = Math.min(0.18, dur * 0.42);
+    const vibBloom = Math.min(dur * 0.85, vibDelay + 0.24);
     vibG.gain.setValueAtTime(0.0001, start);
     vibG.gain.setValueAtTime(0.0001, start + vibDelay);
-    vibG.gain.linearRampToValueAtTime(freq * 0.0046, start + vibBloom);
+    vibG.gain.linearRampToValueAtTime(warmFreq * 0.0032, start + vibBloom);
     vib.connect(vibG);
     vibG.connect(osc.frequency);
     vibG.connect(warm2.frequency);
 
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(3100, Math.max(1500, freq * 3.4)), start);
-    lp.Q.value = 0.65;
+    lp.frequency.setValueAtTime(Math.min(1850, Math.max(950, warmFreq * 2.8)), start);
+    lp.Q.value = 0.6;
 
     const atk = Math.min(0.085, dur * 0.25);
     const relStart = Math.min(dur * 0.9, Math.max(atk + 0.01, dur * 0.72));
@@ -2672,7 +2708,7 @@ export class SoundEngine {
     this._playNoiseTransient(start, 0.012, 'bandpass', 1550, 1.8, peak * 0.25, pan);
   }
 
-  // Weicher Holz-/Cabasa-Shaker (warmes gefiltertes Rosa-Rauschen)
+  // Hauchzarter, gedämpfter Holz-Besen (kein Zisch-Shaker!)
   _playShaker(start, peak, pan = 0.24) {
     const buf = this._pinkNoiseBuffer || this._noiseBuffer;
     if (!buf) return;
@@ -2680,20 +2716,20 @@ export class SoundEngine {
     src.buffer = buf;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(4400, start);
-    bp.Q.value = 1.3;
+    bp.frequency.setValueAtTime(1850, start);
+    bp.Q.value = 1.0;
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(peak * 1.6, start + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.062);
+    gain.gain.linearRampToValueAtTime(peak * 0.42, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.055);
     src.connect(bp);
     bp.connect(gain);
     this._routeMusicNode(gain, pan);
     src.start(start);
-    src.stop(start + 0.08);
+    src.stop(start + 0.075);
   }
 
-  // Seidige Jazz-Besen auf Ride-Becken (gefiltertes Rosa-Rauschen)
+  // Samtiger, sehr leiser Jazz-Besen (ohne grelles Zischen)
   _playBrushRide(start, peak, pan = 0.22) {
     const buf = this._pinkNoiseBuffer || this._noiseBuffer;
     if (!buf) return;
@@ -2701,17 +2737,17 @@ export class SoundEngine {
     src.buffer = buf;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(3400, start);
-    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(1750, start);
+    bp.Q.value = 0.95;
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(peak * 1.5, start + 0.011);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.135);
+    gain.gain.linearRampToValueAtTime(peak * 0.45, start + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
     src.connect(bp);
     bp.connect(gain);
     this._routeMusicNode(gain, pan);
     src.start(start);
-    src.stop(start + 0.155);
+    src.stop(start + 0.145);
   }
 
   // Legacy-Wrapper für Kompatibilität
@@ -2754,6 +2790,7 @@ export class SoundEngine {
 
   _pluckKalimba(start, freq, peak, dur, pan = 0.28) {
     if (!Number.isFinite(freq) || freq <= 20 || !Number.isFinite(dur) || dur <= 0.02) return;
+    const warmFreq = freq > 760 ? freq * 0.5 : freq;
     const osc = this.ctx.createOscillator();
     const tine = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
@@ -2761,23 +2798,23 @@ export class SoundEngine {
     const tineGain = this.ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, start);
+    osc.frequency.setValueAtTime(warmFreq, start);
 
-    // Holziger Kalimba-Zungen-Oberton (kurz & perlend)
-    tine.type = 'triangle';
-    tine.frequency.setValueAtTime(freq * 2.0, start);
+    // Holziger Kalimba-Zungen-Oberton (warm & weich statt metallisch)
+    tine.type = 'sine';
+    tine.frequency.setValueAtTime(warmFreq * 2.0, start);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2800, start);
-    filter.frequency.exponentialRampToValueAtTime(880, start + dur);
+    filter.frequency.setValueAtTime(1750, start);
+    filter.frequency.exponentialRampToValueAtTime(620, start + dur);
 
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + 0.01);
+    gain.gain.linearRampToValueAtTime(peak * 0.85, start + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
     tineGain.gain.setValueAtTime(0.0001, start);
-    tineGain.gain.linearRampToValueAtTime(peak * 0.32, start + 0.006);
-    tineGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+    tineGain.gain.linearRampToValueAtTime(peak * 0.18, start + 0.008);
+    tineGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
 
     osc.connect(filter);
     tine.connect(tineGain);
@@ -3234,7 +3271,8 @@ export class SoundEngine {
   playPetSound(species, mood = 'happy') {
     if (!this._canPlaySfx()) return;
     const nowMs = performance.now();
-    if (nowMs - this._lastPetSoundMs < 130) return;
+    // Sanfter Cooldown gegen nerviges Stimmen-Gewitter bei schnellen Klicks
+    if (nowMs - this._lastPetSoundMs < 420) return;
     this._lastPetSoundMs = nowMs;
 
     try {
@@ -3272,63 +3310,49 @@ export class SoundEngine {
 
   _playCatMeow(moodFactor, mood) {
     const t = this.ctx.currentTime;
-    const jitter = 0.96 + Math.random() * 0.08;
-    const fBase = 430 * moodFactor * jitter;
-    const dur = mood === 'sleepy' ? 0.36 : 0.42;
+    const jitter = 0.95 + Math.random() * 0.1;
+    const fBase = 345 * moodFactor * jitter;
+    const dur = mood === 'sleepy' ? 0.28 : 0.32;
 
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
-    const vibrato = this.ctx.createOscillator();
-    const vibGain = this.ctx.createGain();
-    const bp = this.ctx.createBiquadFilter();
+    const lp = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
     osc1.type = 'sine';
-    osc2.type = 'triangle';
+    osc2.type = 'sine';
 
-    // Melodisches „Mrrp / Miau“: weicher Anstieg und zarter Abfall
-    osc1.frequency.setValueAtTime(fBase * 0.86, t);
-    osc1.frequency.exponentialRampToValueAtTime(fBase * 1.38, t + dur * 0.36);
-    osc1.frequency.exponentialRampToValueAtTime(fBase * 1.02, t + dur);
+    // Kurzes, samtiges „Mrrp“ statt langer schriller Sirene
+    osc1.frequency.setValueAtTime(fBase * 0.92, t);
+    osc1.frequency.exponentialRampToValueAtTime(fBase * 1.24, t + dur * 0.42);
+    osc1.frequency.exponentialRampToValueAtTime(fBase * 0.98, t + dur);
 
-    osc2.frequency.setValueAtTime(fBase * 0.865, t);
-    osc2.frequency.exponentialRampToValueAtTime(fBase * 1.385, t + dur * 0.36);
-    osc2.frequency.exponentialRampToValueAtTime(fBase * 1.015, t + dur);
+    osc2.frequency.setValueAtTime(fBase * 1.84, t);
+    osc2.frequency.exponentialRampToValueAtTime(fBase * 2.48, t + dur * 0.42);
+    osc2.frequency.exponentialRampToValueAtTime(fBase * 1.96, t + dur);
 
-    // Zartes Miauen-Vibrato
-    vibrato.type = 'sine';
-    vibrato.frequency.value = 7.2;
-    vibGain.gain.value = 11;
-    vibrato.connect(vibGain);
-    vibGain.connect(osc1.frequency);
-
-    // Bandpass-Formant für samtige Katzenstimme
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(880, t);
-    bp.frequency.exponentialRampToValueAtTime(1420, t + dur * 0.42);
-    bp.frequency.exponentialRampToValueAtTime(760, t + dur);
-    bp.Q.value = 2.1;
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(980, t);
+    lp.frequency.exponentialRampToValueAtTime(640, t + dur);
+    lp.Q.value = 0.8;
 
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.24, t + 0.05);
-    gain.gain.setValueAtTime(0.22, t + dur * 0.55);
+    gain.gain.linearRampToValueAtTime(0.12, t + 0.045);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
     const mix2 = this.ctx.createGain();
-    mix2.gain.value = 0.42;
+    mix2.gain.value = 0.16;
 
-    osc1.connect(bp);
+    osc1.connect(lp);
     osc2.connect(mix2);
-    mix2.connect(bp);
-    bp.connect(gain);
+    mix2.connect(lp);
+    lp.connect(gain);
     gain.connect(this.sfxGain);
 
     osc1.start(t);
     osc2.start(t);
-    vibrato.start(t);
-    osc1.stop(t + dur + 0.04);
-    osc2.stop(t + dur + 0.04);
-    vibrato.stop(t + dur + 0.04);
+    osc1.stop(t + dur + 0.03);
+    osc2.stop(t + dur + 0.03);
   }
 
   _playDogWoof(moodFactor, mood) {
@@ -3338,23 +3362,23 @@ export class SoundEngine {
     for (let i = 0; i < barks; i++) {
       const start = t + i * 0.19;
       const jitter = 0.95 + Math.random() * 0.1;
-      const dur = 0.16;
+      const dur = 0.14;
 
-      // Kurzer tiefer Pitch-Drop
+      // Kurzes, warmes gedämpftes „Wuff“
       const osc = this.ctx.createOscillator();
       const lp = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
 
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(275 * moodFactor * jitter, start);
-      osc.frequency.exponentialRampToValueAtTime(128 * moodFactor * jitter, start + dur);
+      osc.frequency.setValueAtTime(220 * moodFactor * jitter, start);
+      osc.frequency.exponentialRampToValueAtTime(112 * moodFactor * jitter, start + dur);
 
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(780, start);
-      lp.frequency.exponentialRampToValueAtTime(340, start + dur);
+      lp.frequency.setValueAtTime(520, start);
+      lp.frequency.exponentialRampToValueAtTime(260, start + dur);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.28, start + 0.018);
+      gain.gain.linearRampToValueAtTime(0.15, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
       osc.connect(lp);
@@ -3435,10 +3459,10 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
     const jitter = 0.94 + Math.random() * 0.12;
 
-    // Niedliches hohes „Quiek-Piep!“
+    // Sanftes, warmes „Miep-Miep“ (ohne schrilles 2400-Hz-Pfeifen!)
     const notes = [
-      { offset: 0, startF: 1450, peakF: 2100, endF: 1720, dur: 0.085 },
-      { offset: 0.105, startF: 1680, peakF: 2420, endF: 2050, dur: 0.095 }
+      { offset: 0, startF: 820, peakF: 1080, endF: 920, dur: 0.075 },
+      { offset: 0.10, startF: 920, peakF: 1200, endF: 1020, dur: 0.08 }
     ];
 
     for (const n of notes) {
@@ -3451,7 +3475,7 @@ export class SoundEngine {
       osc.frequency.exponentialRampToValueAtTime(n.endF * moodFactor * jitter, s + n.dur);
 
       gain.gain.setValueAtTime(0.0001, s);
-      gain.gain.linearRampToValueAtTime(0.13, s + 0.014);
+      gain.gain.linearRampToValueAtTime(0.085, s + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, s + n.dur);
 
       osc.connect(gain);
@@ -3465,39 +3489,29 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
     const jitter = 0.95 + Math.random() * 0.1;
 
-    // Melodischer Doppel-Zwitscher-Triller!
+    // Zarter, holzflöten-ähnlicher Zwitscher-Ruf (ohne grelles 3200-Hz-Piepen!)
     for (let i = 0; i < 2; i++) {
-      const s = t + i * 0.15;
-      const dur = 0.125;
-      const base = (i === 0 ? 1950 : 2250) * moodFactor * jitter;
+      const s = t + i * 0.14;
+      const dur = 0.11;
+      const base = (i === 0 ? 1050 : 1220) * moodFactor * jitter;
 
       const osc = this.ctx.createOscillator();
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
       const gain = this.ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(base, s);
-      osc.frequency.exponentialRampToValueAtTime(base * 1.42, s + dur * 0.45);
-      osc.frequency.exponentialRampToValueAtTime(base * 1.15, s + dur);
-
-      lfo.type = 'sine';
-      lfo.frequency.value = 34;
-      lfoGain.gain.value = 115;
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.24, s + dur * 0.48);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.06, s + dur);
 
       gain.gain.setValueAtTime(0.0001, s);
-      gain.gain.linearRampToValueAtTime(0.13, s + 0.015);
+      gain.gain.linearRampToValueAtTime(0.08, s + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001, s + dur);
 
       osc.connect(gain);
       gain.connect(this.sfxGain);
 
       osc.start(s);
-      lfo.start(s);
       osc.stop(s + dur + 0.02);
-      lfo.stop(s + dur + 0.02);
     }
   }
 
@@ -3567,94 +3581,51 @@ export class SoundEngine {
   }
 
   /**
-   * Befriedigendes, glockenklares Pfoten-Taler *Pling!* (Zweiton-Arpeggio).
+   * Samtiger Holz-Marimba-Zweiklang für Pfoten-Taler (warm & tief statt grellem Arcade-Pling!).
    */
   playCoin(pitchStep = 0) {
     if (!this._canPlaySfx()) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastCoinMs < 85) return;
+    this._lastCoinMs = nowMs;
     try {
       const t = this.ctx.currentTime;
-      const step = Math.max(-4, Math.min(10, pitchStep || 0));
+      const step = Math.max(-4, Math.min(8, pitchStep || 0));
       const semiRatio = Math.pow(2, step / 12);
-      const freqs = [987.77 * semiRatio, 1318.51 * semiRatio]; // B5 -> E6
+      const jitter = 0.985 + Math.random() * 0.03;
+      const freqs = [392.0 * semiRatio * jitter, 587.33 * semiRatio * jitter]; // G4 -> D5 (warme Holz-Marimba)
 
       freqs.forEach((f, idx) => {
-        const s = t + idx * 0.07;
-        const dur = idx === 0 ? 0.16 : 0.42;
+        const s = t + idx * 0.068;
+        const dur = idx === 0 ? 0.14 : 0.28;
 
         const osc = this.ctx.createOscillator();
-        const shimmer = this.ctx.createOscillator();
+        const woodBody = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        const shimGain = this.ctx.createGain();
+        const bodyGain = this.ctx.createGain();
 
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f, s);
-        shimmer.type = 'triangle';
-        shimmer.frequency.setValueAtTime(f * 2, s);
-
-        gain.gain.setValueAtTime(0.0001, s);
-        gain.gain.linearRampToValueAtTime(0.22, s + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, s + dur);
-
-        shimGain.gain.setValueAtTime(0.0001, s);
-        shimGain.gain.linearRampToValueAtTime(0.06, s + 0.006);
-        shimGain.gain.exponentialRampToValueAtTime(0.0001, s + dur * 0.55);
-
-        osc.connect(gain);
-        shimmer.connect(shimGain);
-        shimGain.connect(gain);
-        gain.connect(this.sfxGain);
-
-        osc.start(s);
-        shimmer.start(s);
-        osc.stop(s + dur + 0.03);
-        shimmer.stop(s + dur * 0.6 + 0.03);
-      });
-    } catch {
-      // ignorieren
-    }
-  }
-
-  /**
-   * Magischer goldener Glöckchen-Akkord (Unlocks, Adoption, Level-Up, Quests!).
-   */
-  playBell() {
-    if (!this._canPlaySfx()) return;
-    try {
-      const t = this.ctx.currentTime;
-      const notes = [1046.5, 1318.51, 1567.98, 1975.53, 2349.32]; // C6 E6 G6 B6 D7
-
-      notes.forEach((freq, i) => {
-        const s = t + i * 0.055;
-        const dur = 0.85 - i * 0.06;
-
-        const osc = this.ctx.createOscillator();
-        const bellHarm = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        const harmGain = this.ctx.createGain();
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, s);
-        // Typisches kristallines Glöckchen-Obertonverhältnis (~2.76)
-        bellHarm.type = 'sine';
-        bellHarm.frequency.setValueAtTime(freq * 2.756, s);
+        woodBody.type = 'sine';
+        woodBody.frequency.setValueAtTime(f * 2.0, s);
 
         gain.gain.setValueAtTime(0.0001, s);
         gain.gain.linearRampToValueAtTime(0.14, s + 0.008);
         gain.gain.exponentialRampToValueAtTime(0.0001, s + dur);
 
-        harmGain.gain.setValueAtTime(0.0001, s);
-        harmGain.gain.linearRampToValueAtTime(0.04, s + 0.005);
-        harmGain.gain.exponentialRampToValueAtTime(0.0001, s + dur * 0.35);
+        bodyGain.gain.setValueAtTime(0.0001, s);
+        bodyGain.gain.linearRampToValueAtTime(0.028, s + 0.005);
+        bodyGain.gain.exponentialRampToValueAtTime(0.0001, s + 0.045);
 
         osc.connect(gain);
-        bellHarm.connect(harmGain);
-        harmGain.connect(gain);
+        woodBody.connect(bodyGain);
+        bodyGain.connect(gain);
         gain.connect(this.sfxGain);
 
         osc.start(s);
-        bellHarm.start(s);
-        osc.stop(s + dur + 0.04);
-        bellHarm.stop(s + dur * 0.4 + 0.04);
+        woodBody.start(s);
+        osc.stop(s + dur + 0.03);
+        woodBody.stop(s + 0.06);
       });
     } catch {
       // ignorieren
@@ -3662,41 +3633,91 @@ export class SoundEngine {
   }
 
   /**
-   * Weicher UI-Button-Klick / Möbel-Aufstell-Plopp.
+   * Warmer Harfen-/Marimba-Maj9-Akkord (Unlocks, Adoption, Level-Up, Quests — nie wieder schrilles D7!).
    */
-  playPop() {
+  playBell() {
     if (!this._canPlaySfx()) return;
     try {
       const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const notes = [261.63, 329.63, 392.0, 493.88, 587.33]; // C4 E4 G4 B4 D5 (samtige Konzertharfe)
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240, t);
-      osc.frequency.exponentialRampToValueAtTime(560, t + 0.045);
-      osc.frequency.exponentialRampToValueAtTime(340, t + 0.09);
+      notes.forEach((freq, i) => {
+        const s = t + i * 0.062;
+        const dur = 0.72 - i * 0.05;
 
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.22, t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+        const osc = this.ctx.createOscillator();
+        const softHarm = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const harmGain = this.ctx.createGain();
 
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start(t);
-      osc.stop(t + 0.11);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, s);
+        softHarm.type = 'sine';
+        softHarm.frequency.setValueAtTime(freq * 2.0, s);
+
+        gain.gain.setValueAtTime(0.0001, s);
+        gain.gain.linearRampToValueAtTime(0.105, s + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+
+        harmGain.gain.setValueAtTime(0.0001, s);
+        harmGain.gain.linearRampToValueAtTime(0.02, s + 0.008);
+        harmGain.gain.exponentialRampToValueAtTime(0.0001, s + dur * 0.28);
+
+        osc.connect(gain);
+        softHarm.connect(harmGain);
+        harmGain.connect(gain);
+        gain.connect(this.sfxGain);
+
+        osc.start(s);
+        softHarm.start(s);
+        osc.stop(s + dur + 0.04);
+        softHarm.stop(s + dur * 0.32 + 0.04);
+      });
     } catch {
       // ignorieren
     }
   }
 
   /**
-   * Knuspriges Leckerli-/Futter-Geräusch.
+   * Taktiler, winziger Holz-Klick (wie Nintendo Switch / Animal Crossing — warm & unaufdringlich!).
+   */
+  playPop() {
+    if (!this._canPlaySfx()) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastPopMs < 55) return;
+    this._lastPopMs = nowMs;
+    try {
+      const t = this.ctx.currentTime;
+      const jitter = 0.94 + Math.random() * 0.12;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      // Kurzer, runder Holz-Tap (28 ms, kein Gummi-Blubb!)
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(390 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(245 * jitter, t + 0.028);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.105, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.042);
+    } catch {
+      // ignorieren
+    }
+  }
+
+  /**
+   * Sanftes Knuspern beim Leckerli-Naschen.
    */
   playCrunch() {
     if (!this._canPlaySfx() || !this._noiseBuffer) return;
     try {
       const t = this.ctx.currentTime;
-      const bites = [0, 0.075, 0.155];
+      const bites = [0, 0.085, 0.17];
 
       bites.forEach((offset, idx) => {
         const s = t + offset;
@@ -3705,19 +3726,19 @@ export class SoundEngine {
 
         const bp = this.ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1750 + idx * 320 + Math.random() * 250, s);
-        bp.Q.value = 1.9;
+        bp.frequency.setValueAtTime(1180 + idx * 180 + Math.random() * 140, s);
+        bp.Q.value = 1.3;
 
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.0001, s);
-        gain.gain.linearRampToValueAtTime(0.24, s + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, s + 0.055);
+        gain.gain.linearRampToValueAtTime(0.11, s + 0.009);
+        gain.gain.exponentialRampToValueAtTime(0.0001, s + 0.048);
 
         src.connect(bp);
         bp.connect(gain);
         gain.connect(this.sfxGain);
 
-        src.start(s, Math.random() * 0.7, 0.07);
+        src.start(s, Math.random() * 0.7, 0.06);
       });
     } catch {
       // ignorieren
@@ -3725,28 +3746,29 @@ export class SoundEngine {
   }
 
   /**
-   * Weicher Ball-Boing.
+   * Weiches Filzball-Aufspringen auf Holzboden.
    */
   playBounce() {
     if (!this._canPlaySfx()) return;
     try {
       const t = this.ctx.currentTime;
+      const jitter = 0.94 + Math.random() * 0.12;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(165, t);
-      osc.frequency.exponentialRampToValueAtTime(390, t + 0.065);
-      osc.frequency.exponentialRampToValueAtTime(220, t + 0.19);
+      osc.frequency.setValueAtTime(145 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(215 * jitter, t + 0.038);
+      osc.frequency.exponentialRampToValueAtTime(115 * jitter, t + 0.12);
 
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(0.24, t + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.21);
+      gain.gain.linearRampToValueAtTime(0.13, t + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.135);
 
       osc.connect(gain);
       gain.connect(this.sfxGain);
       osc.start(t);
-      osc.stop(t + 0.23);
+      osc.stop(t + 0.15);
     } catch {
       // ignorieren
     }

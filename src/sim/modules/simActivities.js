@@ -6,9 +6,9 @@ import {
   HOUSE_EVENTS,
   HIDE_SPOTS,
   PHOTO_COMMISSIONS
-} from '../../data/catalog.js?v=37';
-import { VET_CONDITIONS } from '../petMind.js?v=37';
-import { getFloorHeightAt } from '../navGraph.js?v=37';
+} from '../../data/catalog.js?v=38';
+import { VET_CONDITIONS } from '../petMind.js?v=38';
+import { getFloorHeightAt } from '../navGraph.js?v=38';
 import {
   SEASONS,
   WEATHERS,
@@ -36,7 +36,7 @@ import {
   formatGameTime,
   distXZ,
   uid
-} from '../simShared.js?v=37';
+} from '../simShared.js?v=38';
 
 export const simActivitiesMethods = {
   // ---------------------------------------------------------------------------
